@@ -59,3 +59,10 @@ Ctrl+Alt+M: miniatura (funciona aunque la ventana no tenga el foco) · Esc: sali
 Clic derecho en cualquier parte: menú.
 
 Tus ajustes se guardan en %APPDATA%\reproductor-xp
+
+ESCENAS 3D Y EFECTOS (nuevo)
+- Opciones > Escenas 3D y efectos: Ciudad neón, Autopista nocturna, Cielo con aviones,
+  Túnel de luz, Galaxia y Ecualizador 3D. Todo se mueve con la música.
+- Se ven en la pantalla de los temas grandes y en pantalla completa (F11 o doble clic).
+- Tecla V: siguiente escena. También puede cambiar sola con cada canción.
+- "Destellos al ritmo": las pantallas y el botón de reproducir brillan con cada golpe.

@@ -199,6 +199,7 @@ function refresh() {
     document.querySelectorAll('img[data-art]').forEach(im => { if (n.art) im.src = n.art; else im.removeAttribute('src'); });
     document.querySelectorAll('.scr, #full').forEach(s => { s.classList.toggle('has-art', !!n.art); if (n.art) s.style.setProperty('--cover-bg', `url("${n.art}")`); else s.style.removeProperty('--cover-bg'); });
     if (n.art) { const im = new Image(); im.onload = () => Vis.setCover(im); im.src = n.art; } else Vis.setCover(null);
+    if (window.Scenes) window.Scenes.setCover(n.art);
   }
   if (XP) { const k = n.playing + '|' + line; if (k !== refresh.sent) { refresh.sent = k; XP.state({ playing: n.playing, title: line }); } }
 }
@@ -377,6 +378,9 @@ function buildOptions() {
     if (el.classList.contains('rng')) paintRange(el);
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
+  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('sceneAuto', 'sceneAuto', 'checked');
+  bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
+  root.dataset.beatfx = setting('beatFx') ? 'on' : 'off';
   bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });
   bind('useCover', 'useCover', 'checked', forceArt);
   bind('noMix', 'noMix', 'checked'); bind('spAuto', 'spAuto', 'checked');
@@ -398,6 +402,18 @@ function buildOptions() {
   $('lShuf').onchange = e => { setting('shuffle', e.target.checked); refresh(); };
   $('lRep').onchange = e => { setting('repeat', e.target.value); refresh(); };
   syncListOpts();
+}
+function siguienteEscena() {
+  const o = ['ninguna'].concat(window.Scenes ? window.Scenes.ORDEN : []);
+  setting('scene', o[(o.indexOf(setting('scene')) + 1) % o.length]);
+  $('scene').value = setting('scene'); anunciarEscena();
+}
+let escenaT = 0;
+function anunciarEscena() {
+  const n = setting('scene'), nombre = n === 'ninguna' ? 'Sin escena 3D' : (window.Scenes && window.Scenes.NOMBRES[n]) || n;
+  const f = $('fscene'); f.textContent = nombre; f.classList.add('on');
+  clearTimeout(escenaT); escenaT = setTimeout(() => f.classList.remove('on'), 1800);
+  if (root.dataset.mode !== 'full') toast('Escena: ' + nombre);
 }
 function setZoom(z) { zoom = clamp(z, .6, 2); setting('zoom', zoom); if (XP) XP.win.zoom(zoom); fitSoon(); }
 
@@ -421,6 +437,7 @@ function wireKeys() {
       case 'l': case 'L': go('list'); break;
       case 'e': case 'E': go('eq'); break;
       case 'F11': if (XP) XP.win.mode(full ? 'normal' : 'full'); break;
+      case 'v': case 'V': siguienteEscena(); break;
       case 'F1': go('now'); break;
       case 'F2': go('list'); break;
       case 'F3': go('eq'); break;

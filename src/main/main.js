@@ -68,7 +68,7 @@ async function servirArchivo(req) {
 }
 
 /* ---------- La interfaz se sirve desde 127.0.0.1 (solo para este programa) ---------- */
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.mjs': 'text/javascript; charset=utf-8' };
 function servidorInterfaz() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {

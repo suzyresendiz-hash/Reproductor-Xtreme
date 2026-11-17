@@ -146,6 +146,43 @@ const Vis = (() => {
   }
   const STYLES = { barras, espectro, onda, circulo, puntos, matriz };
 
+  /* ---------- Rasgos del sonido para las escenas 3D y los destellos ---------- */
+  const audio = { bands: new Array(32).fill(0), bass: 0, mid: 0, treble: 0, level: 0, beat: false, pulse: 0 };
+  let media = 0, ultimoGolpe = 0, ultimoBeatCss = -1;
+  const prom = (a, i, j) => { let s = 0; for (let k = i; k <= j; k++) s += a[k]; return s / (j - i + 1); };
+  function rasgos(now) {
+    const b = bands(32);
+    for (let i = 0; i < 32; i++) audio.bands[i] = audio.bands[i] * .5 + b[i] * .5;
+    audio.bass = prom(audio.bands, 0, 4); audio.mid = prom(audio.bands, 8, 18); audio.treble = prom(audio.bands, 20, 31); audio.level = prom(audio.bands, 0, 31);
+    const golpe = b[0] * .5 + b[1] * .3 + b[2] * .2;
+    media = media * .94 + golpe * .06;
+    audio.beat = golpe > media * 1.3 + .04 && golpe > .28 && now - ultimoGolpe > 240;
+    if (audio.beat) { ultimoGolpe = now; audio.pulse = 1; } else audio.pulse *= .9;
+    const css = Math.round(audio.pulse * 20) / 20;
+    if (css !== ultimoBeatCss) { ultimoBeatCss = css; document.documentElement.style.setProperty('--beat', css); }
+  }
+
+  /* ---------- Escenas 3D en la pantalla del tema y a pantalla completa ---------- */
+  function usa3D(cv, mode) {
+    const esc = setting('scene');
+    if (!esc || esc === 'ninguna' || !window.Scenes || !window.Scenes.disponible) return false;
+    if (mode === 'full') return true;
+    if (!setting('scene3dScreen')) return false;
+    return !!cv.closest('.scr') && cv.clientWidth >= 190 && cv.clientHeight >= 120;
+  }
+  let tituloVisto = null;
+  function rotarEscena() {
+    if (!setting('sceneAuto') || !window.Scenes) return;
+    const t = Player.now().title;
+    if (tituloVisto !== null && t !== tituloVisto && setting('scene') !== 'ninguna') {
+      const o = window.Scenes.ORDEN, i = o.indexOf(setting('scene'));
+      setting('scene', o[(i + 1) % o.length]);
+      const sel = document.getElementById('scene'); if (sel) sel.value = setting('scene');
+    }
+    tituloVisto = t;
+  }
+  setInterval(rotarEscena, 1000);
+
   let last = 0;
   function frame(now) {
     requestAnimationFrame(frame);
@@ -156,8 +193,11 @@ const Vis = (() => {
     const cvs = host.querySelectorAll('canvas[data-vis]');
     if (!cvs.length) return;
     live = sample(now);
+    rasgos(now);
+    const en3D = [];
     for (const cv of cvs) {
       if (!cv.offsetParent && mode !== 'full') continue;
+      if (usa3D(cv, mode)) { en3D.push(cv); continue; }
       const [w, h, d] = fit(cv), x = cv.getContext('2d');
       const m = memo.get(cv) || {}; memo.set(cv, m);
       const tipo = cv.dataset.visType || setting('vt');
@@ -167,8 +207,25 @@ const Vis = (() => {
       const drew = (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv));
       m.idle = !live && !drew;
     }
+    if (en3D.length) dibujar3D(en3D, mode);
+  }
+  function dibujar3D(lista, mode) {
+    let W = 0, H = 0;
+    const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
+    const tope = mode === 'full' ? 1600 : 900, k = Math.min(1, tope / W, (tope * .6) / H);
+    const gl = window.Scenes.render(setting('scene'), audio, W * k, H * k, colors({ dataset: {} }));
+    if (!gl) return;
+    lista.forEach((cv, i) => {
+      const [w, h, d] = tam[i], x = cv.getContext('2d');
+      const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
+      x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      // en la pantalla del tema, el visualizador elegido queda como una franja suave abajo
+      const tipo = setting('vt');
+      if (mode !== 'full' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
+    });
   }
   return {
+    audio,
     start() { readTheme(); requestAnimationFrame(frame); },
     readTheme,
     setCover(img) { coverCols = img ? dominantColor(img) : null; }

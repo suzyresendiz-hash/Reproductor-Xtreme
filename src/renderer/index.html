@@ -63,7 +63,8 @@
     <img id="fart" alt="" data-art>
     <canvas data-vis data-vis-big></canvas>
     <div class="finfo"><b data-show="title"></b><span data-show="artist"></span></div>
-    <div class="fhint">Esc o doble clic para salir · Espacio pausa · ←/→ cambia de canción</div>
+    <div class="fhint">Esc o doble clic para salir · Espacio pausa · ←/→ cambia de canción · V cambia de escena</div>
+    <div class="fscene" id="fscene"></div>
   </div>
 
   <!-- Paneles: cada tema los acomoda en su lugar (dentro de su pantalla, abajo, a un lado...) -->
@@ -171,6 +172,13 @@
         </div>
         <label class="pchk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo</label>
       </div>
+      <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
+        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna</option><option value="ciudad">Ciudad neón</option><option value="autopista">Autopista nocturna</option><option value="cielo">Cielo con aviones</option><option value="tunel">Túnel de luz</option><option value="galaxia">Galaxia</option><option value="barras3d">Ecualizador 3D</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <label class="pchk"><input type="checkbox" id="scene3dScreen" checked> Mostrarla también en la pantalla del tema</label>
+        <label class="pchk"><input type="checkbox" id="sceneAuto"> Cambiar de escena con cada canción</label>
+        <label class="pchk"><input type="checkbox" id="beatFx" checked> Destellos al ritmo de la música</label>
+        <p class="pmuted small">Todo se mueve con la música: los edificios suben con cada frecuencia, los autos aceleran con los graves y en cada golpe hay luces y fuegos artificiales. Tecla <kbd>V</kbd>: siguiente escena.</p>
+      </div>
       <div class="pbox"><div class="pboxh">Pantalla</div>
         <div class="prow"><button class="pbtn" id="imgPick"><span>Elegir imagen…</span></button><button class="pbtn" id="imgClr"><span>Quitar</span></button></div>
         <label class="pchk"><input type="checkbox" id="useCover" checked> Mostrar la portada de la canción</label>
@@ -206,5 +214,6 @@
 <script src="js/spotify.js"></script>
 <script src="js/skins.js"></script>
 <script src="js/ui.js"></script>
+<script type="module" src="js/scenes.js"></script>
 </body>
 </html>
