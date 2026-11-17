@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="xp" data-mode="normal">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.spotifycdn.com https://mosaic.scdn.co; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Reproductor XP</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/themes.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.5" height="16" rx="1"/><rect x="14" y="4" width="4.5" height="16" rx="1"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><rect x="4" y="5" width="3" height="14" rx="1"/><path d="M20 5.7v12.6a.8.8 0 0 1-1.2.7L8.6 12.7a.8.8 0 0 1 0-1.4L18.8 5a.8.8 0 0 1 1.2.7z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><rect x="17" y="5" width="3" height="14" rx="1"/><path d="M4 5.7v12.6a.8.8 0 0 0 1.2.7l10.2-6.3a.8.8 0 0 0 0-1.4L5.2 5A.8.8 0 0 0 4 5.7z"/></symbol>
+    <symbol id="i-shuf" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6C14.3 16 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4C15.1 7.5 16.1 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></symbol>
+    <symbol id="i-rep" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h3.5L12 5v14l-4.5-4H4z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-mini" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="11" y="11" width="8" height="7" rx="1"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M15 3l6 6-2 1-3 3 .5 4.5L15 19l-4-4-5 5-1-1 5-5-4-4 1.5-1.5L12 8l3-3z"/></symbol>
+    <symbol id="i-spotify" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="none" stroke="var(--sp-ink,#fff)" stroke-width="1.9" stroke-linecap="round" d="M6.8 9.3c3.6-1.1 7.6-.8 10.6.9M7.4 12.4c3-.8 6.2-.5 8.7.9M8 15.3c2.4-.6 4.7-.3 6.7.8"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.5V5.8a1 1 0 0 1 .8-1l9-1.8a1 1 0 0 1 1.2 1V15"/><circle cx="6.5" cy="17.5" r="3"/><circle cx="17.5" cy="15" r="3"/><path fill="none" stroke="currentColor" stroke-width="2" d="M9 17.5V5.8a1 1 0 0 1 .8-1l9-1.8a1 1 0 0 1 1.2 1V15"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 17h12"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2"/><path fill="none" stroke="currentColor" stroke-width="2.2" d="M8 8V5h11v11h-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M15 15l5 5"/></symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 4l8 9H4z"/><rect x="4" y="16" width="16" height="3" rx="1"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <!-- Escritorio retro opcional (fondo + barra de tareas del tema) -->
+  <div id="desk" aria-hidden="true">
+    <div class="dicon" data-act="list"><span class="dimg di-music"></span><span>Mi música</span></div>
+    <div class="dicon" data-act="spotify"><span class="dimg di-sp"></span><span>Spotify</span></div>
+  </div>
+
+  <section id="win" aria-label="Reproductor XP">
+    <header id="titlebar">
+      <span class="ticon"><svg><use href="#i-note"/></svg></span>
+      <span id="wtitle">Reproductor XP</span>
+      <div class="caps">
+        <button class="cap" id="bMini" title="Modo miniatura (Ctrl+Alt+M)" aria-label="Miniatura"><svg><use href="#i-mini"/></svg></button>
+        <button class="cap" id="bMin" title="Minimizar" aria-label="Minimizar"><svg><use href="#i-minus"/></svg></button>
+        <button class="cap" id="bMax" title="Maximizar" aria-label="Maximizar"><svg><use href="#i-square"/></svg></button>
+        <button class="cap x" id="bX" title="Cerrar" aria-label="Cerrar"><svg><use href="#i-x"/></svg></button>
+      </div>
+    </header>
+
+    <div id="body">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-t="p-player" aria-selected="true">Reproductor</button>
+        <button role="tab" data-t="p-spotify" aria-selected="false"><svg class="tab-sp"><use href="#i-spotify"/></svg>Spotify</button>
+        <button role="tab" data-t="p-list" aria-selected="false">Lista</button>
+        <button role="tab" data-t="p-eq" aria-selected="false">Ecualizador</button>
+        <button role="tab" data-t="p-opt" aria-selected="false">Opciones</button>
+      </nav>
+
+      <div id="panes">
+        <!-- ===================== REPRODUCTOR ===================== -->
+        <div class="pane" id="p-player" data-name="Reproductor">
+          <div id="screen" class="screen">
+            <div class="scr-bg"></div>
+            <img id="art" alt="" draggable="false">
+            <canvas id="vis"></canvas>
+            <div id="hint">
+              <svg class="hint-ico"><use href="#i-note"/></svg>
+              <b>Arrastra aquí tu música</b>
+              <span>o usa «Agregar música». Con la lista vacía suena una melodía generada.</span>
+            </div>
+            <div id="scr-badge"></div>
+          </div>
+          <div id="lcd" class="lcd">
+            <span id="src" class="src">MI MÚSICA</span>
+            <div class="marquee"><span id="nowt">Sin canción</span></div>
+            <span id="status">Detenido</span>
+          </div>
+          <div class="seek"><span id="cur" class="t">0:00</span><input type="range" class="rng" id="seek" min="0" max="1000" value="0" aria-label="Progreso" disabled><span id="dur" class="t">0:00</span></div>
+          <div class="ctrl">
+            <button class="tbtn" id="prev" title="Anterior (P)" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
+            <button class="tbtn big" id="play" title="Reproducir / Pausa (Espacio)" aria-label="Reproducir"><svg><use href="#i-play"/></svg></button>
+            <button class="tbtn" id="stop" title="Detener" aria-label="Detener"><svg><use href="#i-stop"/></svg></button>
+            <button class="tbtn" id="next" title="Siguiente (N)" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
+            <span class="sep"></span>
+            <button class="tog" id="shuf" title="Aleatorio" aria-pressed="false"><svg><use href="#i-shuf"/></svg></button>
+            <button class="tog" id="rep" title="Repetir" aria-pressed="true"><svg><use href="#i-rep"/></svg><i id="repOne">1</i></button>
+            <div class="vol">
+              <button class="tog plain" id="mute" title="Silencio"><svg><use href="#i-vol"/></svg></button>
+              <input type="range" class="rng" id="vol" min="0" max="100" value="70" aria-label="Volumen">
+            </div>
+          </div>
+          <div class="row tools">
+            <button class="btn" id="addMusic"><svg><use href="#i-add"/></svg>Agregar música…</button>
+            <button class="btn" id="goFull"><svg><use href="#i-full"/></svg>Visualizador</button>
+            <button class="btn" id="goMini"><svg><use href="#i-mini"/></svg>Miniatura</button>
+            <button class="btn sp" id="goSpotify"><svg><use href="#i-spotify"/></svg>Abrir Spotify</button>
+          </div>
+        </div>
+
+        <!-- ===================== SPOTIFY ===================== -->
+        <div class="pane" id="p-spotify" data-name="Spotify" hidden>
+          <fieldset class="box"><legend>Spotify en este equipo</legend>
+            <div id="spOff">
+              <div class="sp-hero">
+                <svg class="sp-logo"><use href="#i-spotify"/></svg>
+                <div>
+                  <b id="spOffTitle">Abre Spotify desde aquí</b>
+                  <p id="spOffText">Pon una canción en Spotify y aparecerá en la pantalla del reproductor, con su portada y el visualizador. Los botones de aquí la controlan. Funciona con cuentas gratis y Premium, sin configurar nada.</p>
+                </div>
+              </div>
+              <div class="row">
+                <button class="btn big-btn sp" id="spOpen"><svg><use href="#i-spotify"/></svg>Abrir Spotify</button>
+                <button class="btn" id="spOpenPlay"><svg><use href="#i-play"/></svg>Abrir y reproducir</button>
+                <button class="btn" id="spWeb" hidden><svg><use href="#i-open"/></svg>Descargar Spotify</button>
+              </div>
+              <div class="msg" id="spMsg" role="status" aria-live="polite"></div>
+            </div>
+            <div id="spNow" hidden>
+              <div class="sp-card">
+                <div class="sp-cover"><img id="spCov" alt=""></div>
+                <div class="sp-txt">
+                  <b id="spT">—</b><span id="spA"></span><small id="spAl"></small>
+                  <span class="sp-state" id="spS"></span>
+                </div>
+              </div>
+              <div class="seek"><span id="spCur" class="t">0:00</span><input type="range" class="rng" id="spSeek" min="0" max="1000" value="0" aria-label="Progreso en Spotify"><span id="spDur" class="t">0:00</span></div>
+              <div class="ctrl">
+                <button class="tbtn" id="spPrev" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
+                <button class="tbtn big" id="spPlay" aria-label="Reproducir o pausar"><svg><use href="#i-play"/></svg></button>
+                <button class="tbtn" id="spNext" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
+                <span class="sep"></span>
+                <div class="vol" id="spVolBox" hidden><svg class="vi"><use href="#i-vol"/></svg><input type="range" class="rng" id="spVol" min="0" max="100" value="50" aria-label="Volumen de Spotify"></div>
+                <button class="btn" id="spShow" title="Traer la ventana de Spotify al frente"><svg><use href="#i-open"/></svg>Mostrar Spotify</button>
+              </div>
+            </div>
+          </fieldset>
+
+          <details class="box" id="spAcc">
+            <summary>Tu biblioteca: playlists y búsqueda <small>(opcional)</small></summary>
+            <div id="spSetup">
+              <p>Conecta tu cuenta para ver tus playlists, «Canciones que te gustan» y buscar canciones desde aquí. Al elegir una, suena en tu app de Spotify (para elegir canciones Spotify exige <b>Premium</b>; lo de arriba funciona con cualquier cuenta).</p>
+              <div class="row"><button class="btn big-btn sp" id="spLogin"><svg><use href="#i-spotify"/></svg>Conectar mi cuenta</button></div>
+              <div class="msg" id="spSetMsg" role="status"></div>
+              <details class="sub" id="spCfg"><summary>Configuración inicial (solo una vez)</summary>
+                <ol>
+                  <li>Abre el panel de desarrolladores de Spotify e inicia sesión. <button class="btn" id="spDash">Abrir panel</button></li>
+                  <li>Pulsa <b>Create app</b>, marca <b>Web API</b> y en <b>Redirect URI</b> pega exactamente esto:</li>
+                </ol>
+                <div class="row"><input class="fld" id="spRedir" readonly><button class="btn" id="spCopy">Copiar</button></div>
+                <ol start="3">
+                  <li>En <b>Settings</b> copia el <b>Client ID</b> y pégalo aquí:</li>
+                </ol>
+                <div class="row"><input class="fld" id="spCid" spellcheck="false" autocomplete="off" placeholder="32 letras y números"></div>
+                <p class="muted">Spotify limita las apps nuevas a 5 personas y la cuenta dueña debe ser Premium. Tu sesión se guarda cifrada por Windows en tu usuario.</p>
+              </details>
+            </div>
+            <div id="spLib" hidden>
+              <div class="row">
+                <div class="search"><svg><use href="#i-search"/></svg><input class="fld" id="spQ" placeholder="Buscar canciones en Spotify…" autocomplete="off" spellcheck="false"></div>
+                <button class="btn" id="spGo">Buscar</button>
+                <button class="btn icon" id="spOut" title="Desconectar cuenta" aria-label="Desconectar"><svg><use href="#i-eject"/></svg></button>
+              </div>
+              <div class="spcols">
+                <div class="col"><div class="colh">Playlists</div><ul class="lst" id="spPl"></ul></div>
+                <div class="col"><div class="colh"><span id="spTh">Canciones</span><button class="btn mini-btn" id="spPlayPl" hidden><svg><use href="#i-play"/></svg>Todo</button></div><ul class="lst" id="spTr"></ul></div>
+              </div>
+              <div class="msg" id="spInfo" role="status"></div>
+            </div>
+          </details>
+        </div>
+
+        <!-- ===================== LISTA ===================== -->
+        <div class="pane" id="p-list" data-name="Lista" hidden>
+          <div class="row">
+            <button class="btn" id="lAdd"><svg><use href="#i-add"/></svg>Archivos…</button>
+            <button class="btn" id="lFolder"><svg><use href="#i-folder"/></svg>Carpeta…</button>
+            <button class="btn" id="lRm">Quitar</button>
+            <button class="btn" id="lClr">Vaciar</button>
+            <div class="search grow"><svg><use href="#i-search"/></svg><input class="fld" id="lFind" placeholder="Filtrar…" autocomplete="off"></div>
+          </div>
+          <ol class="lst playlist" id="list" tabindex="0" aria-label="Lista de reproducción"></ol>
+          <div class="row foot">
+            <label class="chk"><input type="checkbox" id="lShuf"> Aleatorio</label>
+            <label>Repetir <select id="lRep"><option value="all">Toda la lista</option><option value="one">Una canción</option><option value="off">No repetir</option></select></label>
+            <span class="grow"></span><span id="lInfo" class="muted"></span>
+          </div>
+        </div>
+
+        <!-- ===================== ECUALIZADOR ===================== -->
+        <div class="pane" id="p-eq" data-name="Ecualizador" hidden>
+          <div class="row">
+            <label class="chk"><input type="checkbox" id="eqOn" checked> Activar ecualizador</label>
+            <select id="preset" aria-label="Preajuste"></select>
+            <button class="btn" id="eqReset">Restablecer</button>
+          </div>
+          <div id="eq" class="eq"></div>
+          <div class="row"><span>Preamplificación</span><input type="range" class="rng grow" id="pre" min="-12" max="12" step="0.5" value="0"><output id="preO">0 dB</output></div>
+          <p class="muted">Cada barra sube o baja una franja de frecuencias (Hz) en decibelios. El ecualizador actúa sobre tu música; el sonido de Spotify lo controla la app de Spotify.</p>
+        </div>
+
+        <!-- ===================== OPCIONES ===================== -->
+        <div class="pane" id="p-opt" data-name="Opciones" hidden>
+          <fieldset class="box"><legend>Tema</legend>
+            <div id="themes" class="themes"></div>
+          </fieldset>
+          <fieldset class="box"><legend>Visualizador</legend>
+            <div class="row">
+              <label>Tipo <select id="vt"><option value="barras">Barras</option><option value="espectro">Espectro</option><option value="onda">Onda</option><option value="circulo">Círculo</option><option value="ninguno">Ninguno</option></select></label>
+              <label>Colores <select id="vc"><option value="tema">Según el tema</option><option value="portada">Según la portada</option><option value="verde">Verde</option><option value="azul">Azul</option><option value="naranja">Naranja</option><option value="arcoiris">Arcoíris</option></select></label>
+            </div>
+            <label class="chk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo (si no, una animación al ritmo)</label>
+          </fieldset>
+          <fieldset class="box"><legend>Pantalla</legend>
+            <div class="row">
+              <button class="btn" id="imgPick">Elegir imagen…</button><button class="btn" id="imgClr">Quitar imagen</button>
+              <label class="chk"><input type="checkbox" id="useCover" checked> Mostrar la portada de la canción</label>
+            </div>
+          </fieldset>
+          <fieldset class="box"><legend>Escritorio retro</legend>
+            <label class="chk"><input type="checkbox" id="deskOn"> Mostrar escritorio y barra de tareas del tema alrededor del reproductor</label>
+            <div class="row">
+              <label>Fondo <select id="bg"></select></label>
+              <button class="btn" id="bgPick">Imagen…</button>
+              <label>Color <input type="color" id="bgCol" value="#245edb"></label>
+            </div>
+          </fieldset>
+          <fieldset class="box"><legend>Spotify y tu música</legend>
+            <label class="chk"><input type="checkbox" id="noMix" checked> No mezclar: al sonar una, pausar la otra</label>
+            <label class="chk"><input type="checkbox" id="spAuto" checked> Cambiar la pantalla a Spotify cuando empiece a sonar</label>
+          </fieldset>
+          <fieldset class="box"><legend>Miniatura</legend>
+            <div class="row">
+              <button class="btn" id="goMini2"><svg><use href="#i-mini"/></svg>Activar miniatura</button>
+              <label class="chk"><input type="checkbox" id="miniTop" checked> Siempre encima</label>
+              <label>Opacidad <input type="range" class="rng" id="miniOp" min="30" max="100" value="100"></label>
+            </div>
+            <p class="muted">Para volver: doble clic, el botón de restaurar, Esc, clic derecho o Ctrl+Alt+M.</p>
+          </fieldset>
+          <fieldset class="box"><legend>Atajos</legend>
+            <p class="muted keys"><kbd>Espacio</kbd> reproducir/pausa · <kbd>←</kbd><kbd>→</kbd> adelantar/retroceder · <kbd>↑</kbd><kbd>↓</kbd> volumen · <kbd>N</kbd>/<kbd>P</kbd> siguiente/anterior · <kbd>Ctrl+O</kbd> agregar · <kbd>F11</kbd> visualizador · <kbd>Ctrl+Alt+M</kbd> miniatura. Las teclas multimedia del teclado y los botones de la barra de tareas también funcionan.</p>
+          </fieldset>
+          <p class="muted" id="about"></p>
+        </div>
+      </div>
+    </div>
+    <div id="grip" title="Cambiar tamaño"></div>
+  </section>
+
+  <footer id="taskbar" aria-hidden="true">
+    <button id="start"><span class="slogo"></span><span class="slabel">Inicio</span></button>
+    <div id="taskbtn"><svg><use href="#i-note"/></svg><span id="taskt">Reproductor XP</span></div>
+    <div id="tray"><svg class="tr-vol"><use href="#i-vol"/></svg><span id="clock">12:00</span></div>
+  </footer>
+
+  <!-- ===================== MINIATURA ===================== -->
+  <div id="mini" hidden>
+    <div class="mtitle">
+      <span class="ticon"><svg><use href="#i-note"/></svg></span><span class="mname">Reproductor XP</span>
+      <button class="cap" id="mPin" title="Siempre encima" aria-pressed="true"><svg><use href="#i-pin"/></svg></button>
+      <button class="cap" id="mBack" title="Volver a la ventana completa"><svg><use href="#i-restore"/></svg></button>
+      <button class="cap x" id="mX" title="Cerrar"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="mbody">
+      <div class="screen" id="mscreen"><div class="scr-bg"></div><img id="mart" alt="" draggable="false"><canvas id="mvis"></canvas><div class="mbadge" id="mbadge"></div></div>
+      <div class="lcd mlcd"><div class="marquee"><span id="mnow">Sin canción</span></div></div>
+      <input type="range" class="rng" id="mseek" min="0" max="1000" value="0" aria-label="Progreso">
+      <div class="ctrl mctl">
+        <button class="tbtn" id="mPrev" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
+        <button class="tbtn big" id="mPlay" aria-label="Reproducir"><svg><use href="#i-play"/></svg></button>
+        <button class="tbtn" id="mNext" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== VISUALIZADOR A PANTALLA COMPLETA ===================== -->
+  <div id="full" hidden>
+    <img id="fart" alt="">
+    <canvas id="fvis"></canvas>
+    <div class="finfo"><b id="ft"></b><span id="fa"></span></div>
+    <div class="fhint">Esc o doble clic para salir · Espacio pausa · ←/→ cambia de canción</div>
+  </div>
+
+  <div id="drop"><div><svg><use href="#i-note"/></svg><b>Suelta para agregar a la lista</b></div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/vis.js"></script>
+<script src="js/player.js"></script>
+<script src="js/spotify.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

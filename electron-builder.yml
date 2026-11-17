@@ -1,0 +1,21 @@
+appId: com.reproductorxp.app
+productName: ReproductorXP
+copyright: Reproductor XP
+directories:
+  buildResources: build
+  output: dist
+files:
+  - src/**/*
+  - package.json
+asar: true
+afterPack: build/afterPack.js
+win:
+  target:
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+  # El icono y los datos del .exe los pone build/afterPack.js (así se puede compilar también desde Linux o Mac)
+  signAndEditExecutable: false
+portable:
+  artifactName: ReproductorXP.exe
+  splashImage: null

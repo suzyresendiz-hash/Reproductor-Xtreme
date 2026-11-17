@@ -1,0 +1,71 @@
+REPRODUCTOR XP 2.0
+==================
+
+Un reproductor de musica con el estilo de los programas de la epoca de Windows XP,
+hecho desde cero como programa de Windows (.exe).
+
+COMO USARLO
+-----------
+1. Haz doble clic en ReproductorXP.exe. No necesita instalacion.
+   La primera vez Windows puede mostrar "Windows protegio tu PC" porque el programa
+   no esta firmado por una empresa: pulsa "Mas informacion" y luego "Ejecutar de todas formas".
+2. Arrastra canciones o carpetas a la ventana, o usa "Agregar musica...".
+   Tu lista, el tema y todos tus ajustes se guardan solos para la proxima vez.
+
+QUE TRAE
+--------
+- 18 temas, cada uno con su propia forma: Windows XP, Vista, 7, 8, 98, 10, 11, Mac OS 9,
+  Mac OS X Aqua, macOS, Linux (Ubuntu), GameCube, Nintendo Switch, Game Boy, PlayStation,
+  Winamp, iPod Classic (con rueda) y Terminal.
+- Visualizador (barras, espectro, onda, circulo) con colores del tema, de la portada,
+  verde, azul, naranja o arcoiris. Doble clic en la pantalla = pantalla completa.
+- Portada de la cancion (si el archivo la trae) o una imagen tuya en la pantalla.
+- Lista: agregar archivos o carpetas completas, filtrar, reordenar arrastrando,
+  aleatorio y repetir (lista / una cancion / no repetir).
+- Ecualizador de 10 bandas con 13 preajustes y preamplificacion.
+- Miniatura siempre encima, con transparencia. Para volver: doble clic, el boton de
+  restaurar, Esc, clic derecho o Ctrl+Alt+M (funciona aunque la ventana no tenga el foco).
+- Maximizar: muestra Reproductor, Spotify, Lista, Ecualizador y Opciones a la vez.
+- Escritorio retro opcional: el fondo y la barra de tareas del tema alrededor del reproductor.
+- Integracion con Windows: botones anterior / pausa / siguiente en la vista previa de la
+  barra de tareas, icono en la bandeja del sistema, teclas multimedia del teclado y
+  "Abrir con > ReproductorXP" para tus archivos de musica.
+- Sin canciones en la lista, el boton de reproducir toca una melodia generada.
+
+SPOTIFY
+-------
+- Boton "Abrir Spotify": abre la app de Spotify instalada en tu PC (la de spotify.com o la
+  de Microsoft Store). Si no la tienes, te ofrece descargarla.
+- En cuanto suena una cancion en Spotify, el reproductor cambia solo a Spotify: muestra la
+  portada, el titulo, el tiempo y el visualizador con el tema que tengas, y todos los botones
+  (los del reproductor, la miniatura, la bandeja y la barra de tareas) controlan Spotify.
+  Funciona con cuentas GRATIS y Premium y no hay que configurar nada.
+- El visualizador usa el sonido real de tu equipo mientras suena Spotify. Si prefieres una
+  animacion, desactiva "Con Spotify, usar el sonido real del equipo" en Opciones.
+- El ecualizador solo actua sobre tu musica (Spotify tiene su propio ecualizador en su app).
+- La etiqueta MI MUSICA / SPOTIFY de la pantalla cambia entre las dos con un clic.
+- Opcional: "Tu biblioteca" en la pestana Spotify permite ver tus playlists, tus
+  "Canciones que te gustan" y buscar. Requiere registrar el programa una sola vez en
+  developer.spotify.com (los pasos estan dentro del programa), y para elegir canciones
+  desde aqui Spotify exige Premium.
+
+PARA MODIFICARLO Y VOLVER A CREAR EL .EXE
+-----------------------------------------
+Opcion A (en tu PC):
+1. Instala Node.js (https://nodejs.org), version LTS. Ya no hace falta Git.
+2. Doble clic en crear-exe.bat. El programa nuevo queda en la carpeta "dist".
+   Para probar sin crear el .exe: en una terminal dentro de esta carpeta, "npm install" y "npm start".
+
+Opcion B (en la nube con GitHub, sin instalar nada):
+1. Sube todo el contenido de esta carpeta (incluida la carpeta oculta .github) a un repositorio nuevo.
+2. Pestana Actions > "Crear exe portable" > Run workflow.
+3. Al terminar, descarga "ReproductorXP-portable" en Artifacts.
+
+Client ID de Spotify fijo (opcional): pegalo en src/main/spotify.js, en la linea
+CLIENT_ID_FIJO = '' antes de crear el .exe; asi nadie mas tendra que configurarlo.
+
+DONDE ESTA CADA COSA
+--------------------
+src/main/      la parte de Windows: ventana, miniatura, archivos, bandeja, Spotify
+src/renderer/  la interfaz: index.html, css/base.css (estructura), css/themes.css (18 temas), js/
+src/assets/    iconos
