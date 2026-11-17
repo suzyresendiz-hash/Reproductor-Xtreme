@@ -182,7 +182,7 @@ const Player = (() => {
     const status = sp.found ? sp.status : '';
     const empezo = status === 'Playing' && spPrevStatus !== 'Playing';
     spPrevStatus = status;
-    if (empezo && (setting('spAuto') || sp.via === 'aqui') && source !== 'spotify') useSpotify(true);
+    if (empezo && setting('spAuto') && source !== 'spotify') useSpotify(true);
     if (empezo && setting('noMix') && (!Engine.paused || Engine.melodyOn)) { Engine.pause(); Engine.melody(false); }
     if (!sp.found && source === 'spotify' && antes.found) { source = 'local'; Engine.stopLoop(); }
     changed();
@@ -209,7 +209,7 @@ const Player = (() => {
         source, via: sp.via || 'app', title: found ? sp.title || 'Spotify' : 'Spotify', artist: found ? sp.artist || '' : '', album: sp.album || '',
         playing, status: !found ? 'Esperando a Spotify' : playing ? 'Reproduciendo' : sp.status === 'Paused' ? 'En pausa' : 'Detenido',
         pos: spPos() / 1000, dur: (sp.dur || 0) / 1000, canSeek: found && sp.dur > 0 && Spot.canSeek(),
-        art: sp.cover || null, kbps: sp.via === 'aqui' ? 320 : 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted
+        art: sp.cover || null, kbps: 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted
       };
     }
     const t = curTrack();

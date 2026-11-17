@@ -23,7 +23,5 @@ exports.default = async function (ctx) {
   vi.outputToResourceEntries(res.entries);
   res.outputResource(exe);
   fs.writeFileSync(exePath, Buffer.from(exe.generate()));
-  // La firma de desarrollo de castLabs no sirve para el .exe renombrado: se quita para no confundir
-  try { fs.unlinkSync(path.join(ctx.appOutDir, 'electron.exe.sig')); } catch (e) {}
   console.log('  • icono y datos del .exe listos');
 };

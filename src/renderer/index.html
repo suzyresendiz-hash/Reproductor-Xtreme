@@ -2,7 +2,7 @@
 <html lang="es" data-theme="xp" data-mode="normal" data-src="local">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://sdk.scdn.co; frame-src https://sdk.scdn.co https://*.spotify.com; connect-src 'self' https: wss:; img-src 'self' data: blob: xpm: https:; media-src 'self' xpm: blob: data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
 <title>Reproductor XP</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/panels.css">
@@ -47,7 +47,7 @@
   <div id="stage" class="pass">
     <div id="desk" aria-hidden="true">
       <div class="dicon" data-act="go:list"><span class="dimg di-music"></span><span>Mi música</span></div>
-      <div class="dicon" data-act="spotify"><span class="dimg di-sp"></span><span>Spotify</span></div>
+      <div class="dicon" data-act="go:sp"><span class="dimg di-sp"></span><span>Spotify</span></div>
       <div id="taskbar"><button id="start" data-act="go:opt"><span class="slogo"></span><span class="slabel">Inicio</span></button><div id="taskbtn"><svg><use href="#i-note"/></svg><span data-show="title"></span></div><div id="tray"><svg><use href="#i-vol"/></svg><span data-show="clock"></span></div></div>
     </div>
     <div id="skin" class="pass"></div>
@@ -68,19 +68,81 @@
 
   <!-- Paneles: cada tema los acomoda en su lugar (dentro de su pantalla, abajo, a un lado...) -->
   <div id="vault" hidden>
-    <section class="panel" id="pn-list" data-panel="list" data-title="Lista">
-      <div class="prow tools">
-        <button class="pbtn" id="lAdd" data-act="open" title="Agregar archivos"><svg><use href="#i-add"/></svg><span>Archivos</span></button>
-        <button class="pbtn" id="lFolder" data-act="folder" title="Agregar una carpeta"><svg><use href="#i-folder"/></svg><span>Carpeta</span></button>
-        <button class="pbtn" id="lRm" title="Quitar las elegidas (Supr)"><span>Quitar</span></button>
-        <button class="pbtn" id="lClr" title="Vaciar la lista"><span>Vaciar</span></button>
-        <label class="psearch"><svg><use href="#i-search"/></svg><input id="lFind" placeholder="Filtrar…" autocomplete="off" spellcheck="false"></label>
+    <section class="panel" id="pn-list" data-panel="list" data-title="Biblioteca">
+      <div class="libtabs" role="tablist">
+        <button data-lib="local" aria-selected="true"><svg><use href="#i-note"/></svg>Mi música</button>
+        <button data-lib="sp" aria-selected="false"><svg class="libsp"><use href="#i-spotify"/></svg>Spotify<i class="libdot" id="spDot"></i></button>
       </div>
-      <ol class="plist" id="list" tabindex="0" aria-label="Lista de reproducción"></ol>
-      <div class="prow foot">
-        <label class="pchk"><input type="checkbox" id="lShuf"> Aleatorio</label>
-        <label>Repetir <select id="lRep"><option value="all">Toda la lista</option><option value="one">Una canción</option><option value="off">No repetir</option></select></label>
-        <span class="grow"></span><span id="lInfo" class="pmuted"></span>
+
+      <div class="libview" id="libLocal">
+        <div class="prow tools">
+          <button class="pbtn" id="lAdd" data-act="open" title="Agregar archivos"><svg><use href="#i-add"/></svg><span>Archivos</span></button>
+          <button class="pbtn" id="lFolder" data-act="folder" title="Agregar una carpeta"><svg><use href="#i-folder"/></svg><span>Carpeta</span></button>
+          <button class="pbtn" id="lRm" title="Quitar las elegidas (Supr)"><span>Quitar</span></button>
+          <button class="pbtn" id="lClr" title="Vaciar la lista"><span>Vaciar</span></button>
+          <label class="psearch"><svg><use href="#i-search"/></svg><input id="lFind" placeholder="Filtrar…" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <ol class="plist" id="list" tabindex="0" aria-label="Lista de reproducción"></ol>
+        <div class="prow foot">
+          <label class="pchk"><input type="checkbox" id="lShuf"> Aleatorio</label>
+          <label>Repetir <select id="lRep"><option value="all">Toda la lista</option><option value="one">Una canción</option><option value="off">No repetir</option></select></label>
+          <span class="grow"></span><span id="lInfo" class="pmuted"></span>
+        </div>
+      </div>
+
+      <div class="libview" id="libSp" hidden>
+        <!-- Asistente: se configura una sola vez -->
+        <div id="spWiz" class="spwiz">
+          <div class="spw-h"><svg class="splogo"><use href="#i-spotify"/></svg><div><b>Conectar Spotify</b><small>Una sola vez · unos 5 minutos · funciona con cuentas gratis y Premium</small></div></div>
+          <div class="spw-step" id="st1">
+            <div class="spw-n">1</div>
+            <div class="spw-b"><b>Crea tu app en Spotify</b>
+              <p>Abre el panel e inicia sesión con tu cuenta. Pulsa <b>Create app</b>, escribe cualquier nombre y descripción, pega esta dirección en <b>Redirect URIs</b> y pulsa <b>Add</b>. Marca <b>Web API</b>, acepta los términos y guarda.</p>
+              <div class="prow"><button class="pbtn" id="spDash"><span>Abrir panel de Spotify</span></button></div>
+              <div class="prow"><input class="pfld" id="spRedir" readonly><button class="pbtn" id="spCopy"><span>Copiar</span></button></div>
+            </div>
+          </div>
+          <div class="spw-step" id="st2">
+            <div class="spw-n">2</div>
+            <div class="spw-b"><b>Pega tu Client ID</b>
+              <p>En tu app, abre <b>Settings</b> y copia el <b>Client ID</b> (32 letras y números).</p>
+              <div class="prow"><input class="pfld" id="spCid" spellcheck="false" autocomplete="off" placeholder="Pega aquí el Client ID"><button class="pbtn" id="spCidOk"><span>Guardar</span></button></div>
+            </div>
+          </div>
+          <div class="spw-step" id="st3">
+            <div class="spw-n">3</div>
+            <div class="spw-b"><b>Conecta tu cuenta</b>
+              <p>Se abre tu navegador: acepta el permiso y vuelve aquí.</p>
+              <div class="prow"><button class="pbtn sp" id="spLogin"><svg><use href="#i-spotify"/></svg><span>Conectar mi cuenta</span></button></div>
+            </div>
+          </div>
+          <div class="pmsg" id="spSetMsg" role="status"></div>
+        </div>
+
+        <!-- Biblioteca de Spotify -->
+        <div id="spMain" class="spmain" hidden>
+          <div class="prow">
+            <label class="psearch"><svg><use href="#i-search"/></svg><input id="spQ" placeholder="Buscar canciones, artistas, playlists…" autocomplete="off" spellcheck="false"></label>
+            <button class="pbtn" id="spGo"><span>Buscar</span></button>
+          </div>
+          <div class="spchips" role="tablist">
+            <button data-v="playlists" aria-selected="true">Playlists</button><button data-v="liked" aria-selected="false">Me gusta</button><button data-v="albums" aria-selected="false">Álbumes</button><button data-v="recent" aria-selected="false">Recientes</button>
+          </div>
+          <div class="sphead"><button class="pbtn icon" id="spBack" title="Volver" hidden><svg><use href="#i-back"/></svg></button><b id="spTitle">Playlists</b><button class="pbtn mini" id="spPlayAll" hidden><span>▶ Reproducir todo</span></button></div>
+          <ul class="plist" id="spList" tabindex="0" aria-label="Spotify"></ul>
+          <div class="spfoot">
+            <span class="spdev" id="spDev"><i></i><span>Buscando Spotify…</span></span>
+            <label>Suena en <select id="spWhere"><option value="app">App de Spotify</option><option value="web">Navegador</option></select></label>
+            <button class="pbtn" id="spOpen" title="Abrir Spotify donde elegiste"><span>Abrir</span></button>
+            <button class="pbtn icon" id="spAcctBtn" title="Tu cuenta"><svg><use href="#i-gear"/></svg></button>
+          </div>
+          <div class="spacct" id="spAcct" hidden>
+            <span id="spUser"></span>
+            <button class="pbtn" id="spOut"><span>Desconectar</span></button>
+            <button class="pbtn" id="spReset"><span>Configurar desde cero</span></button>
+          </div>
+          <div class="pmsg" id="spInfo" role="status"></div>
+        </div>
       </div>
     </section>
 
@@ -94,62 +156,7 @@
         <div class="band pre"><output id="preO">0</output><input type="range" class="rng v" id="pre" min="-12" max="12" step="0.5" value="0" aria-label="Preamplificación"><span>PRE</span></div>
         <div class="eqcurve"><canvas id="eqCurve"></canvas><div id="eq" class="eq"></div></div>
       </div>
-      <p class="pmuted small">El ecualizador actúa sobre tu música. A Spotify no se le puede aplicar (su sonido viene protegido).</p>
-    </section>
-
-    <section class="panel" id="pn-sp" data-panel="sp" data-title="Spotify">
-      <div id="spNow" class="spcard" hidden>
-        <img id="spCov" alt="">
-        <div class="sptx"><b id="spT">—</b><span id="spA"></span><small id="spWhere"></small></div>
-      </div>
-      <div id="spOff" class="sphero">
-        <svg class="splogo"><use href="#i-spotify"/></svg>
-        <div><b>Spotify</b><p id="spOffText">Escucha Spotify aquí dentro (Premium) o controla la app de Spotify (cualquier cuenta).</p></div>
-      </div>
-
-      <div class="pbox" id="spHere">
-        <div class="pboxh">Escuchar aquí dentro <small>(Premium)</small></div>
-        <ul class="checks">
-          <li id="ckAcc"><i></i><span>Cuenta de Spotify conectada</span><button class="pbtn" id="spLogin"><span>Conectar</span></button></li>
-          <li id="ckWv"><i></i><span>Componente de audio protegido</span></li>
-          <li id="ckSig"><i></i><span>Programa activado para Spotify</span><button class="pbtn" id="spActivate"><span>Activar</span></button></li>
-          <li id="ckRdy"><i></i><span id="spRdyText">Reproductor listo</span><button class="pbtn" id="spTransfer" hidden><span>Pasar aquí</span></button></li>
-        </ul>
-        <div class="pmsg" id="spSetMsg" role="status"></div>
-        <details class="psub" id="spCfg"><summary>Configuración inicial de la cuenta (una sola vez)</summary>
-          <ol class="steps">
-            <li>Abre el panel de desarrolladores de Spotify e inicia sesión. <button class="pbtn" id="spDash"><span>Abrir panel</span></button></li>
-            <li>Pulsa <b>Create app</b>, marca <b>Web API</b> y <b>Web Playback SDK</b>, y en <b>Redirect URI</b> pega:</li>
-          </ol>
-          <div class="prow"><input class="pfld" id="spRedir" readonly><button class="pbtn" id="spCopy"><span>Copiar</span></button></div>
-          <ol class="steps" start="3"><li>En <b>Settings</b> copia el <b>Client ID</b> y pégalo aquí:</li></ol>
-          <div class="prow"><input class="pfld" id="spCid" spellcheck="false" autocomplete="off" placeholder="32 letras y números"></div>
-        </details>
-      </div>
-
-      <div class="pbox">
-        <div class="pboxh">La app de Spotify <small>(cualquier cuenta)</small></div>
-        <div class="prow">
-          <button class="pbtn sp" id="spOpen"><svg><use href="#i-spotify"/></svg><span>Abrir Spotify</span></button>
-          <button class="pbtn" id="spOpenPlay"><svg><use href="#i-play"/></svg><span>Abrir y reproducir</span></button>
-          <button class="pbtn" id="spWeb" hidden><span>Descargar Spotify</span></button>
-        </div>
-        <div class="pmsg" id="spMsg" role="status"></div>
-      </div>
-
-      <div class="pbox grow" id="spLib" hidden>
-        <div class="pboxh">Tu biblioteca <button class="pbtn icon" id="spOut" title="Desconectar cuenta"><svg><use href="#i-eject"/></svg></button></div>
-        <div class="prow">
-          <label class="psearch"><svg><use href="#i-search"/></svg><input id="spQ" placeholder="Buscar en Spotify…" autocomplete="off" spellcheck="false"></label>
-          <button class="pbtn" id="spGo"><span>Buscar</span></button>
-          <select id="spWhereSel" title="Dónde suena"><option value="aqui">Suena aquí</option><option value="app">Suena en la app</option></select>
-        </div>
-        <div class="spcols">
-          <ul class="plist" id="spPl" aria-label="Playlists"></ul>
-          <div class="spcol2"><div class="pcolh"><span id="spTh">Canciones</span><button class="pbtn mini" id="spPlayPl" hidden><span>▶ Todo</span></button></div><ul class="plist" id="spTr" aria-label="Canciones"></ul></div>
-        </div>
-        <div class="pmsg" id="spInfo" role="status"></div>
-      </div>
+      <p class="pmuted small">El ecualizador actúa sobre tu música. El sonido de Spotify se ajusta en su propia app.</p>
     </section>
 
     <section class="panel" id="pn-opt" data-panel="opt" data-title="Opciones">

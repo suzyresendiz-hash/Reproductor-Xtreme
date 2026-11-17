@@ -38,7 +38,7 @@ SKINS.winamp = {
         <div class="wa-info"><span class="wa-box" data-show="kbps">—</span><small>KBPS</small><span class="wa-box" data-show="khz">—</span><small>KHZ</small><span class="wa-ms" data-show="stereo">STEREO</span><span class="badge-sp">${ic('spotify')}SPOTIFY</span></div>
         <div class="wa-sliders">
           <input type="range" class="rng wa-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen">
-          ${T('go:eq', 'EQ', 'wa-tg', 'Ecualizador')}${T('go:list', 'PL', 'wa-tg', 'Lista')}${T('go:sp', 'SP', 'wa-tg', 'Spotify')}
+          ${T('go:eq', 'EQ', 'wa-tg', 'Ecualizador')}${T('go:list', 'PL', 'wa-tg', 'Lista')}
         </div>
       </div>
     </div>
@@ -82,7 +82,6 @@ SKINS.xp = {
       ${T('go:now', ic('play') + '<span>Reproduciendo</span>')}
       ${T('go:list', ic('list') + '<span>Biblioteca</span>')}
       ${T('go:eq', ic('eq') + '<span>Ecualizador</span>')}
-      ${T('go:sp', ic('spotify') + '<span>Spotify</span>')}
       ${T('go:opt', ic('gear') + '<span>Opciones</span>')}
       <div class="xp-navart"><div class="scr cover"><img data-art alt=""></div><span data-show="album"></span></div>
     </nav>
@@ -115,7 +114,7 @@ SKINS.vista = {
   html: `
 <div class="vs">
   <header class="vs-top" data-grab>
-    <nav class="vs-nav">${T('go:now', 'Reproduciendo')}${T('go:list', 'Biblioteca')}${T('go:eq', 'Ecualizador')}${T('go:sp', 'Spotify')}${T('go:opt', 'Opciones')}</nav>
+    <nav class="vs-nav">${T('go:now', 'Reproduciendo')}${T('go:list', 'Biblioteca')}${T('go:eq', 'Ecualizador')}${T('go:opt', 'Opciones')}</nav>
     <div class="vs-caps">${B('mini', 'mini', 'cap', 'Miniatura')}${B('min', 'minus', 'cap', 'Minimizar')}${B('close', 'x', 'cap x', 'Cerrar')}</div>
   </header>
   <div class="vs-content" data-slot="pages">
@@ -157,7 +156,7 @@ SKINS.win7 = {
     <span class="w7-volv vol-wheel" data-show="vol"></span>
     ${B('go:list', 'list', 'w7-s w7-l', 'Lista')}${B('go:eq', 'eq', 'w7-s w7-e', 'Ecualizador')}
   </div>
-  <div class="w7-tools">${B('close', 'x', '', 'Cerrar')}${B('min', 'minus', '', 'Minimizar')}${B('mini', 'mini', '', 'Miniatura')}${B('go:sp', 'spotify', '', 'Spotify')}${B('go:opt', 'gear', '', 'Opciones')}<i data-grab class="w7-grip"></i></div>
+  <div class="w7-tools">${B('close', 'x', '', 'Cerrar')}${B('min', 'minus', '', 'Minimizar')}${B('mini', 'mini', '', 'Miniatura')}${B('go:opt', 'gear', '', 'Opciones')}<i data-grab class="w7-grip"></i></div>
 </div>`,
   mini: `
 <div class="w7m" data-grab>
@@ -204,7 +203,7 @@ SKINS.win98 = {
 <div class="w98">
   <header class="w98-tb" data-grab><span class="w98-ico">${ic('note')}</span><b>Reproductor de CD</b>
     <div class="w98-caps">${B('mini', 'mini', '', 'Miniatura')}${B('min', 'minus', '', 'Minimizar')}${B('close', 'x', '', 'Cerrar')}</div></header>
-  <nav class="w98-menu">${T('open', '<u>A</u>rchivo')}${T('go:list', '<u>L</u>ista')}${T('go:eq', '<u>E</u>cualizador')}${T('go:sp', '<u>S</u>potify')}${T('go:opt', '<u>O</u>pciones')}</nav>
+  <nav class="w98-menu">${T('open', '<u>A</u>rchivo')}${T('go:list', '<u>L</u>ista')}${T('go:eq', '<u>E</u>cualizador')}${T('go:opt', '<u>O</u>pciones')}</nav>
   <div class="w98-body">
     <div class="w98-art scr cover"><img data-art alt=""><canvas data-vis data-vis-type="barras" data-vis-n="12"></canvas></div>
     <div class="w98-right">
@@ -237,7 +236,6 @@ SKINS.win10 = {
     ${T('go:now', ic('play') + '<span>Reproduciendo</span>')}
     ${T('go:list', ic('list') + '<span>Mi música</span>')}
     ${T('go:eq', ic('eq') + '<span>Ecualizador</span>')}
-    ${T('go:sp', ic('spotify') + '<span>Spotify</span>')}
     <span class="grow" data-grab></span>
     ${T('open', ic('add') + '<span>Agregar música</span>')}
     ${T('go:opt', ic('gear') + '<span>Configuración</span>')}
@@ -275,7 +273,7 @@ SKINS.win11 = {
   <div class="w11-side">
     <header class="w11-tb" data-grab>
       <span class="w11-app">${ic('note')} Reproductor</span>
-      <nav class="w11-pills">${B('go:list', 'list', '', 'Lista')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('go:sp', 'spotify', '', 'Spotify')}${B('go:opt', 'gear', '', 'Opciones')}</nav>
+      <nav class="w11-pills">${B('go:list', 'list', '', 'Lista')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('go:opt', 'gear', '', 'Opciones')}</nav>
       <div class="w11-caps">${B('mini', 'mini', '', 'Miniatura')}${B('min', 'minus', '', 'Minimizar')}${B('close', 'x', 'x', 'Cerrar')}</div>
     </header>
     <div class="w11-meta" data-grab><b data-marquee="title"><span></span></b><span data-show="artist"></span><span class="badge-sp">${ic('spotify')} Spotify</span></div>
@@ -313,7 +311,7 @@ SKINS.mac9 = {
     </div>
   </div>
   <div class="m9-foot">
-    ${T('shuffle', 'Aleatorio', 'm9-t')}${T('repeat', 'Repetir', 'm9-t')}${T('go:eq', 'Ecualizador', 'm9-t')}${T('go:sp', 'Spotify', 'm9-t')}${T('go:opt', 'Ajustes', 'm9-t')}
+    ${T('shuffle', 'Aleatorio', 'm9-t')}${T('repeat', 'Repetir', 'm9-t')}${T('go:eq', 'Ecualizador', 'm9-t')}${T('go:opt', 'Ajustes', 'm9-t')}
     <span class="grow"></span><canvas class="m9-vis" data-vis data-vis-type="onda" data-vis-colors="#2f3f2a|#2f3f2a|#2f3f2a" data-vis-mono></canvas>
   </div>
 </div>`
@@ -344,7 +342,6 @@ SKINS.aqua = {
       <small>FUENTE</small>
       ${T('go:list', ic('note') + '<span>Biblioteca</span>')}
       ${T('go:now', ic('full') + '<span>Visualizador</span>')}
-      ${T('go:sp', ic('spotify') + '<span>Spotify</span>')}
       ${T('go:eq', ic('eq') + '<span>Ecualizador</span>')}
       ${T('go:opt', ic('gear') + '<span>Preferencias</span>')}
       <div class="aq-art scr cover"><img data-art alt=""><div class="aq-ph">${ic('note')}</div></div>
@@ -372,7 +369,7 @@ SKINS.mac = {
   <div class="mc-seek"><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><div><span data-show="time"></span><span data-show="remain"></span></div></div>
   <div class="mc-ctl">${B('shuffle', 'shuf', 'mc-s', 'Aleatorio')}${B('prev', 'prev', 'mc-b', 'Anterior')}${B('play', 'play', 'mc-play', 'Reproducir')}${B('next', 'next', 'mc-b', 'Siguiente')}${B('repeat', 'rep', 'mc-s', 'Repetir')}</div>
   <div class="mc-vol">${B('mute', 'vol', 'mc-s', 'Silencio')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen">${ic('vol')}</div>
-  <nav class="mc-dock">${B('go:list', 'list', '', 'Lista')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('go:sp', 'spotify', '', 'Spotify')}${B('full', 'full', '', 'Visualizador')}${B('go:opt', 'gear', '', 'Ajustes')}</nav>
+  <nav class="mc-dock">${B('go:list', 'list', '', 'Lista')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('full', 'full', '', 'Visualizador')}${B('go:opt', 'gear', '', 'Ajustes')}</nav>
 </div>`,
   mini: `
 <div class="mcm" data-grab>
@@ -404,7 +401,7 @@ SKINS.linux = {
       <div class="lx-seek"><span data-show="time"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur"></span></div>
       <div class="lx-ctl">${B('shuffle', 'shuf', 'lx-s', 'Aleatorio')}${B('prev', 'prev', 'lx-b', 'Anterior')}${B('play', 'play', 'lx-play', 'Reproducir')}${B('next', 'next', 'lx-b', 'Siguiente')}${B('repeat', 'rep', 'lx-s', 'Repetir')}</div>
       <div class="lx-vol">${ic('vol')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span data-show="vol"></span></div>
-      <nav class="lx-tabs">${T('go:list', 'Lista')}${T('go:eq', 'Ecualizador')}${T('go:sp', 'Spotify')}${T('open', '+ Agregar')}</nav>
+      <nav class="lx-tabs">${T('go:list', 'Lista')}${T('go:eq', 'Ecualizador')}${T('open', '+ Agregar')}</nav>
     </div>
   </div>
 </div>`
@@ -623,7 +620,7 @@ SKINS.terminal = {
       </div>
     </div>
   </div>
-  <footer class="tm-keys">${T('go:now', '<b>F1</b>Inicio')}${T('go:list', '<b>F2</b>Lista')}${T('go:eq', '<b>F3</b>EQ')}${T('go:sp', '<b>F4</b>Spotify')}${T('go:opt', '<b>F5</b>Opciones')}${T('open', '<b>F6</b>Agregar')}${T('full', '<b>F7</b>Visual')}${T('close', '<b>F10</b>Salir')}</footer>
+  <footer class="tm-keys">${T('go:now', '<b>F1</b>Inicio')}${T('go:list', '<b>F2</b>Lista')}${T('go:eq', '<b>F3</b>EQ')}${T('go:opt', '<b>F5</b>Opciones')}${T('open', '<b>F6</b>Agregar')}${T('full', '<b>F7</b>Visual')}${T('close', '<b>F10</b>Salir')}</footer>
 </div>`,
   mini: `
 <div class="tmm" data-grab>

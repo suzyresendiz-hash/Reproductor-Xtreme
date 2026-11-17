@@ -77,7 +77,7 @@ button svg{pointer-events:none}
 .wa-eqbar .wa-t{margin-left:0}
 .wa-pn{margin-left:auto;color:#00e000;font:10px "Consolas",monospace}
 .wa-eq [data-slot]{height:170px;padding:2px 10px 8px}
-.wa-pl [data-slot]{height:210px;padding:4px 8px 2px}
+.wa-pl [data-slot]{height:280px;padding:4px 8px 2px}
 .wa-plfoot{display:flex;align-items:center;gap:3px;padding:3px 10px 6px;color:#00e000;font:10px "Consolas",monospace}
 .wa-mini-ctl{margin-left:auto;display:flex;gap:1px}
 .wa-mini-ctl button{width:18px;height:14px;padding:0;display:grid;place-items:center;background:#2e2e3e;border:1px solid #000;color:#c8c8d8;font-size:8px}

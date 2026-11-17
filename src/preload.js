@@ -40,18 +40,16 @@ contextBridge.exposeInMainWorld('xp', {
   onMiniTop: cb => on('mini-top', cb),
   spotify: {
     launch: opts => ipcRenderer.invoke('sp:launch', opts || {}),
+    open: (donde, uri, url) => ipcRenderer.invoke('sp:open', donde, uri, url),
+    detect: () => ipcRenderer.invoke('sp:detect'),
     send: c => ipcRenderer.send('sp:cmd', c),
     onNow: cb => on('sp-now', cb),
     onLaunch: cb => on('sp-launch', cb),
-    onWidevine: cb => on('wv-ready', cb),
     state: () => ipcRenderer.invoke('sp:state'),
     setClient: id => ipcRenderer.invoke('sp:client', id),
     login: () => ipcRenderer.invoke('sp:login'),
     logout: () => ipcRenderer.invoke('sp:logout'),
-    token: () => ipcRenderer.invoke('sp:token'),
-    widevine: () => ipcRenderer.invoke('sp:wv'),
-    activate: () => ipcRenderer.invoke('sp:activar'),
-    relaunch: () => ipcRenderer.send('sp:relanzar'),
+    reset: () => ipcRenderer.invoke('sp:reset'),
     api: (m, p, b) => ipcRenderer.invoke('sp:api', m, p, b),
     dashboard: () => ipcRenderer.send('sp:dash')
   }

@@ -1,9 +1,9 @@
 'use strict';
 /* =============================================================================
-   Spotify dentro de Reproductor XP
-   1) Abrir la app de Spotify instalada (escritorio o Microsoft Store).
-   2) Puente con Windows: lee lo que suena en Spotify y lo controla (gratis o Premium, sin configurar nada).
-   3) Opcional: conectar tu cuenta para ver playlists y buscar (Web API de Spotify).
+   Spotify en Reproductor XP (versión 4, configurada desde cero)
+   - La música suena en la APP de Spotify o en el NAVEGADOR (open.spotify.com).
+   - El programa detecta dónde está sonando, muestra la canción y la controla.
+   - Con tu cuenta conectada: playlists, "Me gusta", álbumes, recientes y búsqueda.
 ============================================================================= */
 const { app, shell, safeStorage } = require('electron');
 const { spawn, execFile } = require('child_process');
@@ -18,41 +18,46 @@ const CLIENT_ID_FIJO = '';
 let enviar = () => {};
 let ultimo = { ok: false, found: false, pending: true };
 const portadas = new Map();
+const existe = p => { try { return fs.existsSync(p); } catch (e) { return false; } };
 
-/* ---------------------------- 1) Abrir la app ---------------------------- */
+/* ---------------------------- La app de Spotify ---------------------------- */
 const STORE_ID = 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0';
-function existe(p) { try { return fs.existsSync(p); } catch (e) { return false; } }
-async function abrirApp() {
-  if (process.platform !== 'win32') {
-    try { await shell.openExternal('spotify:'); return { ok: true, how: 'protocol' }; } catch (e) { return { ok: false }; }
+const exeEscritorio = () => path.join(process.env.APPDATA || '', 'Spotify', 'Spotify.exe');
+async function appInstalada() {
+  if (process.platform !== 'win32') return false;
+  if (existe(exeEscritorio())) return true;
+  if (existe(path.join(process.env.LOCALAPPDATA || '', 'Packages', STORE_ID))) return true;
+  return new Promise(res => execFile('reg', ['query', 'HKCR\\spotify'], { windowsHide: true }, err => res(!err)));
+}
+async function abrirApp(uri) {
+  if (process.platform === 'win32' && !uri) {
+    if (existe(exeEscritorio())) { try { spawn(exeEscritorio(), [], { detached: true, stdio: 'ignore' }).unref(); return { ok: true, how: 'app' }; } catch (e) {} }
+    if (existe(path.join(process.env.LOCALAPPDATA || '', 'Packages', STORE_ID))) {
+      try { spawn('explorer.exe', ['shell:AppsFolder\\' + STORE_ID + '!Spotify'], { detached: true, stdio: 'ignore' }).unref(); return { ok: true, how: 'app' }; } catch (e) {}
+    }
   }
-  const exe = path.join(process.env.APPDATA || '', 'Spotify', 'Spotify.exe');
-  if (existe(exe)) {
-    try { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return { ok: true, how: 'desktop' }; } catch (e) { /* sigue */ }
+  if (await appInstalada() || process.platform !== 'win32') {
+    try { await shell.openExternal(uri || 'spotify:'); return { ok: true, how: 'app' }; } catch (e) {}
   }
-  if (existe(path.join(process.env.LOCALAPPDATA || '', 'Packages', STORE_ID))) {
-    try { spawn('explorer.exe', ['shell:AppsFolder\\' + STORE_ID + '!Spotify'], { detached: true, stdio: 'ignore' }).unref(); return { ok: true, how: 'store' }; } catch (e) { /* sigue */ }
-  }
-  const registrado = await new Promise(res => execFile('reg', ['query', 'HKCR\\spotify'], { windowsHide: true }, err => res(!err)));
-  if (registrado) { try { await shell.openExternal('spotify:'); return { ok: true, how: 'protocol' }; } catch (e) { /* sigue */ } }
   return { ok: false, reason: 'noapp' };
 }
+async function abrirWeb(url) {
+  const u = String(url || 'https://open.spotify.com/');
+  if (!/^https:\/\/open\.spotify\.com\//.test(u)) return { ok: false };
+  try { await shell.openExternal(u); return { ok: true, how: 'web' }; } catch (e) { return { ok: false }; }
+}
 
-/* ------------------- 2) Puente con los controles de Windows ------------------- */
+/* ---------- Puente con los controles multimedia de Windows (detecta la app aunque no conectes cuenta) ---------- */
 let ps = null, reintentos = 0, buffer = '', parado = false, reproducirAlAparecer = 0;
 function arrancarPuente() {
-  if (process.platform !== 'win32' || ps || parado) {
-    if (process.platform !== 'win32') { ultimo = { ok: false, found: false, error: 'Solo disponible en Windows' }; enviar('sp-now', ultimo); }
-    return;
-  }
-  // PowerShell no puede leer dentro del paquete del programa: se copia el script a la carpeta de datos
+  if (process.platform !== 'win32') { ultimo = { ok: false, found: false, error: 'Solo disponible en Windows' }; return; }
+  if (ps || parado) return;
   const destino = path.join(app.getPath('userData'), 'puente-spotify.ps1');
   try {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     fs.writeFileSync(destino, '\ufeff' + fs.readFileSync(path.join(__dirname, 'smtc.ps1'), 'utf8'));
   } catch (e) { ultimo = { ok: false, error: 'No se pudo preparar el puente' }; return; }
-  const sys = process.env.SystemRoot || 'C:\\Windows';
-  const exe = path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   try {
     ps = spawn(existe(exe) ? exe : 'powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', destino], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (e) { ps = null; return; }
@@ -81,47 +86,48 @@ function recibir(s) {
   if (s.found && s.key) {
     if (s.cover) { portadas.set(s.key, s.cover); if (portadas.size > 30) portadas.delete(portadas.keys().next().value); }
     s.cover = portadas.get(s.key) || null;
-    // "Abrir y reproducir": en cuanto Spotify aparece, se le da play
     if (reproducirAlAparecer && Date.now() < reproducirAlAparecer && s.status !== 'Playing') { orden('play'); reproducirAlAparecer = 0; }
   }
+  s.via = 'app';
   ultimo = s;
   enviar('sp-now', s);
 }
 function orden(c) { if (ps && ps.stdin.writable) ps.stdin.write(String(c).replace(/[^\w ]/g, '') + '\n'); }
 
-/* ------------------- 3) Cuenta de Spotify (opcional, Web API) ------------------- */
+/* ---------------------------- Tu cuenta (Web API) ---------------------------- */
 const PUERTO = 8888;
 const REDIRECT = 'http://127.0.0.1:' + PUERTO + '/callback';
-const SCOPES = ['streaming', 'user-read-email', 'user-read-private', 'playlist-read-private', 'playlist-read-collaborative',
-  'user-library-read', 'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing'].join(' ');
-const tieneStreaming = c => !!(c.tokens && String(c.tokens.scope || '').split(' ').includes('streaming'));
+const SCOPES = ['user-read-private', 'playlist-read-private', 'playlist-read-collaborative', 'user-library-read',
+  'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing', 'user-read-recently-played'].join(' ');
 let cuenta = null;
-const archivoCuenta = () => path.join(app.getPath('userData'), 'spotify-cuenta.json');
+// Archivo nuevo: la configuración empieza de cero (no se reutiliza la de versiones anteriores)
+const archivoCuenta = () => path.join(app.getPath('userData'), 'spotify-v4.json');
 function cargarCuenta() {
   if (cuenta) return cuenta;
-  cuenta = { clientId: CLIENT_ID_FIJO, tokens: null };
+  cuenta = { clientId: CLIENT_ID_FIJO, tokens: null, usuario: null };
   try {
     const raw = JSON.parse(fs.readFileSync(archivoCuenta(), 'utf8'));
     cuenta.clientId = CLIENT_ID_FIJO || raw.clientId || '';
+    cuenta.usuario = raw.usuario || null;
     if (raw.tokens && safeStorage.isEncryptionAvailable()) cuenta.tokens = JSON.parse(safeStorage.decryptString(Buffer.from(raw.tokens, 'base64')));
-  } catch (e) { /* primera vez o sesión ilegible */ }
+  } catch (e) { /* primera vez */ }
   return cuenta;
 }
 function guardarCuenta() {
-  const c = cargarCuenta(), out = { clientId: CLIENT_ID_FIJO ? '' : c.clientId };
-  // La sesión solo se guarda cifrada por Windows para tu usuario; si no se puede cifrar, vive solo en memoria
+  const c = cargarCuenta(), out = { clientId: CLIENT_ID_FIJO ? '' : c.clientId, usuario: c.usuario };
+  // La sesión solo se guarda cifrada por Windows para tu usuario
   if (c.tokens && safeStorage.isEncryptionAvailable()) out.tokens = safeStorage.encryptString(JSON.stringify(c.tokens)).toString('base64');
-  try { fs.writeFileSync(archivoCuenta(), JSON.stringify(out)); } catch (e) { /* no crítico */ }
+  try { fs.mkdirSync(path.dirname(archivoCuenta()), { recursive: true }); fs.writeFileSync(archivoCuenta(), JSON.stringify(out)); } catch (e) { /* no crítico */ }
 }
 async function pedirToken(params) {
   const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error_description || j.error || 'Error ' + r.status); e.rechazado = true; throw e; }
+  if (!r.ok) { const e = new Error(j.error_description || j.error || 'Error ' + r.status); e.rechazado = true; e.codigo = j.error; throw e; }
   return j;
 }
 function ponerTokens(j) {
   const c = cargarCuenta(), viejo = c.tokens || {};
-  c.tokens = { access: j.access_token, refresh: j.refresh_token || viejo.refresh, exp: Date.now() + (j.expires_in || 3600) * 1000, scope: j.scope || viejo.scope || '' };
+  c.tokens = { access: j.access_token, refresh: j.refresh_token || viejo.refresh, exp: Date.now() + (j.expires_in || 3600) * 1000 };
   guardarCuenta();
 }
 async function acceso() {
@@ -133,6 +139,13 @@ async function acceso() {
     catch (e) { if (e.rechazado) { c.tokens = null; guardarCuenta(); throw falla('La sesión de Spotify caducó: vuelve a conectar'); } throw e; }
   }
   return c.tokens.access;
+}
+function traducirError(e, codigo) {
+  const m = String(e || '');
+  if (/invalid_client|INVALID_CLIENT/i.test(m + codigo)) return 'Spotify no reconoce ese Client ID. Revisa que lo copiaste completo desde Settings de tu app.';
+  if (/redirect/i.test(m)) return 'La dirección de regreso no coincide. En tu app de Spotify, el Redirect URI debe ser exactamente ' + REDIRECT;
+  if (/not registered|user not registered|USER_NOT_REGISTERED/i.test(m)) return 'Tu cuenta no está autorizada en la app. En el panel de Spotify, abre tu app > User Management y agrega tu correo.';
+  return m;
 }
 function login() {
   return new Promise((resolve, reject) => {
@@ -149,16 +162,16 @@ function login() {
       const pagina = (t, m) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><title>Reproductor XP</title><body style="font:16px Tahoma,Segoe UI,sans-serif;text-align:center;margin-top:20vh;background:#ece9d8"><h2>' + t + '</h2><p>' + m + '</p>'); };
       if (u.searchParams.get('state') !== state) return pagina('Solicitud no válida', 'Esta dirección no corresponde a tu conexión.');
       const code = u.searchParams.get('code'), err = u.searchParams.get('error');
-      if (err || !code) { pagina('No se conectó', 'Puedes cerrar esta pestaña y volver al reproductor.'); return fin(new Error(err === 'access_denied' ? 'Cancelaste la conexión' : 'Spotify devolvió un error')); }
+      if (err || !code) { pagina('No se conectó', 'Puedes cerrar esta pestaña y volver al reproductor.'); return fin(new Error(err === 'access_denied' ? 'Cancelaste la conexión' : traducirError(err))); }
       try {
         ponerTokens(await pedirToken({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: c.clientId, code_verifier: verifier }));
         pagina('¡Listo!', 'Tu cuenta de Spotify quedó conectada. Vuelve al reproductor.'); fin(null);
-      } catch (e) { pagina('No se pudo conectar', 'Vuelve al reproductor para ver el detalle.'); fin(e); }
+      } catch (e) { pagina('No se pudo conectar', 'Vuelve al reproductor para ver el detalle.'); fin(new Error(traducirError(e.message, e.codigo))); }
     });
-    srv.on('error', e => fin(new Error(e.code === 'EADDRINUSE' ? 'El puerto ' + PUERTO + ' está ocupado por otro programa' : e.message)));
+    srv.on('error', e => fin(new Error(e.code === 'EADDRINUSE' ? 'El puerto ' + PUERTO + ' está ocupado por otro programa. Ciérralo e inténtalo de nuevo.' : e.message)));
     timer = setTimeout(() => fin(new Error('Se agotó el tiempo de espera (3 minutos)')), 180000);
     srv.listen(PUERTO, '127.0.0.1', () => {
-      const q = new URLSearchParams({ client_id: c.clientId, response_type: 'code', redirect_uri: REDIRECT, scope: SCOPES, state, code_challenge_method: 'S256', code_challenge: challenge });
+      const q = new URLSearchParams({ client_id: c.clientId, response_type: 'code', redirect_uri: REDIRECT, scope: SCOPES, state, code_challenge_method: 'S256', code_challenge: challenge, show_dialog: 'true' });
       shell.openExternal('https://accounts.spotify.com/authorize?' + q);
     });
   });
@@ -176,50 +189,41 @@ async function api(method, p, body, otraVez) {
 }
 
 /* ---------------------------- Conexión con la interfaz ---------------------------- */
-/* ¿Puede sonar Spotify dentro del programa? (Widevine + firma de reproducción protegida) */
-function estadoWidevine(components) {
-  const out = { windows: process.platform === 'win32', widevine: false, firma: false, carpeta: path.dirname(process.execPath), empaquetado: app.isPackaged };
-  try {
-    if (components) {
-      const st = components.status() || {};
-      out.widevine = Object.values(st).some(v => v && (v.status === 'new' || v.status === 'updated' || v.status === 'up-to-date' || v.version));
-      out.detalle = st;
-    }
-  } catch (e) { /* sin datos */ }
-  // En Windows y Mac la firma va junto al .exe; en Linux no hace falta
-  out.firma = process.platform === 'linux' ? true : existe(process.execPath + '.sig');
-  return out;
-}
-
 function iniciar(ctx) {
   enviar = ctx.enviar;
-  const { ipcMain, components } = ctx;
-  ipcMain.handle('sp:token', async () => { try { return await acceso(); } catch (e) { return null; } });
-  ipcMain.handle('sp:wv', () => estadoWidevine(components));
-  ipcMain.handle('sp:activar', async () => {
-    const bat = path.join(path.dirname(process.execPath), 'Activar Spotify.bat');
-    if (!existe(bat)) return { ok: false, error: 'No encuentro «Activar Spotify.bat» junto al programa.' };
-    const r = await shell.openPath(bat);
-    return r ? { ok: false, error: r } : { ok: true };
-  });
-  ipcMain.on('sp:relanzar', () => { app.relaunch(); app.exit(0); });
+  const { ipcMain } = ctx;
   ipcMain.handle('sp:launch', async (e, opts) => {
     const r = await abrirApp();
     if (r.ok && opts && opts.play) reproducirAlAparecer = Date.now() + 25000;
     return r;
   });
+  ipcMain.handle('sp:open', async (e, donde, uri, url) => (donde === 'web' ? abrirWeb(url) : abrirApp(uri)));
+  ipcMain.handle('sp:detect', async () => ({ appInstalada: await appInstalada(), appSonando: !!ultimo.found, windows: process.platform === 'win32' }));
   ipcMain.on('sp:cmd', (e, c) => orden(c));
   ipcMain.handle('sp:state', () => {
     const c = cargarCuenta();
-    return { now: ultimo, clientId: c.clientId, fijo: !!CLIENT_ID_FIJO, conectado: !!c.tokens, streaming: tieneStreaming(c), redirect: REDIRECT, windows: process.platform === 'win32' };
+    return { now: ultimo, clientId: c.clientId, fijo: !!CLIENT_ID_FIJO, conectado: !!c.tokens, usuario: c.usuario, redirect: REDIRECT };
   });
   ipcMain.handle('sp:client', (e, id) => {
     const c = cargarCuenta(); if (CLIENT_ID_FIJO) return true;
-    id = String(id || '').trim(); if (id !== c.clientId) { c.clientId = id; c.tokens = null; }
+    id = String(id || '').trim(); if (id !== c.clientId) { c.clientId = id; c.tokens = null; c.usuario = null; }
     guardarCuenta(); return true;
   });
-  ipcMain.handle('sp:login', async () => { try { await login(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } });
-  ipcMain.handle('sp:logout', () => { cargarCuenta().tokens = null; guardarCuenta(); return true; });
+  ipcMain.handle('sp:login', async () => {
+    try {
+      await login();
+      const me = await api('GET', '/me').catch(() => null);
+      if (me && me.status === 200) { cargarCuenta().usuario = { nombre: me.data.display_name || me.data.id, premium: me.data.product === 'premium' }; guardarCuenta(); }
+      return { ok: true, usuario: cargarCuenta().usuario };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('sp:logout', () => { const c = cargarCuenta(); c.tokens = null; c.usuario = null; guardarCuenta(); return true; });
+  // Empezar de cero: borra Client ID y sesión
+  ipcMain.handle('sp:reset', () => {
+    cuenta = { clientId: CLIENT_ID_FIJO, tokens: null, usuario: null };
+    try { fs.unlinkSync(archivoCuenta()); } catch (e) {}
+    return true;
+  });
   ipcMain.handle('sp:api', async (e, method, p, body) => {
     if (!['GET', 'PUT', 'POST'].includes(method) || typeof p !== 'string' || p[0] !== '/') return { status: 0, error: 'Solicitud no válida' };
     try { return await api(method, p, body); }

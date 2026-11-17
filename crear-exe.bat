@@ -9,11 +9,6 @@ if errorlevel 1 (
   echo Falta Node.js. Instalalo desde https://nodejs.org ^(version LTS^) y vuelve a intentarlo.
   goto fin
 )
-where git >nul 2>nul
-if errorlevel 1 (
-  echo Falta Git ^(se usa para bajar el Electron con soporte para Spotify^). Instalalo desde https://git-scm.com
-  goto fin
-)
 if exist dist rmdir /s /q dist
 echo Instalando dependencias (requiere internet)...
 call npm install
@@ -22,8 +17,7 @@ echo Creando el programa...
 call npm run dist
 if errorlevel 1 goto error
 echo.
-echo Listo. El programa esta en dist\win-unpacked\ReproductorXP.exe
-echo Para Spotify dentro del programa, abre "Activar Spotify.bat" de esa carpeta.
+echo Listo. El programa esta en dist\ReproductorXP.exe
 goto fin
 :error
 echo.

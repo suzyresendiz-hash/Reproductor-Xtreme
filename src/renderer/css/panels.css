@@ -100,3 +100,41 @@ kbd{display:inline-block;padding:0 3px;border:1px solid var(--p-edge);border-bot
 .panel ::-webkit-scrollbar,.panel::-webkit-scrollbar{width:var(--sb-w,12px);height:var(--sb-w,12px)}
 .panel ::-webkit-scrollbar-track,.panel::-webkit-scrollbar-track{background:var(--sb-track,transparent)}
 .panel ::-webkit-scrollbar-thumb,.panel::-webkit-scrollbar-thumb{background:var(--sb-thumb,color-mix(in srgb,var(--p-ink) 30%,transparent));border:var(--sb-bd,3px solid transparent);background-clip:padding-box;border-radius:var(--sb-rad,8px)}
+
+/* ---------- Biblioteca: Mi música / Spotify ---------- */
+.libtabs{display:flex;gap:2px;flex:none;border-bottom:1px solid var(--p-edge)}
+.libtabs button{display:flex;align-items:center;gap:5px;padding:4px 12px;background:transparent;border:1px solid transparent;border-bottom:0;border-radius:var(--p-rad) var(--p-rad) 0 0;color:var(--p-muted);margin-bottom:-1px;font-weight:700}
+.libtabs button[aria-selected=true]{background:var(--p-field);color:var(--p-ink);border-color:var(--p-edge)}
+.libtabs .libsp{color:var(--sp)}
+.libdot{width:7px;height:7px;border-radius:50%;background:transparent;display:inline-block}
+.libdot.on{background:var(--sp);box-shadow:0 0 5px var(--sp)}.libdot.idle{background:#e8a33a}
+.libview{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.spwiz{display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:0;padding-right:2px}
+.spw-h{display:flex;align-items:center;gap:8px}
+.spw-h b{display:block;font-size:1.15em}
+.spw-h small{color:var(--p-muted)}
+.spw-step{display:flex;gap:8px;padding:7px;border:1px solid var(--p-edge);border-radius:var(--p-rad);opacity:.75}
+.spw-step.cur{opacity:1;border-color:var(--sp);box-shadow:0 0 0 1px var(--sp)}
+.spw-step.done{opacity:.9}
+.spw-n{width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--p-edge);color:var(--p-field);font-weight:700}
+.spw-step.cur .spw-n{background:var(--sp);color:#000}
+.spw-step.done .spw-n{background:#2bb24c;color:#fff;font-size:0}
+.spw-step.done .spw-n::after{content:"✓";font-size:13px}
+.spw-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.spw-b p{margin:0;color:var(--p-muted);font-size:.95em;line-height:1.35}
+.spmain{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px}
+.spchips{display:flex;gap:4px;flex-wrap:wrap;flex:none}
+.spchips button{padding:2px 10px;border:1px solid var(--p-edge);border-radius:99px;background:var(--p-field);color:var(--p-ink);font-size:.95em}
+.spchips button[aria-selected=true]{background:var(--sp);border-color:var(--sp);color:#000;font-weight:700}
+.sphead{display:flex;align-items:center;gap:6px;flex:none;min-height:20px}
+.sphead b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--p-accent)}
+#spList{flex:1}
+.spfoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none}
+.spdev{display:flex;align-items:center;gap:5px;flex:1;min-width:120px;font-size:.92em;color:var(--p-muted);white-space:nowrap;overflow:hidden}
+.spdev i{width:8px;height:8px;border-radius:50%;background:#999;flex:none}
+.spdev.on i{background:var(--sp);box-shadow:0 0 6px var(--sp)}.spdev.on{color:var(--p-ink)}
+.spdev.idle i{background:#e8a33a}
+.spacct{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none;font-size:.92em}
+.spacct span{flex:1;color:var(--p-muted)}
+#pn-list{overflow:hidden}
+#spList,#list{min-height:48px}

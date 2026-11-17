@@ -1,315 +1,318 @@
 'use strict';
 /* =============================================================================
-   Spotify
-   1) Aquí dentro: reproductor oficial de Spotify (Web Playback SDK). Premium.
-   2) La app de Spotify: se abre y se controla desde aquí (cualquier cuenta).
-   3) Biblioteca: playlists, "Canciones que te gustan" y búsqueda.
+   Spotify dentro de Biblioteca
+   - Detecta si Spotify suena en la APP o en el NAVEGADOR y lo controla.
+   - Con la cuenta conectada: playlists, "Me gusta", álbumes, recientes y búsqueda.
+   - Al elegir una canción suena en la app o en el navegador (lo que elijas).
 ============================================================================= */
 const Spot = (() => {
-  let conectado = false, streaming = false, st0 = {}, wv = { widevine: false, firma: false };
-  let lastApp = { found: false };            // último estado de la app de Spotify (vía Windows)
-  const web = { p: null, id: '', ready: false, active: false, loading: false, fail: '', last: null, eme: null };
-  let lib = { pl: [], tr: [], src: null, next: null, busy: false, gen: 0, sel: null };
-  let launchT = 0, esperando = 0;
+  let st = {}, conectado = false, usuario = null, appInstalada = false;
+  let appState = { found: false };      // lo que dice Windows sobre la app de Spotify
+  let apiState = null;                  // lo que dice tu cuenta (sirve para app y navegador)
+  let premium = true;                   // se corrige si Spotify responde que hace falta Premium
+  let view = null, stack = [], sel = -1, gen = 0;
 
   const msg = (id, t, err) => { const m = $(id); if (!m) return; m.textContent = t || ''; m.classList.toggle('err', !!err); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const where = () => setting('spWhere') || (appInstalada ? 'app' : 'web');
 
-  /* ======================= Órdenes (según dónde suene) ======================= */
-  function cmd(c, arg) {
-    if (web.active && web.p) {
-      try { web.p.activateElement && web.p.activateElement(); } catch (e) {}
-      const p = web.p;
-      if (c === 'toggle') p.togglePlay(); else if (c === 'play') p.resume(); else if (c === 'pause') p.pause();
-      else if (c === 'next') p.nextTrack(); else if (c === 'prev') p.previousTrack(); else if (c === 'seek') p.seek(Math.round(arg));
-      setTimeout(syncWeb, 350);
-      return;
-    }
-    if (!XP) return;
-    if (c === 'seek') {
-      if (lastApp.canSeek) XP.spotify.send('seek ' + Math.round(arg));
-      else if (conectado) api('PUT', '/me/player/seek?position_ms=' + Math.round(arg));
-      return;
-    }
-    XP.spotify.send(c);
+  /* ======================= Estado: ¿dónde está sonando? ======================= */
+  function publish() {
+    const s = apiState && apiState.found ? apiState : appState;
+    Player.onSpotify(s && s.found ? s : { found: false });
+    paintDev();
   }
-  const canSeek = () => web.active || !!lastApp.canSeek || conectado;
-  let volT = 0;
-  function volume(v) {
-    if (!web.p) return;
-    clearTimeout(volT);
-    volT = setTimeout(() => { try { web.p.setVolume(Math.pow(clamp(v, 0, 100) / 100, 2)); } catch (e) {} }, 60);
-  }
-
-  /* ======================= La app de Spotify ======================= */
-  async function launch(play) {
-    if (!XP) return;
-    msg('spMsg', 'Abriendo Spotify…'); toast('Abriendo Spotify…');
-    onLaunch(await XP.spotify.launch({ play: !!play }), play);
-  }
-  function onLaunch(r, play) {
-    if (!r || !r.ok) {
-      msg('spMsg', 'No encontré la app de Spotify en este equipo. Puedes instalarla (es gratis) o escuchar aquí dentro con Premium.', true);
-      $('spWeb').hidden = false; return;
-    }
-    $('spWeb').hidden = true; esperando = Date.now(); clearTimeout(launchT);
-    launchT = setTimeout(() => { if (!Player.sp.found) msg('spMsg', 'Spotify está abierto. Pon una canción y aparecerá aquí' + (play ? '.' : ' (o usa «Abrir y reproducir»).')); }, 9000);
+  function paintDev() {
+    const s = apiState && apiState.found ? apiState : appState;
+    const d = $('spDev'), t = d.querySelector('span');
+    let txt = 'No detecto Spotify abierto', cls = '';
+    if (s && s.found) {
+      cls = s.status === 'Playing' ? 'on' : 'idle';
+      txt = (s.via === 'web' ? 'Navegador' : 'App de Spotify') + (s.status === 'Playing' ? ' · sonando' : ' · en pausa');
+    } else if (apiState && apiState.device) { cls = 'idle'; txt = (apiState.via === 'web' ? 'Navegador' : 'App de Spotify') + ' · abierto'; }
+    d.className = 'spdev ' + cls; t.textContent = txt;
+    $('spDot').className = 'libdot ' + cls;
   }
   function onApp(s) {
-    lastApp = Object.assign({ via: 'app' }, s || { found: false });
-    if (s && s.ok === false && !web.ready) msg('spMsg', 'Windows no dejó leer lo que suena en la app de Spotify (' + (s.error || 'error') + ').', true);
-    if (lastApp.found) { esperando = 0; if (!$('spMsg').classList.contains('err')) msg('spMsg', ''); }
-    if (!web.active) { Player.onSpotify(lastApp); paintNow(lastApp); }
+    appState = Object.assign({ via: 'app' }, s || { found: false });
+    publish();
+  }
+  async function poll() {
+    if (!conectado) return;
+    const r = await api('GET', '/me/player?additional_types=episode');
+    if (r.status === 200 && r.data && r.data.item) {
+      const it = r.data.item, dev = r.data.device || {};
+      const imgs = (it.album && it.album.images) || it.images || [];
+      const big = imgs.slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+      apiState = {
+        ok: true, found: true, via: /web player|navegador|browser/i.test(dev.name || '') ? 'web' : 'app', device: dev.name || '',
+        key: it.uri, title: it.name, artist: (it.artists || []).map(a => a.name).join(', ') || (it.show && it.show.name) || '', album: it.album ? it.album.name : '',
+        status: r.data.is_playing ? 'Playing' : 'Paused', pos: r.data.progress_ms || 0, dur: it.duration_ms || 0, upd: Date.now(),
+        cover: big ? big.url : (appState.found && appState.cover) || null, canSeek: premium, canNext: true, canPrev: true, volume: dev.volume_percent
+      };
+    } else if (r.status === 204 || r.status === 200) apiState = null;
+    publish();
+  }
+  let pollT = 0;
+  function schedulePoll() {
+    clearTimeout(pollT);
+    const rapido = Player.source === 'spotify' || ($('libSp').offsetParent !== null);
+    pollT = setTimeout(async () => { try { await poll(); } catch (e) {} schedulePoll(); }, rapido ? 2500 : 7000);
   }
 
-  /* ======================= Aquí dentro (Web Playback SDK) ======================= */
-  async function checkEme() {
-    if (web.eme) return true;
-    try {
-      await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }]);
-      web.eme = true;
-    } catch (e) { web.eme = false; }
-    return web.eme;
-  }
-  async function refreshChecks() {
-    if (!XP) return;
-    wv = await XP.spotify.widevine();
-    const eme = await checkEme();
-    const set = (id, cls, txt) => { const li = $(id); li.className = cls; if (txt) li.querySelector('span').textContent = txt; };
-    set('ckAcc', conectado && streaming ? 'ok' : 'bad', conectado && !streaming ? 'Cuenta conectada: vuelve a conectarla para poder reproducir aquí' : 'Cuenta de Spotify conectada');
-    $('spLogin').querySelector('span').textContent = conectado ? 'Volver a conectar' : 'Conectar';
-    set('ckWv', eme ? 'ok' : 'wait', eme ? 'Componente de audio protegido listo' : web.wvDescargado ? 'Componente descargado: reinicia el programa para usarlo' : 'Componente de audio protegido: se descarga solo la primera vez (necesita internet)');
-    set('ckSig', wv.firma ? 'ok' : 'bad', wv.firma ? 'Programa activado para Spotify' : 'Falta activar el programa (una sola vez)');
-    const listo = web.ready;
-    set('ckRdy', listo ? 'ok' : web.fail ? 'bad' : web.loading ? 'wait' : '', listo ? 'Listo: aparece en Spotify como «Reproductor XP»' : web.fail ? 'No se pudo iniciar: ' + web.fail : web.loading ? 'Iniciando el reproductor…' : 'Reproductor aquí dentro');
-    $('spTransfer').hidden = !listo;
-    if (conectado && streaming && eme && wv.firma) webInit();
-  }
-  function webFail(m) { web.fail = m; web.loading = false; refreshChecks(); }
-  function webInit() {
-    if (web.p || web.loading) return;
-    web.loading = true; web.fail = '';
-    const timer = setTimeout(() => { if (!web.ready) webFail('tardó demasiado en iniciar (¿hay internet?)'); }, 25000);
-    window.onSpotifyWebPlaybackSDKReady = () => {
-      const p = new Spotify.Player({
-        name: 'Reproductor XP', volume: Math.pow((setting('muted') ? 0 : setting('vol')) / 100, 2),
-        getOAuthToken: cb => XP.spotify.token().then(t => (t ? cb(t) : webFail('la sesión caducó: vuelve a conectar la cuenta')))
-      });
-      p.addListener('ready', e => { clearTimeout(timer); web.id = e.device_id; web.ready = true; web.loading = false; web.fail = ''; refreshChecks(); toast('Spotify listo para sonar aquí'); });
-      p.addListener('not_ready', () => { web.ready = false; refreshChecks(); });
-      p.addListener('initialization_error', e => webFail(/EME|keysystem|DRM|widevine/i.test(e.message) ? 'este equipo no tiene el componente de audio protegido' : e.message));
-      p.addListener('authentication_error', () => webFail('permiso insuficiente: vuelve a conectar la cuenta'));
-      p.addListener('account_error', () => webFail('hace falta Spotify Premium para escuchar aquí dentro'));
-      p.addListener('playback_error', e => {
-        msg('spInfo', 'Spotify no dejó reproducir aquí (' + (e && e.message || 'error') + '). ' + (wv.firma ? 'Prueba de nuevo o usa la app.' : 'Falta activar el programa.'), true);
-      });
-      p.addListener('player_state_changed', onWebState);
-      web.p = p;
-      p.connect().then(ok => { if (!ok) webFail('no se pudo conectar'); }).catch(e => webFail(e && e.message || 'error'));
-    };
-    if (window.Spotify) return window.onSpotifyWebPlaybackSDKReady();
-    const sc = document.createElement('script');
-    sc.src = 'https://sdk.scdn.co/spotify-player.js'; sc.async = true;
-    sc.onerror = () => { clearTimeout(timer); webFail('sin conexión con Spotify'); };
-    document.head.append(sc);
-  }
-  function onWebState(s) {
-    const t = s && s.track_window && s.track_window.current_track;
-    if (!t) {
-      if (web.active) { web.active = false; Player.onSpotify(lastApp); paintNow(lastApp); }
-      return;
+  /* ======================= Controles ======================= */
+  async function cmd(c, arg) {
+    const s = apiState && apiState.found ? apiState : null;
+    if (conectado && s && premium) {
+      let r;
+      if (c === 'toggle') r = await api('PUT', s.status === 'Playing' ? '/me/player/pause' : '/me/player/play');
+      else if (c === 'play') r = await api('PUT', '/me/player/play');
+      else if (c === 'pause') r = await api('PUT', '/me/player/pause');
+      else if (c === 'next') r = await api('POST', '/me/player/next');
+      else if (c === 'prev') r = await api('POST', '/me/player/previous');
+      else if (c === 'seek') r = await api('PUT', '/me/player/seek?position_ms=' + Math.round(arg));
+      if (r && r.status >= 200 && r.status < 300) { setTimeout(poll, 450); return; }
+      if (r && r.status === 403) premium = false; else if (r) { toast(errorTexto(r), true); return; }
     }
-    web.active = true;
-    const imgs = (t.album && t.album.images) || [];
-    const big = imgs.slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0];
-    const st = {
-      ok: true, found: true, via: 'aqui', key: t.uri, title: t.name, artist: (t.artists || []).map(a => a.name).join(', '), album: t.album ? t.album.name : '',
-      status: s.paused ? 'Paused' : 'Playing', pos: s.position, dur: s.duration, upd: Date.now(), cover: big ? big.url : null,
-      canSeek: true, canNext: !(s.disallows && s.disallows.skipping_next), canPrev: true
-    };
-    web.last = st;
-    Player.onSpotify(st); paintNow(st);
+    // Sin Premium o sin cuenta: se usan los controles de Windows (funcionan con la app de Spotify)
+    if (appState.found && XP) {
+      if (c === 'seek') { if (appState.canSeek) XP.spotify.send('seek ' + Math.round(arg)); return; }
+      XP.spotify.send(c); return;
+    }
+    if (s && s.via === 'web') toast('Spotify en el navegador solo se puede controlar desde aquí con Premium. Usa los botones de la página de Spotify.', true);
   }
-  async function syncWeb() { if (web.p && web.active) { try { onWebState(await web.p.getCurrentState()); } catch (e) {} } }
-  setInterval(syncWeb, 5000);
-
-  function paintNow(s) {
-    const found = !!(s && s.found);
-    $('spNow').hidden = !found; $('spOff').hidden = found;
-    if (!found) return;
-    $('spT').textContent = s.title || 'Spotify'; $('spA').textContent = s.artist || '';
-    $('spWhere').textContent = (s.status === 'Playing' ? '▶ ' : '❚❚ ') + (s.via === 'aqui' ? 'Sonando aquí dentro' : 'Sonando en la app de Spotify');
-    const img = $('spCov'); if (s.cover) { if (img.src !== s.cover) img.src = s.cover; } else img.removeAttribute('src');
+  const canSeek = () => (conectado && premium && apiState && apiState.found) || !!appState.canSeek;
+  let volT = 0;
+  function volume(v) {
+    if (!conectado || !premium || !apiState || Player.source !== 'spotify') return;
+    clearTimeout(volT);
+    volT = setTimeout(() => api('PUT', '/me/player/volume?volume_percent=' + clamp(Math.round(v), 0, 100)), 300);
   }
 
-  /* ======================= Cuenta y biblioteca (Web API) ======================= */
+  /* ======================= Abrir la app o el navegador ======================= */
+  async function launch(play) {
+    if (!XP) return;
+    const w = where();
+    toast(w === 'web' ? 'Abriendo Spotify en tu navegador…' : 'Abriendo Spotify…');
+    const r = w === 'web' ? await XP.spotify.open('web', null, 'https://open.spotify.com/') : await XP.spotify.launch({ play: !!play });
+    if (!r || !r.ok) {
+      if (w === 'app') { setting('spWhere', 'web'); $('spWhere').value = 'web'; toast('No encontré la app de Spotify: se abrirá en tu navegador.'); return XP.spotify.open('web', null, 'https://open.spotify.com/'); }
+      toast('No se pudo abrir Spotify', true);
+    }
+  }
+  const webUrl = uri => { const m = /^spotify:(track|album|playlist|artist|episode|show):(\w+)/.exec(uri || ''); return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : 'https://open.spotify.com/'; };
+  async function abrirEn(uri) {
+    const w = where();
+    return w === 'web' ? XP.spotify.open('web', null, webUrl(uri)) : XP.spotify.open('app', uri);
+  }
+
+  /* ======================= Cuenta y biblioteca ======================= */
   async function api(m, p, b) {
     if (!XP) return { status: 0, error: 'Sin conexión' };
     const r = await XP.spotify.api(m, p, b);
-    if (r.auth) { conectado = false; showAccount(); refreshChecks(); }
+    if (r.auth) { conectado = false; showWizard(); }
     return r;
   }
   function errorTexto(r) {
     const reason = r.data && r.data.error && r.data.error.reason;
-    if (r.status === 403 || reason === 'PREMIUM_REQUIRED') return 'Spotify solo deja elegir canciones con una cuenta Premium. Con tu cuenta puedes usar la app de Spotify y controlarla desde aquí.';
-    if (r.status === 404 || reason === 'NO_ACTIVE_DEVICE') return 'No hay dónde reproducir: activa «Escuchar aquí dentro» o abre la app de Spotify.';
+    if (r.status === 403 || reason === 'PREMIUM_REQUIRED') return 'Con cuenta gratis, Spotify no deja iniciar canciones desde otros programas. Se abrió en Spotify: pulsa ▶ allí.';
+    if (r.status === 404 || reason === 'NO_ACTIVE_DEVICE') return 'Spotify no está abierto. Pulsa «Abrir» y vuelve a intentarlo.';
     if (r.status === 429) return 'Spotify pidió esperar un momento. Inténtalo en ' + (r.retry || 30) + ' segundos.';
     if (r.status === 0) return r.error || 'Sin conexión con Spotify.';
     return (r.data && r.data.error && r.data.error.message) || 'Spotify respondió con un error (' + r.status + ').';
   }
-  function showAccount() { $('spLib').hidden = !conectado; }
-
   const img = (imgs, s) => { const a = (imgs || []).filter(Boolean); if (!a.length) return ''; return a.reduce((p, c) => (Math.abs((c.width || 300) - s) < Math.abs((p.width || 300) - s) ? c : p)).url || ''; };
-  const norm = t => t && t.uri && t.type !== 'episode' ? { uri: t.uri, name: t.name, artist: (t.artists || []).map(a => a.name).join(', '), dur: (t.duration_ms || 0) / 1000, img: img(t.album && t.album.images, 64) } : null;
-  async function loadPlaylists() {
-    $('spPl').innerHTML = '<li class="empty">Cargando…</li>';
-    const pl = [{ liked: true, name: 'Canciones que te gustan', id: 'liked', uri: null }];
-    let off = 0;
-    for (let k = 0; k < 6; k++) {
-      const r = await api('GET', '/me/playlists?limit=50&offset=' + off);
-      if (r.status !== 200) { msg('spInfo', errorTexto(r), true); break; }
-      (r.data.items || []).filter(Boolean).forEach(p => pl.push({ id: p.id, name: p.name, uri: p.uri, img: img(p.images, 64), total: p.items && typeof p.items.total === 'number' ? p.items.total : p.tracks && p.tracks.total }));
-      if (!r.data.next) break; off += 50;
-    }
-    lib.pl = pl;
-    $('spPl').innerHTML = pl.map((p, i) => `<li data-i="${i}" title="Doble clic para reproducirla">${p.liked ? '<span class="lk">♥</span>' : p.img ? `<img src="${esc(p.img)}" alt="">` : '<span class="lk">♪</span>'}<span class="tt">${esc(p.name)}</span></li>`).join('');
-  }
-  function openPlaylist(i) {
-    const p = lib.pl[i]; if (!p) return;
-    $('spPl').querySelectorAll('li').forEach(li => li.classList.toggle('sel', +li.dataset.i === i));
-    lib.sel = p; $('spTh').textContent = p.name; $('spPlayPl').hidden = !p.uri && !p.liked;
-    lib.src = p.liked ? { path: '/me/tracks?limit=50', map: x => norm(x && (x.track || x.item)) } : { path: '/playlists/' + encodeURIComponent(p.id) + '/items?limit=100', map: x => norm(x && (x.item || x.track)) };
-    page(true);
+  const trk = t => t && t.uri && t.type !== 'episode' ? { kind: 'track', uri: t.uri, name: t.name, sub: (t.artists || []).map(a => a.name).join(', '), dur: (t.duration_ms || 0) / 1000, img: img(t.album && t.album.images, 64) } : null;
+  const col = (kind, p) => p && p.uri ? { kind, id: p.id, uri: p.uri, name: p.name, sub: kind === 'album' ? (p.artists || []).map(a => a.name).join(', ') : (p.owner && p.owner.display_name) || '', img: img(p.images, 64) } : null;
+
+  const VIEWS = {
+    playlists: { title: 'Playlists', path: '/me/playlists?limit=50', map: p => col('playlist', p) },
+    liked: { title: 'Canciones que te gustan', path: '/me/tracks?limit=50', map: x => trk(x && (x.track || x.item)), all: { liked: true } },
+    albums: { title: 'Tus álbumes', path: '/me/albums?limit=50', map: x => col('album', x && x.album) },
+    recent: { title: 'Escuchadas recientemente', path: '/me/player/recently-played?limit=50', map: x => trk(x && x.track), noNext: true }
+  };
+  function chip(v) {
+    document.querySelectorAll('.spchips button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
+    stack = [];
+    const d = VIEWS[v];
+    load({ title: d.title, path: d.path, map: d.map, all: d.all || null, noNext: d.noNext });
   }
   function search() {
     const q = $('spQ').value.trim(); if (!q) return;
-    lib.sel = null; $('spPlayPl').hidden = true;
-    $('spPl').querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
-    $('spTh').textContent = 'Resultados: ' + q;
-    lib.src = { path: '/search?type=track&limit=10&q=' + encodeURIComponent(q), pick: d => d.tracks, map: norm };
-    page(true);
+    document.querySelectorAll('.spchips button').forEach(b => b.setAttribute('aria-selected', 'false'));
+    stack = [];
+    load({
+      title: 'Resultados: ' + q, path: '/search?type=track,playlist,album&limit=10&q=' + encodeURIComponent(q),
+      pick: d => ({ items: [].concat((d.tracks && d.tracks.items || []).map(trk), (d.playlists && d.playlists.items || []).map(p => col('playlist', p)), (d.albums && d.albums.items || []).map(a => col('album', a))), next: null })
+    });
   }
-  async function page(reset) {
-    const s = lib.src; if (!s || (!reset && lib.busy)) return;
-    const g = reset ? ++lib.gen : lib.gen;
-    lib.busy = true;
-    if (reset) { lib.tr = []; lib.next = s.path; $('spTr').innerHTML = '<li class="empty">Cargando…</li>'; }
-    const path = lib.next && lib.next.startsWith('http') ? lib.next.replace(/^https:\/\/api\.spotify\.com\/v1/, '') : lib.next;
-    const r = await api('GET', path);
-    lib.busy = false;
-    if (g !== lib.gen) return;
+  function openCol(it) {
+    stack.push(view);
+    if (it.kind === 'album') load({ title: it.name, path: '/albums/' + encodeURIComponent(it.id) + '/tracks?limit=50', map: t => trk(Object.assign({}, t, { album: { images: it.img ? [{ url: it.img, width: 64 }] : [] } })), all: { context: it.uri }, ctx: it.uri, img: it.img });
+    else load({ title: it.name, path: '/playlists/' + encodeURIComponent(it.id) + '/items?limit=100', map: x => trk(x && (x.item || x.track)), all: { context: it.uri }, ctx: it.uri, own: it });
+  }
+  async function load(v) {
+    const g = ++gen;
+    view = Object.assign({ items: [], next: v.path, busy: false }, v); sel = -1;
+    $('spTitle').textContent = v.title; $('spBack').hidden = !stack.length; $('spPlayAll').hidden = !v.all;
+    $('spList').innerHTML = '<li class="empty">Cargando…</li>';
+    await more(g);
+  }
+  async function more(g) {
+    const v = view; if (!v || v.busy || !v.next) return;
+    v.busy = true;
+    const p = v.next.startsWith('http') ? v.next.replace(/^https:\/\/api\.spotify\.com\/v1/, '') : v.next;
+    const r = await api('GET', p);
+    v.busy = false;
+    if (g !== gen) return;
     if (r.status !== 200) {
-      const blocked = r.status === 403 && lib.sel && !lib.sel.liked;
-      $('spTr').innerHTML = `<li class="empty">${esc(blocked ? 'Spotify no deja ver las canciones de playlists de otras personas desde apps nuevas. Usa «▶ Todo» para reproducirla completa.' : errorTexto(r))}</li>`;
+      const ajena = r.status === 403 && v.ctx;
+      $('spList').innerHTML = `<li class="empty">${esc(ajena ? 'Spotify no deja ver las canciones de playlists de otras personas desde programas nuevos. Pulsa «▶ Reproducir todo» para escucharla.' : errorTexto(r))}</li>`;
       return;
     }
-    const d = s.pick ? s.pick(r.data) : r.data;
-    lib.tr = lib.tr.concat((d.items || []).map(s.map).filter(Boolean));
-    lib.next = d.next || null;
-    $('spTr').innerHTML = lib.tr.length
-      ? lib.tr.map((t, i) => `<li data-i="${i}" title="Doble clic para reproducir">${t.img ? `<img src="${esc(t.img)}" alt="">` : ''}<span class="tt">${esc(t.name)}<small>— ${esc(t.artist)}</small></span><span class="d">${fmt(t.dur)}</span></li>`).join('') + (lib.next ? '<li class="more"><span class="tt">Cargar más…</span></li>' : '')
-      : '<li class="empty">No hay canciones aquí.</li>';
+    const d = v.pick ? v.pick(r.data) : r.data;
+    v.items = v.items.concat((d.items || []).map(v.map || (x => x)).filter(Boolean));
+    v.next = v.noNext ? null : d.next || null;
+    render();
   }
-  async function deviceFor(where) {
-    if (where === 'aqui') {
-      if (web.ready && web.id) return { id: web.id };
-      return { error: 'Escuchar aquí dentro todavía no está listo (mira la lista de arriba). Mientras, cambia a «Suena en la app».' };
-    }
-    for (let k = 0; k < 16; k++) {
+  function render() {
+    const v = view;
+    if (!v.items.length) { $('spList').innerHTML = '<li class="empty">No hay nada aquí todavía.</li>'; return; }
+    $('spList').innerHTML = v.items.map((t, i) => {
+      const pic = t.img ? `<img src="${esc(t.img)}" alt="">` : `<span class="lk">${t.kind === 'track' ? '♪' : t.kind === 'album' ? '◉' : '≡'}</span>`;
+      const tag = t.kind === 'track' ? `<span class="d">${fmt(t.dur)}</span>` : `<span class="d">${t.kind === 'album' ? 'álbum' : 'playlist'} ›</span>`;
+      return `<li data-i="${i}" class="${i === sel ? 'sel' : ''}" title="${t.kind === 'track' ? 'Doble clic para reproducir' : 'Clic para abrir · doble clic para reproducir'}">${pic}<span class="tt">${esc(t.name)}${t.sub ? `<small>— ${esc(t.sub)}</small>` : ''}</span>${tag}</li>`;
+    }).join('') + (v.next ? '<li class="more">Cargar más…</li>' : '');
+  }
+
+  /* Reproducir: en la app o en el navegador; si la cuenta es gratis, se abre ahí para que pulses ▶ */
+  async function deviceFor(w, ensure) {
+    for (let k = 0; k < (ensure ? 14 : 1); k++) {
       const r = await api('GET', '/me/player/devices');
-      if (r.status !== 200) return { error: errorTexto(r) };
-      const ds = (r.data.devices || []).filter(d => !d.is_restricted && d.id !== web.id);
-      const d = ds.find(d => d.is_active) || ds.find(d => d.type === 'Computer') || ds[0];
-      if (d) return { id: d.id };
-      if (k === 0) { msg('spInfo', 'Abriendo Spotify en tu PC…'); await XP.spotify.launch({}); }
+      if (r.status !== 200) return null;
+      const ds = (r.data.devices || []).filter(d => !d.is_restricted);
+      const web = d => /web player/i.test(d.name || '');
+      const d = w === 'web' ? (ds.find(d => web(d) && d.is_active) || ds.find(web)) : (ds.find(d => !web(d) && d.is_active && d.type === 'Computer') || ds.find(d => !web(d) && d.type === 'Computer'));
+      if (d) return d;
+      if (!ensure) return null;
+      if (k === 0) { msg('spInfo', w === 'web' ? 'Abriendo Spotify en tu navegador… (si te lo pide, inicia sesión allí)' : 'Abriendo la app de Spotify…'); await launch(false); }
       await sleep(1500);
     }
-    return { error: 'Spotify no apareció. Ábrelo, pon cualquier canción y vuelve a intentarlo.' };
+    return null;
   }
-  async function playBody(body) {
+  async function playItems(body, uriAbrir) {
     msg('spInfo', '');
-    const where = $('spWhereSel').value;
-    const d = await deviceFor(where);
-    if (d.error) return msg('spInfo', d.error, true);
-    if (where === 'aqui' && web.p) { try { web.p.activateElement(); } catch (e) {} }
-    const r = await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(d.id), body);
-    if (r.status >= 200 && r.status < 300) Player.useSpotify(true);
-    else msg('spInfo', errorTexto(r), true);
+    const w = where();
+    if (premium) {
+      const d = await deviceFor(w, true);
+      if (d) {
+        const r = await api('PUT', '/me/player/play?device_id=' + encodeURIComponent(d.id), body);
+        if (r.status >= 200 && r.status < 300) { Player.useSpotify(true); msg('spInfo', ''); setTimeout(poll, 600); return; }
+        if (r.status !== 403) return msg('spInfo', errorTexto(r), true);
+        premium = false;
+      } else msg('spInfo', w === 'web' ? 'No vi el reproductor del navegador. Si es la primera vez, inicia sesión en open.spotify.com y pulsa ▶ una vez allí.' : 'No vi la app de Spotify abierta. Ábrela y vuelve a intentarlo.', true);
+    }
+    // Cuenta gratis: se abre la canción o la lista en Spotify para pulsar ▶ allí
+    if (!premium) {
+      await abrirEn(uriAbrir);
+      msg('spInfo', 'Se abrió en ' + (w === 'web' ? 'tu navegador' : 'la app de Spotify') + ': pulsa ▶ allí. (Con cuenta gratis Spotify no deja iniciar canciones desde otros programas; los botones de aquí sí la controlan.)');
+      Player.useSpotify(true);
+    }
   }
-  function playTrack(i) {
-    const t = lib.tr[i]; if (!t) return;
-    if (lib.sel && lib.sel.uri) playBody({ context_uri: lib.sel.uri, offset: { uri: t.uri } });
-    else playBody({ uris: lib.tr.slice(i, i + 50).map(x => x.uri) });
+  function playIndex(i) {
+    const t = view.items[i]; if (!t) return;
+    if (t.kind !== 'track') return playItems({ context_uri: t.uri }, t.uri);
+    if (view.ctx) return playItems({ context_uri: view.ctx, offset: { uri: t.uri } }, t.uri);
+    const uris = view.items.slice(i).filter(x => x.kind === 'track').slice(0, 50).map(x => x.uri);
+    return playItems({ uris }, t.uri);
   }
-  function playPlaylist(p) {
-    if (!p) return;
-    if (p.uri) playBody({ context_uri: p.uri });
-    else if (p.liked) { openPlaylist(0); setTimeout(() => lib.tr.length && playTrack(0), 1200); }
+  function playAll() {
+    if (!view || !view.all) return;
+    if (view.all.context) return playItems({ context_uri: view.all.context }, view.all.context);
+    const uris = view.items.filter(x => x.kind === 'track').slice(0, 50).map(x => x.uri);
+    if (uris.length) playItems({ uris }, uris[0]);
+  }
+
+  /* ======================= Asistente ======================= */
+  function showWizard() {
+    const cid = $('spCid').value.trim() || st.clientId || '';
+    $('spWiz').hidden = conectado; $('spMain').hidden = !conectado;
+    $('st1').classList.toggle('done', !!cid); $('st2').classList.toggle('done', !!cid);
+    $('st3').classList.toggle('cur', !!cid && !conectado); $('st2').classList.toggle('cur', !cid);
+    if (st.fijo) { $('st1').hidden = true; $('st2').hidden = true; }
+    $('spUser').textContent = usuario ? `Cuenta: ${usuario.nombre} (${usuario.premium ? 'Premium' : 'Gratis'})` : '';
+  }
+  function showLib(on) {
+    const sp = on !== false;
+    setting('libTab', sp ? 'sp' : 'local');
+    $('libLocal').hidden = sp; $('libSp').hidden = !sp;
+    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lib === (sp ? 'sp' : 'local'))));
+    if (sp && conectado && !view) chip('playlists');
+    schedulePoll();
   }
 
   /* ======================= Arranque ======================= */
   async function init() {
-    if (!XP) { refreshChecks(); return; }
-    st0 = await XP.spotify.state();
-    conectado = !!st0.conectado; streaming = !!st0.streaming;
-    $('spRedir').value = st0.redirect; $('spCid').value = st0.clientId || '';
-    if (st0.fijo) $('spCfg').hidden = true;
-    if (!st0.clientId && !st0.fijo) $('spCfg').open = true;
-    showAccount();
-    if (st0.now) onApp(st0.now);
+    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.onclick = () => showLib(b.dataset.lib === 'sp'));
+    if (!XP) { showWizard(); return; }
+    st = await XP.spotify.state();
+    conectado = !!st.conectado; usuario = st.usuario; if (usuario) premium = usuario.premium !== false;
+    $('spRedir').value = st.redirect; $('spCid').value = st.clientId || '';
+    try { appInstalada = (await XP.spotify.detect()).appInstalada; } catch (e) {}
+    $('spWhere').value = where();
+    showWizard();
+    if (st.now) onApp(st.now);
     XP.spotify.onNow(onApp);
-    XP.spotify.onLaunch(r => onLaunch(r));
-    XP.spotify.onWidevine(() => { web.wvDescargado = true; refreshChecks(); });
-    if (conectado) loadPlaylists();
-    refreshChecks();
-    setInterval(() => { if (!web.ready) refreshChecks(); }, 15000);
+    showLib(setting('libTab') === 'sp');
 
-    $('spOpen').onclick = () => launch(false);
-    $('spOpenPlay').onclick = () => launch(true);
-    $('spWeb').onclick = () => XP.openUrl('https://www.spotify.com/download/windows/');
     $('spDash').onclick = () => XP.spotify.dashboard();
-    $('spCopy').onclick = () => navigator.clipboard.writeText($('spRedir').value).then(() => toast('Copiado'), () => $('spRedir').select());
+    $('spCopy').onclick = () => navigator.clipboard.writeText($('spRedir').value).then(() => toast('Copiado: pégalo en Redirect URIs'), () => $('spRedir').select());
     $('spRedir').onclick = e => e.target.select();
-    $('spCid').addEventListener('change', e => XP.spotify.setClient(e.target.value));
+    const guardarCid = async () => {
+      const cid = $('spCid').value.trim().replace(/\s+/g, '');
+      if (!/^[0-9a-f]{32}$/i.test(cid)) { msg('spSetMsg', 'Ese no parece un Client ID: deben ser 32 letras y números (cópialo de Settings de tu app).', true); return false; }
+      $('spCid').value = cid; await XP.spotify.setClient(cid); st.clientId = cid;
+      msg('spSetMsg', 'Client ID guardado. Ahora conecta tu cuenta (paso 3).'); showWizard(); return true;
+    };
+    $('spCidOk').onclick = guardarCid;
+    $('spCid').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') guardarCid(); });
     $('spLogin').onclick = async () => {
-      const cid = $('spCid').value.trim();
-      if (!st0.fijo) {
-        if (!/^[0-9a-f]{32}$/i.test(cid)) { $('spCfg').open = true; msg('spSetMsg', 'Primero haz la configuración inicial (abajo) y pega tu Client ID: 32 letras y números.', true); return; }
-        await XP.spotify.setClient(cid);
-      }
+      if (!st.fijo && !(await guardarCid())) return;
       msg('spSetMsg', 'Se abrió tu navegador: acepta el permiso y vuelve aquí…');
       const r = await XP.spotify.login();
       if (!r.ok) return msg('spSetMsg', r.error, true);
-      msg('spSetMsg', ''); conectado = true; streaming = true; showAccount(); toast('Cuenta de Spotify conectada'); loadPlaylists(); refreshChecks();
+      conectado = true; usuario = r.usuario; premium = !usuario || usuario.premium !== false;
+      msg('spSetMsg', ''); showWizard(); toast('¡Spotify conectado!'); view = null; chip('playlists'); poll();
     };
-    let reiniciar = false;
-    $('spActivate').onclick = async () => {
-      if (reiniciar) return XP.spotify.relaunch();
-      const r = await XP.spotify.activate();
-      if (!r.ok) return msg('spSetMsg', r.error, true);
-      msg('spSetMsg', 'Se abrió una ventana con los pasos (correo y un código). Cuando diga «Listo», pulsa «Reiniciar».');
-      reiniciar = true; $('spActivate').querySelector('span').textContent = 'Reiniciar';
+    $('spWhere').onchange = e => { setting('spWhere', e.target.value); toast(e.target.value === 'web' ? 'Las canciones sonarán en tu navegador' : 'Las canciones sonarán en la app de Spotify'); };
+    $('spOpen').onclick = () => launch(false);
+    $('spAcctBtn').onclick = () => { $('spAcct').hidden = !$('spAcct').hidden; };
+    $('spOut').onclick = async () => { await XP.spotify.logout(); conectado = false; usuario = null; apiState = null; view = null; showWizard(); publish(); toast('Cuenta desconectada'); };
+    let arm = 0;
+    $('spReset').onclick = async () => {
+      if (Date.now() - arm > 3000) { arm = Date.now(); return toast('Pulsa otra vez para borrar la configuración de Spotify y empezar de cero'); }
+      await XP.spotify.reset(); st.clientId = ''; $('spCid').value = ''; conectado = false; usuario = null; apiState = null; view = null; premium = true;
+      $('spAcct').hidden = true; showWizard(); publish(); toast('Listo: configura Spotify desde el paso 1');
     };
-    $('spTransfer').onclick = async () => {
-      if (!web.ready) return;
-      try { web.p.activateElement(); } catch (e) {}
-      const r = await api('PUT', '/me/player', { device_ids: [web.id], play: true });
-      if (r.status >= 200 && r.status < 300) { Player.useSpotify(true); toast('Ahora Spotify suena aquí'); }
-      else msg('spInfo', errorTexto(r), true);
-    };
-    $('spOut').onclick = async () => { await XP.spotify.logout(); conectado = false; streaming = false; showAccount(); refreshChecks(); toast('Cuenta desconectada'); };
     $('spGo').onclick = search;
-    $('spQ').addEventListener('keydown', e => { if (e.key === 'Enter') search(); e.stopPropagation(); });
-    $('spPl').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) openPlaylist(+li.dataset.i); });
-    $('spPl').addEventListener('dblclick', e => { const li = e.target.closest('li[data-i]'); if (li) playPlaylist(lib.pl[+li.dataset.i]); });
-    $('spTr').addEventListener('dblclick', e => { const li = e.target.closest('li[data-i]'); if (li) playTrack(+li.dataset.i); });
-    $('spTr').addEventListener('click', e => {
-      const li = e.target.closest('li[data-i]');
-      if (li) { $('spTr').querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); li.classList.add('sel'); }
-      if (e.target.closest('.more')) page();
+    $('spQ').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') search(); });
+    document.querySelectorAll('.spchips button').forEach(b => b.onclick = () => chip(b.dataset.v));
+    $('spBack').onclick = () => { const v = stack.pop(); if (v) { view = v; gen++; $('spTitle').textContent = v.title; $('spBack').hidden = !stack.length; $('spPlayAll').hidden = !v.all; render(); } };
+    $('spPlayAll').onclick = playAll;
+    const li = e => { const x = e.target.closest('li[data-i]'); return x ? +x.dataset.i : -1; };
+    $('spList').addEventListener('click', e => {
+      if (e.target.closest('.more')) return more(gen);
+      const i = li(e); if (i < 0) return;
+      sel = i; $('spList').querySelectorAll('li').forEach(x => x.classList.toggle('sel', +x.dataset.i === i));
+      const it = view.items[i];
+      if (it && it.kind !== 'track') openCol(it);
     });
-    $('spPlayPl').onclick = () => { if (lib.sel) playPlaylist(lib.sel); };
+    $('spList').addEventListener('dblclick', e => { const i = li(e); if (i >= 0 && view.items[i] && view.items[i].kind === 'track') playIndex(i); });
+    $('spList').addEventListener('keydown', e => { if (e.key === 'Enter' && sel >= 0) { playIndex(sel); e.stopPropagation(); } });
+    $('spList').addEventListener('scroll', () => { const l = $('spList'); if (l.scrollTop + l.clientHeight > l.scrollHeight - 40) more(gen); });
+    if (conectado) { poll(); if (!usuario) { const me = await api('GET', '/me'); if (me.status === 200) { usuario = { nombre: me.data.display_name || me.data.id, premium: me.data.product === 'premium' }; premium = usuario.premium; showWizard(); } } }
+    schedulePoll();
   }
 
-  return { init, cmd, volume, canSeek, launch, api, connected: () => conectado, get webReady() { return web.ready; }, get webActive() { return web.active; } };
+  return { init, cmd, volume, canSeek, launch, showLib, connected: () => conectado };
 })();

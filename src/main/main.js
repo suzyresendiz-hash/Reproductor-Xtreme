@@ -9,8 +9,6 @@ const {
   app, BrowserWindow, ipcMain, screen, shell, dialog, Menu, Tray,
   nativeImage, globalShortcut, session, desktopCapturer, protocol
 } = electron;
-// "components" solo existe en el Electron de castLabs (trae Widevine, necesario para que Spotify suene aquí)
-const components = electron.components;
 const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
@@ -69,7 +67,7 @@ async function servirArchivo(req) {
   return new Response(Readable.toWeb(fs.createReadStream(p, { start, end })), { status, headers: h });
 }
 
-/* ---------- La interfaz se sirve desde 127.0.0.1 (origen seguro: lo necesita el reproductor de Spotify) ---------- */
+/* ---------- La interfaz se sirve desde 127.0.0.1 (solo para este programa) ---------- */
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 function servidorInterfaz() {
   return new Promise(resolve => {
@@ -354,13 +352,6 @@ ipcMain.on('open-url', (e, url) => { if (/^https:\/\//.test(url)) shell.openExte
 /* ---------- Arranque ---------- */
 app.whenReady().then(async () => {
   protocol.handle('xpm', servirArchivo);
-  // Con el Electron de castLabs hay que esperar a que esté Widevine (la primera vez lo descarga; máximo 25 s)
-  // (si ya está instalado tarda un instante; la primera vez se descarga y no se hace esperar más de 6 s)
-  let wvListo = null, wvYa = false;
-  if (components && !process.env.XP_SKIP_WV) {
-    wvListo = components.whenReady().then(() => { wvYa = true; }).catch(() => {});
-    await Promise.race([wvListo, new Promise(r => setTimeout(r, 6000))]);
-  }
   try {
     session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] })
@@ -368,16 +359,15 @@ app.whenReady().then(async () => {
         .catch(() => cb({}));
     });
   } catch (e) { /* el visualizador usará la animación */ }
-  const PERMISOS = ['media', 'display-capture', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection'];
+  const PERMISOS = ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'];
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(PERMISOS.includes(perm)));
-  session.defaultSession.setPermissionCheckHandler((wc, perm) => PERMISOS.includes(perm) || perm === 'protected-media-identifier');
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => PERMISOS.includes(perm));
 
   pendientes = archivosDeArgs(process.argv);
   uiUrl = await servidorInterfaz();
   crearVentana();
   crearBandeja();
-  if (wvListo && !wvYa) wvListo.then(() => { if (wvYa) enviar('wv-ready'); });
-  spotify.iniciar({ enviar, ipcMain, components, ponerIgnorar });
+  spotify.iniciar({ enviar, ipcMain });
   try { globalShortcut.register('CommandOrControl+Alt+M', () => { if (win) cambiarModo(mode === 'mini' ? 'normal' : 'mini'); }); } catch (e) { /* atajo ocupado */ }
 });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} spotify.detener(); store.flush(); });

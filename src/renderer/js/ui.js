@@ -12,8 +12,8 @@
      data-page="now" (página propia dentro de data-slot="pages")   data-grab (zona para arrastrar)
 ============================================================================= */
 const root = document.documentElement;
-const PANELS = ['list', 'eq', 'sp', 'opt'];
-const PANEL_NAMES = { list: 'Lista', eq: 'Ecualizador', sp: 'Spotify', opt: 'Opciones' };
+const PANELS = ['list', 'eq', 'opt'];
+const PANEL_NAMES = { list: 'Biblioteca', eq: 'Ecualizador', opt: 'Opciones' };
 const BGS = {
   tema: ['Según el tema', null],
   bliss: ['Colina verde', 'radial-gradient(130% 70% at 30% 108%,#6ab53d 0 42%,#4f9c2d 52%,transparent 53%),radial-gradient(120% 60% at 90% 115%,#3d8c22 0 45%,transparent 46%),linear-gradient(#2f6ee0,#5d9cf2 45%,#b6d6f7 72%,#e3f0fc)'],
@@ -70,7 +70,18 @@ function setPage(p) {
   if (slot) [...slot.children].forEach(c => { const k = c.dataset.page || c.dataset.panel; if (k) c.hidden = k !== p; });
   markNav();
 }
+const visible = n => { const el = $('pn-' + n); return !!el && el.offsetParent !== null; };
 function go(x) {
+  // Spotify vive dentro de Biblioteca: se abre Biblioteca en su pestaña Spotify
+  if (x === 'sp' || x === 'list') {
+    const quiereSp = x === 'sp', enSp = setting('libTab') === 'sp';
+    if (visible('list') && quiereSp === enSp) return go('list:toggle');
+    Spot.showLib(quiereSp);
+    if (visible('list')) { markNav(); return; }
+    x = 'list';
+    return openPanel('list');
+  }
+  if (x === 'list:toggle') x = 'list';
   if (x === 'all') return openDrawer(drawerOn === 'all' ? null : 'all');
   if (x === 'now') { setPage('now'); openDrawer(null); return; }
   const t = $('skin').querySelector(`[data-toggle="${x}"]`);
@@ -81,6 +92,15 @@ function go(x) {
   }
   if (where[x] === 'pages') { setPage(page === x ? 'now' : x); return; }
   openDrawer(drawerOn === x ? null : x);
+}
+function openPanel(x) {
+  const t = $('skin').querySelector(`[data-toggle="${x}"]`);
+  if (t) {
+    if (t.hidden) { t.hidden = false; const all = setting('toggles') || {}; all[skinId] = Object.assign({}, all[skinId], { [x]: true }); setting('toggles', all); }
+    markNav(); fitSoon(); return;
+  }
+  if (where[x] === 'pages') { setPage(x); return; }
+  if (drawerOn !== x) openDrawer(x);
 }
 function openDrawer(x) {
   const dw = $('drawer'), body = dw.querySelector('.dw-body');
@@ -102,7 +122,8 @@ function openDrawer(x) {
 }
 function markNav() {
   document.querySelectorAll('[data-act^="go:"]').forEach(b => {
-    const x = b.dataset.act.slice(3);
+    let x = b.dataset.act.slice(3);
+    if (x === 'sp' || x === 'list') { const tab = setting('libTab') === 'sp' ? 'sp' : 'list'; if (tab !== x) { b.setAttribute('aria-current', 'false'); return; } x = 'list'; }
     const t = $('skin').querySelector(`[data-toggle="${x}"]`);
     const on = t ? !t.hidden : where[x] === 'pages' || x === 'now' ? page === x : drawerOn === x || (drawerOn === 'all' && where[x] === 'drawer');
     b.setAttribute('aria-current', String(!!on));
@@ -144,7 +165,7 @@ function refresh() {
   const frac = n.dur ? clamp(n.pos / n.dur, 0, 1) : 0;
   const val = {
     title: n.title, artist: n.artist || '', album: n.album, line, status: n.status,
-    src: n.source === 'spotify' ? 'SPOTIFY' : 'MI MÚSICA', via: n.source === 'spotify' ? (n.via === 'aqui' ? 'AQUÍ' : 'APP') : 'LOCAL',
+    src: n.source === 'spotify' ? 'SPOTIFY' : 'MI MÚSICA', via: n.source === 'spotify' ? (n.via === 'web' ? 'NAVEGADOR' : 'APP') : 'LOCAL',
     time: fmt(n.pos), time2: pad2(n.pos / 60) + ':' + pad2(n.pos % 60), remain: '-' + fmt(Math.max(0, n.dur - n.pos)), dur: fmt(n.dur),
     kbps: n.kbps ? String(n.kbps) : '—', khz: n.khz ? String(n.khz) : '—', stereo: n.stereo ? 'STEREO' : 'MONO',
     vol: (n.muted ? 0 : n.vol) + '%', track: n.index >= 0 ? `${n.index + 1}/${n.count}` : n.count ? `—/${n.count}` : '—',
