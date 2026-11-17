@@ -1,15 +1,15 @@
 {
   "name": "reproductor-xp",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Reproductor de música retro con temas de Windows XP, Mac, consolas y más, con Spotify",
   "author": "Reproductor XP",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --x64"
+    "dist": "electron-builder --win dir --x64"
   },
   "devDependencies": {
-    "electron": "33.2.0",
+    "electron": "https://github.com/castlabs/electron-releases#v44.10.1+wvcus",
     "electron-builder": "25.1.8",
     "resedit": "2.0.3"
   },

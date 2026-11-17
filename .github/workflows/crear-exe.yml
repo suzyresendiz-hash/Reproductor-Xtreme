@@ -1,4 +1,4 @@
-name: Crear exe portable
+name: Crear Reproductor XP
 on: workflow_dispatch
 jobs:
   build:
@@ -7,10 +7,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm install
       - run: npm run dist
+      # Opcional: si guardas EVS_ACCOUNT_NAME y EVS_PASSWD en Settings > Secrets, el programa sale ya activado para Spotify
+      - name: Firmar para Spotify (castLabs EVS)
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        if: env.EVS_ACCOUNT_NAME != ''
+        run: |
+          python -m pip install --upgrade castlabs-evs
+          python -m castlabs_evs.account -n reauth
+          python -m castlabs_evs.vmp sign-pkg dist/win-unpacked
+      - run: Rename-Item dist/win-unpacked ReproductorXP
       - uses: actions/upload-artifact@v4
         with:
-          name: ReproductorXP-portable
-          path: dist/ReproductorXP.exe
+          name: ReproductorXP
+          path: dist/ReproductorXP

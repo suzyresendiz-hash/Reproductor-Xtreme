@@ -1,25 +1,23 @@
 'use strict';
 /* =============================================================================
-   Reproductor: lista de canciones, controles y "fuente activa".
-   La fuente activa es tu música (local) o Spotify; los botones principales,
-   la miniatura, la bandeja y las teclas multimedia controlan la que esté activa.
+   Reproductor: lista, controles y "fuente activa" (tu música o Spotify).
+   No toca los botones de los temas: expone su estado con Player.now() y la
+   interfaz (ui.js) lo pinta en el tema que esté puesto.
 ============================================================================= */
 const Player = (() => {
   let list = [], cur = -1, sel = new Set(), anchor = -1, history = [];
   let source = 'local';                 // 'local' | 'spotify'
-  let sp = { found: false };            // último estado de Spotify (puente de Windows)
+  let sp = { found: false };            // último estado de Spotify (app o reproductor integrado)
   let spPrevStatus = '';
-  let trackCover = null, coverReq = 0, lastSent = '';
-  let seeking = false, filtro = '';
+  let trackCover = null, coverReq = 0, trackInfo = {};
+  let filtro = '';
+  const changed = () => App.emit('change');
 
   const xpmUrl = p => 'xpm://f/' + btoa(String.fromCharCode(...new TextEncoder().encode(p))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const curTrack = () => list[cur] || null;
 
   /* ---------------- Lista ---------------- */
-  function save() {
-    if (!XP) return;
-    XP.store.set('playlist', list.map(t => ({ path: t.path, title: t.title, artist: t.artist, album: t.album, dur: t.dur })));
-  }
+  function save() { if (XP) XP.store.set('playlist', list.map(t => ({ path: t.path, title: t.title, artist: t.artist, album: t.album, dur: t.dur }))); }
   function restore(saved, resume) {
     list = (saved || []).filter(t => t && t.path).map(t => ({ ...t, url: xpmUrl(t.path), exists: true }));
     if (resume && list[resume.i]) { cur = resume.i; prepare(cur, resume.t || 0, false); }
@@ -29,14 +27,12 @@ const Player = (() => {
     paths = [...new Set((paths || []).filter(Boolean))];
     if (!paths.length) return;
     const start = list.length, conocidos = new Set(list.map(t => t.path));
-    const nuevos = paths.filter(p => !conocidos.has(p));
-    const repetidos = paths.length - nuevos.length;
+    const nuevos = paths.filter(p => !conocidos.has(p)), repetidos = paths.length - nuevos.length;
     nuevos.forEach(p => list.push({ path: p, url: xpmUrl(p), title: p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), artist: '', album: '', dur: 0, exists: true, pending: true }));
     render(); save();
     toast(nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'canción agregada' : 'canciones agregadas'}${repetidos ? ` (${repetidos} ya estaban)` : ''}` : 'Esas canciones ya estaban en la lista');
     if (playFirst && nuevos.length) playIndex(start);
     else if (playFirst && repetidos) playIndex(list.findIndex(t => t.path === paths[0]));
-    // Etiquetas (título, artista, duración) poco a poco, sin congelar la ventana
     const pend = list.filter(t => t.pending);
     let i = 0;
     const worker = async () => {
@@ -44,10 +40,11 @@ const Player = (() => {
         const t = pend[i++];
         try { const m = await XP.files.meta(t.path, false); Object.assign(t, { title: m.title, artist: m.artist, album: m.album, dur: m.dur || t.dur, exists: m.exists }); } catch (e) {}
         t.pending = false;
+        if (i % 25 === 0) render();
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
-    render(); save(); updateNow();
+    if (XP) await Promise.all([worker(), worker(), worker()]);
+    render(); save(); changed();
   }
   function remove(indices) {
     const quitar = new Set(indices);
@@ -55,12 +52,12 @@ const Player = (() => {
     const playing = curTrack();
     list = list.filter((t, i) => !quitar.has(i));
     sel.clear();
-    if (playing && quitar.has(cur)) { Engine.unload(); cur = -1; trackCover = null; }
+    if (playing && quitar.has(cur)) { Engine.unload(); cur = -1; trackCover = null; trackInfo = {}; }
     else if (playing) cur = list.indexOf(playing);
     history = [];
-    render(); save(); updateNow();
+    render(); save(); changed();
   }
-  function clearAll() { list = []; cur = -1; sel.clear(); history = []; Engine.unload(); trackCover = null; render(); save(); updateNow(); }
+  function clearAll() { list = []; cur = -1; sel.clear(); history = []; Engine.unload(); trackCover = null; trackInfo = {}; render(); save(); changed(); }
   function move(from, to) {
     if (from === to || from < 0 || to < 0) return;
     const playing = curTrack(), [t] = list.splice(from, 1);
@@ -69,22 +66,19 @@ const Player = (() => {
     sel = new Set([list.indexOf(t)]);
     render(); save();
   }
-
   function render() {
     const ol = $('list');
-    if (!list.length) {
-      ol.innerHTML = '<li class="empty">La lista está vacía.<br>Arrastra canciones o carpetas aquí, o usa «Archivos…» / «Carpeta…».</li>';
-    } else {
+    if (!list.length) ol.innerHTML = '<li class="empty">La lista está vacía.<br>Arrastra canciones o carpetas aquí, o usa «Archivos» / «Carpeta».</li>';
+    else {
       const f = filtro.toLowerCase();
       ol.innerHTML = list.map((t, i) => {
         if (f && !(t.title + ' ' + t.artist + ' ' + t.album).toLowerCase().includes(f)) return '';
         const cls = [i === cur ? 'cur' : '', sel.has(i) ? 'sel' : '', t.exists === false ? 'miss' : ''].join(' ');
-        return `<li class="${cls}" data-i="${i}" draggable="true" title="${esc(t.path)}"><span class="n">${i + 1}</span><span class="tt">${esc(t.title)}${t.artist ? `<small>— ${esc(t.artist)}</small>` : ''}</span><span class="d">${t.dur ? fmt(t.dur) : ''}</span></li>`;
+        return `<li class="${cls}" data-i="${i}" draggable="true" title="${esc(t.path)}"><span class="n">${i + 1}.</span><span class="tt">${esc(t.title)}${t.artist ? `<small>— ${esc(t.artist)}</small>` : ''}</span><span class="d">${t.dur ? fmt(t.dur) : ''}</span></li>`;
       }).join('');
     }
     const total = list.reduce((s, t) => s + (t.dur || 0), 0);
     $('lInfo').textContent = list.length ? `${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmt(total) : ''}` : '';
-    $('hint').hidden = !!list.length || source === 'spotify' || Engine.melodyOn;
   }
 
   /* ---------------- Reproducción local ---------------- */
@@ -96,18 +90,18 @@ const Player = (() => {
     if (at) Engine.el.addEventListener('loadedmetadata', () => Engine.seek(at), { once: true });
     if (autoplay) Engine.play().catch(() => {});
     loadCover(t);
-    render(); updateNow();
+    render(); changed();
     const li = $('list').querySelector(`li[data-i="${i}"]`); if (li) li.scrollIntoView({ block: 'nearest' });
   }
   async function loadCover(t) {
-    const req = ++coverReq; trackCover = null; updateArt();
+    const req = ++coverReq; trackCover = null; trackInfo = {}; changed();
     if (!XP) return;
     try {
       const m = await XP.files.meta(t.path, true);
       if (req !== coverReq) return;
-      if (m.title && t.pending !== false) Object.assign(t, { title: m.title, artist: m.artist, album: m.album });
       trackCover = m.cover || null;
-      updateArt(); updateNow();
+      trackInfo = { kbps: m.kbps, khz: m.khz, stereo: m.stereo };
+      changed();
     } catch (e) {}
   }
   function playIndex(i) {
@@ -117,8 +111,8 @@ const Player = (() => {
     prepare(i, 0, true);
   }
   function goLocal() {
-    if (source !== 'local') { source = 'local'; Engine.stopLoop(); applySource(); }
-    if (setting('noMix') && sp.found && sp.status === 'Playing' && XP) XP.spotify.send('pause');
+    if (source !== 'local') { source = 'local'; Engine.stopLoop(); changed(); }
+    if (setting('noMix') && sp.found && sp.status === 'Playing') Spot.cmd('pause');
   }
   function pick(dir, auto) {
     if (!list.length) return -1;
@@ -136,40 +130,50 @@ const Player = (() => {
 
   /* ---------------- Controles (según la fuente activa) ---------------- */
   function toggle() {
-    if (source === 'spotify') { if (XP) XP.spotify.send('toggle'); return; }
-    if (!list.length) { Engine.melodyOn ? Engine.melody(false) : (goLocal(), Engine.melody(true)); render(); updateNow(); return; }
+    if (source === 'spotify') return Spot.cmd('toggle');
+    if (!list.length) { Engine.melodyOn ? Engine.melody(false) : (goLocal(), Engine.melody(true)); changed(); return; }
     if (cur < 0 || !Engine.hasSrc) { playIndex(cur < 0 ? (setting('shuffle') ? pick(1) : 0) : cur); return; }
     if (Engine.paused) { goLocal(); Engine.play().catch(e => toast('No se pudo reproducir: ' + e.message, true)); }
     else Engine.pause();
   }
+  function play() { if (source === 'spotify') return Spot.cmd('play'); if (!now().playing) toggle(); }
+  function pause() { if (source === 'spotify') return Spot.cmd('pause'); if (Engine.melodyOn) Engine.melody(false); else Engine.pause(); changed(); }
   function next(auto) {
-    if (source === 'spotify' && !auto) { if (XP) XP.spotify.send('next'); return; }
+    if (source === 'spotify' && !auto) return Spot.cmd('next');
     const n = pick(1, auto);
-    if (n < 0) { Engine.stop(); updateNow(); return; }
+    if (n < 0) { Engine.stop(); changed(); return; }
     if (n === cur && auto) { Engine.seek(0); Engine.play(); return; }
     if (!auto) history.push(cur);
     prepare(n, 0, true);
   }
   function prev() {
-    if (source === 'spotify') { if (XP) XP.spotify.send('prev'); return; }
+    if (source === 'spotify') return Spot.cmd('prev');
     if (Engine.time > 4) { Engine.seek(0); return; }
     const n = pick(-1, false);
     if (n >= 0) prepare(n, 0, true);
   }
   function stop() {
-    if (source === 'spotify') { if (XP) XP.spotify.send('pause'); return; }
-    Engine.melody(false); Engine.stop(); render(); updateNow();
+    if (source === 'spotify') return Spot.cmd('pause');
+    Engine.melody(false); Engine.stop(); changed();
   }
   function seekFrac(f) {
-    if (source === 'spotify') {
-      const ms = Math.round(f * (sp.dur || 0));
-      if (sp.canSeek && XP) XP.spotify.send('seek ' + ms);
-      else if (Spot.connected()) Spot.api('PUT', '/me/player/seek?position_ms=' + ms);
-      return;
-    }
+    f = clamp(f, 0, 1);
+    if (source === 'spotify') return Spot.cmd('seek', Math.round(f * (sp.dur || 0)));
     if (Engine.duration) Engine.seek(f * Engine.duration);
   }
-  function seekBy(s) { if (source === 'local' && Engine.duration) Engine.seek(Engine.time + s); }
+  function seekBy(s) {
+    if (source === 'spotify') { if (sp.dur) Spot.cmd('seek', clamp(spPos() + s * 1000, 0, sp.dur)); return; }
+    if (Engine.duration) Engine.seek(Engine.time + s);
+  }
+  function setVolume(v) {
+    v = clamp(Math.round(v), 0, 100);
+    setting('vol', v);
+    Engine.setVolume(v / 100);
+    Spot.volume(v);
+    if (setting('muted') && v > 0) setMuted(false);
+    changed();
+  }
+  function setMuted(m) { setting('muted', !!m); Engine.setMuted(!!m); Spot.volume(m ? 0 : setting('vol')); changed(); }
 
   /* ---------------- Spotify como fuente ---------------- */
   function onSpotify(s) {
@@ -178,23 +182,16 @@ const Player = (() => {
     const status = sp.found ? sp.status : '';
     const empezo = status === 'Playing' && spPrevStatus !== 'Playing';
     spPrevStatus = status;
-    if (empezo && setting('spAuto') && source !== 'spotify') useSpotify(true);
+    if (empezo && (setting('spAuto') || sp.via === 'aqui') && source !== 'spotify') useSpotify(true);
     if (empezo && setting('noMix') && (!Engine.paused || Engine.melodyOn)) { Engine.pause(); Engine.melody(false); }
-    if (!sp.found && source === 'spotify' && antes.found) { /* Spotify se cerró: se vuelve a tu música */ source = 'local'; Engine.stopLoop(); applySource(); }
-    if (source === 'spotify') { updateArt(); updateNow(); }
+    if (!sp.found && source === 'spotify' && antes.found) { source = 'local'; Engine.stopLoop(); }
+    changed();
   }
   function useSpotify(on) {
     source = on ? 'spotify' : 'local';
     if (on && setting('loop')) Engine.startLoop();
     if (!on) Engine.stopLoop();
-    applySource();
-  }
-  function applySource() {
-    document.documentElement.dataset.src = source;
-    $('src').textContent = source === 'spotify' ? 'SPOTIFY' : 'MI MÚSICA';
-    $('scr-badge').innerHTML = $('mbadge').innerHTML = source === 'spotify' ? '<svg><use href="#i-spotify"/></svg>Spotify' : '';
-    $('stop').disabled = false;
-    render(); updateArt(); updateNow();
+    changed();
   }
   const spPos = () => {
     if (!sp.found) return 0;
@@ -203,83 +200,39 @@ const Player = (() => {
     return clamp(p, 0, sp.dur || p);
   };
 
-  /* ---------------- Pantalla, textos y estado ---------------- */
-  let artShown = '';
-  function updateArt() {
-    let url = null;
-    if (source === 'spotify') url = sp.cover || null;
-    else url = (setting('useCover') && trackCover) || (setting('image') && setting('image').url) || null;
-    if (url === artShown) return;
-    artShown = url;
-    for (const [scr, img] of [['screen', 'art'], ['mscreen', 'mart']]) {
-      const s = $(scr), im = $(img);
-      if (url) { im.src = url; s.style.setProperty('--cover-bg', `url("${url}")`); } else { im.removeAttribute('src'); s.style.removeProperty('--cover-bg'); }
-      s.classList.toggle('has-art', !!url);
-    }
-    const f = $('fart'); if (url) f.src = url; else f.removeAttribute('src');
-    $('full').classList.toggle('has-art', !!url);
-    if (url) { const im = new Image(); im.onload = () => Vis.setCover(im); im.src = url; } else Vis.setCover(null);
-  }
-  function info() {
+  /* ---------------- Estado para pintar los temas ---------------- */
+  function now() {
+    const vol = setting('vol'), muted = setting('muted');
     if (source === 'spotify') {
-      if (!sp.found) return { title: 'Spotify', artist: '', playing: false, status: 'Esperando a Spotify…' };
-      const playing = sp.status === 'Playing';
-      return { title: sp.title || 'Spotify', artist: sp.artist || '', playing, status: playing ? 'Reproduciendo' : sp.status === 'Paused' ? 'En pausa' : 'Detenido' };
+      const found = !!sp.found, playing = found && sp.status === 'Playing';
+      return {
+        source, via: sp.via || 'app', title: found ? sp.title || 'Spotify' : 'Spotify', artist: found ? sp.artist || '' : '', album: sp.album || '',
+        playing, status: !found ? 'Esperando a Spotify' : playing ? 'Reproduciendo' : sp.status === 'Paused' ? 'En pausa' : 'Detenido',
+        pos: spPos() / 1000, dur: (sp.dur || 0) / 1000, canSeek: found && sp.dur > 0 && Spot.canSeek(),
+        art: sp.cover || null, kbps: sp.via === 'aqui' ? 320 : 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted
+      };
     }
-    if (Engine.melodyOn) return { title: 'Melodía generada', artist: 'Reproductor XP', playing: true, status: 'Melodía' };
     const t = curTrack();
+    if (Engine.melodyOn) return { source, title: 'Melodía generada', artist: 'Reproductor XP', album: '', playing: true, status: 'Melodía', pos: 0, dur: 0, canSeek: false, art: localArt(), kbps: 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted };
     const playing = !!t && !Engine.paused;
-    return { title: t ? t.title : 'Sin canción', artist: t ? t.artist : '', playing, status: !t ? 'Detenido' : playing ? 'Reproduciendo' : Engine.time > 0 ? 'En pausa' : 'Detenido' };
+    return {
+      source, title: t ? t.title : 'Sin canción', artist: t ? t.artist : '', album: t ? t.album : '',
+      playing, status: !t ? 'Detenido' : playing ? 'Reproduciendo' : Engine.time > 0 ? 'En pausa' : 'Detenido',
+      pos: Engine.time, dur: Engine.duration || (t && t.dur) || 0, canSeek: Engine.duration > 0,
+      art: localArt(), kbps: trackInfo.kbps || 0, khz: trackInfo.khz || 0, stereo: trackInfo.stereo !== false,
+      index: cur, count: list.length, vol, muted
+    };
   }
-  function updateNow() {
-    const i = info();
-    const line = i.artist ? `${i.title} — ${i.artist}` : i.title;
-    setMarquee($('nowt'), line); setMarquee($('mnow'), line);
-    $('status').textContent = i.status;
-    $('ft').textContent = i.title; $('fa').textContent = i.artist;
-    for (const id of ['play', 'mPlay']) {
-      const b = $(id);
-      b.querySelector('use').setAttribute('href', i.playing ? '#i-pause' : '#i-play');
-      b.setAttribute('aria-label', i.playing ? 'Pausa' : 'Reproducir');
-    }
-    $('taskt').textContent = i.title;
-    const key = i.playing + '|' + line;
-    if (key !== lastSent && XP) { lastSent = key; XP.state({ playing: i.playing, title: line }); }
-    mediaSession(i);
-    $('hint').hidden = !!list.length || source === 'spotify' || Engine.melodyOn;
-  }
-  function mediaSession(i) {
-    if (!('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
-    if (source === 'spotify' || (!curTrack() && !Engine.melodyOn)) { ms.metadata = null; return; }
-    const art = trackCover ? [{ src: trackCover, sizes: '512x512' }] : [];
-    if (!ms.metadata || ms.metadata.title !== i.title || ms.metadata.artist !== i.artist) {
-      try { ms.metadata = new MediaMetadata({ title: i.title, artist: i.artist, album: (curTrack() || {}).album || '', artwork: art }); } catch (e) {}
-    }
-    ms.playbackState = i.playing ? 'playing' : 'paused';
-  }
-  function tick() {
-    let pos = 0, dur = 0, can = false;
-    if (source === 'spotify') { pos = spPos() / 1000; dur = (sp.dur || 0) / 1000; can = sp.found && (sp.canSeek || Spot.connected()) && dur > 0; }
-    else if (Engine.melodyOn) { pos = 0; dur = 0; }
-    else { pos = Engine.time; dur = Engine.duration; can = dur > 0; }
-    $('cur').textContent = fmt(pos); $('dur').textContent = fmt(dur);
-    for (const id of ['seek', 'mseek']) {
-      const r = $(id); r.disabled = !can;
-      if (!seeking) { r.value = dur ? Math.round(pos / dur * 1000) : 0; paintRange(r); }
-    }
-    $('prev').disabled = $('next').disabled = source === 'spotify' ? !sp.found : false;
-  }
+  function localArt() { return (setting('useCover') && trackCover) || (setting('image') && setting('image').url) || null; }
 
   /* ---------------- Eventos del motor ---------------- */
   const el = Engine.el;
-  el.addEventListener('play', () => { updateNow(); });
-  el.addEventListener('pause', () => { updateNow(); });
+  ['play', 'pause'].forEach(ev => el.addEventListener(ev, changed));
   el.addEventListener('ended', () => next(true));
   el.addEventListener('loadedmetadata', () => {
     const t = curTrack();
     if (t && Engine.duration && Math.abs((t.dur || 0) - Engine.duration) > 1) { t.dur = Engine.duration; render(); save(); }
-    updateNow();
+    changed();
   });
   let errSeguidos = 0;
   el.addEventListener('error', () => {
@@ -291,13 +244,21 @@ const Player = (() => {
   el.addEventListener('playing', () => { errSeguidos = 0; const t = curTrack(); if (t && t.exists === false) { t.exists = true; render(); } });
   setInterval(() => { if (source === 'local' && curTrack() && XP) XP.store.set('resume', { i: cur, t: Math.floor(Engine.time) }); }, 5000);
 
+  /* Teclas multimedia y controles de Windows */
   if ('mediaSession' in navigator) {
-    const ms = navigator.mediaSession;
-    const h = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
-    h('play', () => { if (Engine.paused) toggle(); }); h('pause', () => { if (!Engine.paused) toggle(); });
-    h('previoustrack', prev); h('nexttrack', () => next(false)); h('stop', stop);
-    h('seekto', d => { if (d.seekTime != null) Engine.seek(d.seekTime); });
+    const ms = navigator.mediaSession, h = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
+    h('play', play); h('pause', pause); h('previoustrack', prev); h('nexttrack', () => next(false)); h('stop', stop);
+    h('seekto', d => { if (d.seekTime != null && source === 'local') Engine.seek(d.seekTime); });
   }
+  let lastMeta = '';
+  App.on('change', () => {
+    if (!('mediaSession' in navigator)) return;
+    const n = now(), ms = navigator.mediaSession;
+    if (source === 'spotify' || (!curTrack() && !Engine.melodyOn)) { if (lastMeta) { ms.metadata = null; lastMeta = ''; } return; }
+    const k = n.title + '|' + n.artist + '|' + (trackCover ? 1 : 0);
+    if (k !== lastMeta) { lastMeta = k; try { ms.metadata = new MediaMetadata({ title: n.title, artist: n.artist, album: n.album, artwork: trackCover ? [{ src: trackCover, sizes: '512x512' }] : [] }); } catch (e) {} }
+    ms.playbackState = n.playing ? 'playing' : 'paused';
+  });
 
   /* ---------------- Interacción con la lista ---------------- */
   function wireList() {
@@ -312,16 +273,15 @@ const Player = (() => {
     });
     ol.addEventListener('dblclick', e => { const i = idx(e); if (i >= 0) playIndex(i); });
     ol.addEventListener('keydown', e => {
-      if (e.key === 'Delete') { remove([...sel]); e.preventDefault(); }
-      else if (e.key === 'Enter' && sel.size) { playIndex([...sel][0]); e.preventDefault(); }
+      if (e.key === 'Delete') { remove([...sel]); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === 'Enter' && sel.size) { playIndex([...sel][0]); e.preventDefault(); e.stopPropagation(); }
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) {
         const base = sel.size ? [...sel][sel.size - 1] : -1, n = clamp(base + (e.key === 'ArrowDown' ? 1 : -1), 0, list.length - 1);
         sel = new Set([n]); anchor = n; render();
         const li = ol.querySelector(`li[data-i="${n}"]`); if (li) li.scrollIntoView({ block: 'nearest' });
         e.preventDefault(); e.stopPropagation();
-      } else if (e.key === 'a' && e.ctrlKey) { sel = new Set(list.map((t, i) => i)); render(); e.preventDefault(); }
+      } else if (e.key === 'a' && e.ctrlKey) { sel = new Set(list.map((t, i) => i)); render(); e.preventDefault(); e.stopPropagation(); }
     });
-    // Reordenar arrastrando
     let from = -1;
     ol.addEventListener('dragstart', e => { from = idx(e); e.dataTransfer.setData('text/x-xp-item', String(from)); e.dataTransfer.effectAllowed = 'move'; });
     ol.addEventListener('dragover', e => {
@@ -338,26 +298,14 @@ const Player = (() => {
     });
     ol.addEventListener('dragend', () => ol.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')));
     $('lRm').onclick = () => { if (!sel.size) return toast('Elige primero las canciones que quieres quitar'); remove([...sel]); };
-    $('lClr').onclick = () => { if (list.length && confirmClear()) clearAll(); };
+    let arm = 0;
+    $('lClr').onclick = () => { if (!list.length) return; if (Date.now() - arm < 3000) clearAll(); else { arm = Date.now(); toast('Pulsa «Vaciar» otra vez para confirmar'); } };
     $('lFind').addEventListener('input', e => { filtro = e.target.value; render(); });
-  }
-  let clrArm = 0;
-  function confirmClear() {
-    if (Date.now() - clrArm < 3000) return true;
-    clrArm = Date.now(); toast('Pulsa «Vaciar» otra vez para confirmar'); return false;
-  }
-
-  /* Barras de progreso */
-  function wireSeek(id) {
-    const r = $(id);
-    r.addEventListener('input', () => { seeking = true; });
-    r.addEventListener('change', () => { seekFrac(r.value / 1000); seeking = false; });
-    r.addEventListener('pointerup', () => setTimeout(() => { seeking = false; }, 50));
   }
 
   return {
-    restore, add, render, wireList, wireSeek, toggle, next: () => next(false), prev, stop, seekBy, playIndex, updateNow, updateArt, tick,
-    onSpotify, useSpotify, goLocal,
+    restore, add, render, wireList, toggle, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
+    setVolume, setMuted, onSpotify, useSpotify, goLocal, now,
     get source() { return source; }, get sp() { return sp; }, get count() { return list.length; },
     visState() {
       if (source === 'spotify') return { mode: sp.found ? 'spotify' : 'idle', playing: sp.status === 'Playing', posMs: spPos() };

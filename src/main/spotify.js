@@ -92,8 +92,9 @@ function orden(c) { if (ps && ps.stdin.writable) ps.stdin.write(String(c).replac
 /* ------------------- 3) Cuenta de Spotify (opcional, Web API) ------------------- */
 const PUERTO = 8888;
 const REDIRECT = 'http://127.0.0.1:' + PUERTO + '/callback';
-const SCOPES = ['playlist-read-private', 'playlist-read-collaborative', 'user-library-read', 'user-read-playback-state',
-  'user-modify-playback-state', 'user-read-currently-playing', 'user-read-private'].join(' ');
+const SCOPES = ['streaming', 'user-read-email', 'user-read-private', 'playlist-read-private', 'playlist-read-collaborative',
+  'user-library-read', 'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing'].join(' ');
+const tieneStreaming = c => !!(c.tokens && String(c.tokens.scope || '').split(' ').includes('streaming'));
 let cuenta = null;
 const archivoCuenta = () => path.join(app.getPath('userData'), 'spotify-cuenta.json');
 function cargarCuenta() {
@@ -120,7 +121,7 @@ async function pedirToken(params) {
 }
 function ponerTokens(j) {
   const c = cargarCuenta(), viejo = c.tokens || {};
-  c.tokens = { access: j.access_token, refresh: j.refresh_token || viejo.refresh, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  c.tokens = { access: j.access_token, refresh: j.refresh_token || viejo.refresh, exp: Date.now() + (j.expires_in || 3600) * 1000, scope: j.scope || viejo.scope || '' };
   guardarCuenta();
 }
 async function acceso() {
@@ -175,9 +176,33 @@ async function api(method, p, body, otraVez) {
 }
 
 /* ---------------------------- Conexión con la interfaz ---------------------------- */
+/* ¿Puede sonar Spotify dentro del programa? (Widevine + firma de reproducción protegida) */
+function estadoWidevine(components) {
+  const out = { windows: process.platform === 'win32', widevine: false, firma: false, carpeta: path.dirname(process.execPath), empaquetado: app.isPackaged };
+  try {
+    if (components) {
+      const st = components.status() || {};
+      out.widevine = Object.values(st).some(v => v && (v.status === 'new' || v.status === 'updated' || v.status === 'up-to-date' || v.version));
+      out.detalle = st;
+    }
+  } catch (e) { /* sin datos */ }
+  // En Windows y Mac la firma va junto al .exe; en Linux no hace falta
+  out.firma = process.platform === 'linux' ? true : existe(process.execPath + '.sig');
+  return out;
+}
+
 function iniciar(ctx) {
   enviar = ctx.enviar;
-  const { ipcMain } = ctx;
+  const { ipcMain, components } = ctx;
+  ipcMain.handle('sp:token', async () => { try { return await acceso(); } catch (e) { return null; } });
+  ipcMain.handle('sp:wv', () => estadoWidevine(components));
+  ipcMain.handle('sp:activar', async () => {
+    const bat = path.join(path.dirname(process.execPath), 'Activar Spotify.bat');
+    if (!existe(bat)) return { ok: false, error: 'No encuentro «Activar Spotify.bat» junto al programa.' };
+    const r = await shell.openPath(bat);
+    return r ? { ok: false, error: r } : { ok: true };
+  });
+  ipcMain.on('sp:relanzar', () => { app.relaunch(); app.exit(0); });
   ipcMain.handle('sp:launch', async (e, opts) => {
     const r = await abrirApp();
     if (r.ok && opts && opts.play) reproducirAlAparecer = Date.now() + 25000;
@@ -186,7 +211,7 @@ function iniciar(ctx) {
   ipcMain.on('sp:cmd', (e, c) => orden(c));
   ipcMain.handle('sp:state', () => {
     const c = cargarCuenta();
-    return { now: ultimo, clientId: c.clientId, fijo: !!CLIENT_ID_FIJO, conectado: !!c.tokens, redirect: REDIRECT, windows: process.platform === 'win32' };
+    return { now: ultimo, clientId: c.clientId, fijo: !!CLIENT_ID_FIJO, conectado: !!c.tokens, streaming: tieneStreaming(c), redirect: REDIRECT, windows: process.platform === 'win32' };
   });
   ipcMain.handle('sp:client', (e, id) => {
     const c = cargarCuenta(); if (CLIENT_ID_FIJO) return true;

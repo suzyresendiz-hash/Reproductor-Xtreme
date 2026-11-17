@@ -1,0 +1,81 @@
+﻿REPRODUCTOR XP 3
+================
+
+Un reproductor de música con el estilo de los programas de la época de
+Windows XP, hecho como programa de Windows. Cada tema tiene su propia forma,
+tamaño y acomodo de botones.
+
+CÓMO USARLO
+-----------
+1. Descomprime la carpeta completa donde quieras (por ejemplo en Documentos).
+2. Abre ReproductorXP.exe. No necesita instalación.
+   La primera vez Windows puede decir "Windows protegió tu PC": pulsa
+   "Más información" y luego "Ejecutar de todas formas".
+3. La primera vez necesita internet unos segundos para descargar el
+   componente de audio protegido que usa Spotify.
+4. Arrastra canciones o carpetas a la ventana, o usa "Agregar".
+   Tu lista, el tema y todos tus ajustes se guardan solos.
+
+LOS TEMAS (20)
+--------------
+Cada uno es distinto por fuera y por dentro:
+- Windows XP: barra lateral azul como el Media Player de la época.
+- Winamp: tres ventanas apiladas (reproductor, ecualizador y lista); EQ y PL las abren y cierran.
+- Windows Vista: cristal negro con el botón de reproducir como orbe central.
+- Windows 7: gadget redondo de escritorio con barra de herramientas al lado.
+- Windows 8: pantalla de mosaicos de colores.
+- Windows 98: el reproductor de CD clásico con relieves.
+- Windows 10: barra lateral y barra inferior de "reproduciendo".
+- Windows 11: tarjeta compacta con portada grande.
+- Mac OS 9: reproductor de CD "Platinum" con pantalla LCD.
+- Mac OS X Aqua: metal cepillado con botones de gel y fuentes a la izquierda.
+- macOS: reproductor vertical con portada grande.
+- Linux (Ubuntu): barra superior y tarjeta desplegable.
+- GameCube: cubo con asa, tapa redonda con el disco y botones de mando.
+- Nintendo Switch: consola con dos controles; los menús salen en su pantalla.
+- Game Boy: consola vertical con pantalla verde.
+- PlayStation: consola vista desde arriba con el disco girando.
+- iPod Classic: pantalla con menús y rueda de clic (gírala para el volumen).
+- Terminal: interfaz de texto con atajos F1 a F7.
+- Cromo 2003: metal plateado con perillas de volumen, graves y agudos.
+- Nave: cápsula futurista con ojo de cristal.
+Las perillas se giran arrastrando hacia arriba o abajo, o con la rueda del ratón.
+En Opciones > Tamaño puedes agrandar o achicar cualquier tema.
+Las zonas transparentes alrededor de los temas con forma dejan pasar los clics.
+
+SPOTIFY
+-------
+Dos maneras:
+A) Escuchar AQUÍ DENTRO (Spotify Premium). Se prepara una sola vez:
+   1. Pestaña Spotify > "Configuración inicial": registra el programa en
+      developer.spotify.com (los pasos están ahí; marca "Web API" y
+      "Web Playback SDK") y pega tu Client ID.
+   2. Pulsa "Conectar" y acepta el permiso en tu navegador.
+   3. Pulsa "Activar" (o abre "Activar Spotify.bat", junto al programa).
+      Spotify exige una firma de reproducción protegida que da gratis la
+      empresa castLabs. El asistente te pide tu correo, te llega un código,
+      lo pegas y firma el programa. Luego pulsa "Reiniciar".
+   Cuando todo está en verde, el programa aparece en Spotify como
+   "Reproductor XP". Elige canciones desde la pestaña Spotify, o pulsa
+   "Pasar aquí" para traer lo que esté sonando.
+   Nota: oficialmente Spotify no da soporte a este tipo de programas, así
+   que en algún momento podría dejar de funcionar.
+B) Controlar la APP de Spotify (cualquier cuenta, gratis o Premium):
+   "Abrir Spotify" abre la app; lo que suene aparece en el reproductor con
+   su portada y lo controlan todos los botones.
+
+El visualizador sigue el sonido real del equipo mientras suena Spotify.
+El ecualizador solo actúa sobre tu propia música (el sonido de Spotify viene protegido).
+
+ATAJOS
+------
+Espacio: reproducir/pausa · Flechas: adelantar y volumen · N/P: siguiente/anterior
+L: lista · E: ecualizador · F1-F7: secciones · F11: visualizador · Ctrl+O: agregar
+Ctrl+Alt+M: miniatura (funciona aunque la ventana no tenga el foco) · Esc: salir de la miniatura
+Clic derecho en cualquier parte: menú.
+
+IMPORTANTE
+----------
+- Si mueves la carpeta, el programa sigue funcionando. Si vuelves a crear el
+  programa (versión nueva), hay que volver a pulsar "Activar" para Spotify.
+- Tus ajustes se guardan en %APPDATA%\reproductor-xp

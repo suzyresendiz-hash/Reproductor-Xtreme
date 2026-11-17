@@ -1,8 +1,7 @@
 @echo off
 cd /d "%~dp0"
-echo Carpeta de trabajo: %cd%
 if not exist package.json (
-  echo No encuentro package.json. Descomprime TODO el zip y ejecuta este archivo desde la carpeta reproductor-xp.
+  echo No encuentro package.json. Descomprime TODO y ejecuta este archivo desde la carpeta del codigo.
   goto fin
 )
 where node >nul 2>nul
@@ -10,15 +9,21 @@ if errorlevel 1 (
   echo Falta Node.js. Instalalo desde https://nodejs.org ^(version LTS^) y vuelve a intentarlo.
   goto fin
 )
+where git >nul 2>nul
+if errorlevel 1 (
+  echo Falta Git ^(se usa para bajar el Electron con soporte para Spotify^). Instalalo desde https://git-scm.com
+  goto fin
+)
 if exist dist rmdir /s /q dist
-echo Instalando dependencias (requiere internet, solo tarda la primera vez)...
+echo Instalando dependencias (requiere internet)...
 call npm install
 if errorlevel 1 goto error
-echo Creando el .exe...
+echo Creando el programa...
 call npm run dist
 if errorlevel 1 goto error
 echo.
-echo Listo. Tu programa esta en la carpeta "dist" como ReproductorXP.exe
+echo Listo. El programa esta en dist\win-unpacked\ReproductorXP.exe
+echo Para Spotify dentro del programa, abre "Activar Spotify.bat" de esa carpeta.
 goto fin
 :error
 echo.

@@ -1,29 +1,26 @@
 'use strict';
 /* =============================================================================
-   Interfaz: pestañas, temas, opciones, ecualizador, ventana, miniatura,
-   escritorio retro, atajos de teclado y arrastrar archivos.
+   Motor de temas.
+   Cada tema (skins.js) es una plantilla HTML con su propia forma. Los botones
+   se reconocen por atributos, así cada tema los pone donde quiera:
+     data-act="play|stop|prev|next|shuffle|repeat|mute|open|folder|go:list|go:eq|go:sp|go:opt|go:all|go:now|
+               min|close|mini|normal|full|menu|src|launch-sp|vol+|vol-|seek+|seek-|seekclick|theme:ID"
+     data-show="title|artist|album|line|status|src|via|time|time2|remain|dur|kbps|khz|stereo|vol|track|clock|asciibar|pct"
+     data-ctl="seek|vol"  (deslizadores)   data-knob="vol|seek|bass|treble|pre"  (perillas)
+     data-bar="seek|vol"  (barras dibujadas)  data-art (portada)  canvas data-vis (visualizador)
+     data-slot="list|eq|sp|opt|pages"  (dónde van los paneles)   data-toggle="eq|list|..." (secciones que se abren y cierran)
+     data-page="now" (página propia dentro de data-slot="pages")   data-grab (zona para arrastrar)
 ============================================================================= */
-const THEMES = [
-  ['xp', 'Windows XP', '#ece9d8', '#0a5ce0', '#3a7bd5'], ['vista', 'Windows Vista', '#f0f0f0', '#2c3a4a', '#0a5a36'],
-  ['win7', 'Windows 7', '#f0f0f0', '#9cc8ee', '#0f5ea8'], ['win8', 'Windows 8', '#fff', '#2672ec', '#1d1d5e'],
-  ['win98', 'Windows 98', '#c0c0c0', '#000080', '#008080'], ['win10', 'Windows 10', '#fff', '#fff', '#00142e'],
-  ['win11', 'Windows 11', '#f7f9fd', '#eef1f8', '#9fc1ec'], ['mac9', 'Mac OS 9', '#ddd', '#bbb', '#6a7fc0'],
-  ['aqua', 'Mac OS X Aqua', '#eee', '#e2e2e2', '#1f5fbf'], ['mac', 'macOS', '#f6f6f6', '#f6f6f6', '#9b45b8'],
-  ['linux', 'Linux (Ubuntu)', '#f6f5f4', '#3c3b37', '#4a0f3a'], ['gamecube', 'GameCube', '#e4e0f7', '#6b55d8', '#2c1d80'],
-  ['switch', 'Nintendo Switch', '#ebebeb', '#2d2d2d', '#00c3e3'], ['gameboy', 'Game Boy', '#9bbc0f', '#c4c0b4', '#8b8b9a'],
-  ['ps1', 'PlayStation', '#14143a', '#b8b8bd', '#05052a'], ['winamp', 'Winamp', '#000', '#3a3a4d', '#1b2a3a'],
-  ['ipod', 'iPod Classic', '#e9eef5', '#f4f4f6', '#cfd0d4'], ['terminal', 'Terminal', '#000', '#33ff66', '#0a1f10']
-];
+const root = document.documentElement;
+const PANELS = ['list', 'eq', 'sp', 'opt'];
+const PANEL_NAMES = { list: 'Lista', eq: 'Ecualizador', sp: 'Spotify', opt: 'Opciones' };
 const BGS = {
   tema: ['Según el tema', null],
   bliss: ['Colina verde', 'radial-gradient(130% 70% at 30% 108%,#6ab53d 0 42%,#4f9c2d 52%,transparent 53%),radial-gradient(120% 60% at 90% 115%,#3d8c22 0 45%,transparent 46%),linear-gradient(#2f6ee0,#5d9cf2 45%,#b6d6f7 72%,#e3f0fc)'],
   luna: ['Azul Luna', 'linear-gradient(#3a6fd8,#245edb)'],
-  olive: ['Verde oliva', 'linear-gradient(#b5c48a,#6f7d4a)'],
-  plata: ['Plata', 'linear-gradient(#f0f0f5,#a9a9b8)'],
   atardecer: ['Atardecer', 'linear-gradient(#ffb36b,#e0607e 50%,#3a2a7a)'],
   teal: ['Clásico verde azulado', '#008080'],
-  aurora: ['Aurora', 'radial-gradient(60% 70% at 20% 30%,#ff7aa2,transparent 60%),radial-gradient(60% 70% at 80% 30%,#7a6bff,transparent 60%),linear-gradient(#5b3bd6,#d24b8a)'],
-  noche: ['Noche estrellada', 'radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#fff,transparent),radial-gradient(1px 1px at 85% 60%,#fff,transparent),linear-gradient(#020214,#1a1a4a)'],
+  estrellas: ['Espacio', 'radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#fff,transparent),radial-gradient(1px 1px at 85% 60%,#fff,transparent),radial-gradient(1px 1px at 10% 85%,#fff,transparent),linear-gradient(#020214,#0b0b30)'],
   negro: ['Negro', '#000'],
   color: ['Color sólido', 'color'],
   imagen: ['Mi imagen', 'image']
@@ -32,118 +29,202 @@ const PRESETS = {
   Plano: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Rock: [5, 4, 3, 1, -1, -1, 1, 3, 4, 5], Pop: [-1, 2, 4, 5, 3, 0, -1, -1, -2, -2],
   Bajos: [7, 6, 4, 2, 0, 0, 0, 0, 0, 0], Agudos: [0, 0, 0, 0, 0, 1, 3, 5, 6, 7], Voz: [-3, -2, -1, 2, 4, 4, 3, 1, 0, -1],
   'Clásica': [0, 0, 0, 0, 0, 0, -3, -3, -3, -5], 'Electrónica': [5, 4, 1, 0, -2, 2, 1, 1, 4, 5],
-  'Hip hop': [5, 4, 2, 3, -1, -1, 1, -1, 2, 3], Jazz: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3], Acústica: [4, 3, 2, 1, 2, 2, 3, 3, 2, 1],
-  Reggaetón: [6, 5, 2, 0, -1, 1, 2, 1, 3, 3], Fiesta: [6, 5, 1, 0, 0, 0, 1, 2, 5, 6]
+  'Hip hop': [5, 4, 2, 3, -1, -1, 1, -1, 2, 3], Jazz: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3], 'Acústica': [4, 3, 2, 1, 2, 2, 3, 3, 2, 1],
+  'Reggaetón': [6, 5, 2, 0, -1, 1, 2, 1, 3, 3], Fiesta: [6, 5, 1, 0, 0, 0, 1, 2, 5, 6]
 };
-const root = document.documentElement;
 
-/* ---------------- Tema y escritorio ---------------- */
-function applyTheme(k) {
-  if (!THEMES.some(t => t[0] === k)) k = 'xp';
-  root.dataset.theme = k; setting('theme', k);
-  document.querySelectorAll('.th').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
-  requestAnimationFrame(() => { Vis.readTheme(); document.querySelectorAll('.rng').forEach(paintRange); });
-}
-function applyDesk() {
-  const on = !!setting('desk');
-  root.dataset.desk = on ? 'on' : 'off';
-  const b = setting('bg'), d = $('desk'), def = BGS[b];
-  let css = null;
-  if (def && def[1] === 'color') css = setting('bgColor');
-  else if (def && def[1] === 'image') { const im = setting('bgImage'); css = im ? `center/cover no-repeat url("${im.url}")` : null; }
-  else if (def) css = def[1];
-  if (css) d.style.setProperty('--desk-bg', css); else d.style.removeProperty('--desk-bg');
-}
+let skinId = 'xp', page = 'now', drawerOn = null, where = {}, seeking = false, zoom = 1, lastArt;
 
-/* ---------------- Pestañas ---------------- */
-function showTab(id) {
-  if (!$(id)) id = 'p-player';
-  document.querySelectorAll('.tabs [role=tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.t === id)));
-  document.querySelectorAll('.pane').forEach(p => { p.hidden = p.id !== id; });
-  setting('tab', id);
-}
-
-/* ---------------- Ecualizador ---------------- */
-function buildEq() {
-  const eq = $('eq');
-  eq.innerHTML = Engine.BANDS.map((f, i) => `<div class="band"><output id="eqo${i}">0</output><input type="range" class="rng" min="-12" max="12" step="0.5" value="0" data-b="${i}" aria-label="${f} Hz"><span>${f >= 1000 ? f / 1000 + 'k' : f}</span></div>`).join('');
-  const p = $('preset');
-  p.innerHTML = '<option value="">Personalizado</option>' + Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('');
-  const sync = () => {
-    const g = setting('eq');
-    eq.querySelectorAll('input').forEach((r, i) => { r.value = g[i]; paintRange(r); $('eqo' + i).textContent = (g[i] > 0 ? '+' : '') + g[i]; });
-    $('pre').value = setting('pre'); paintRange($('pre')); $('preO').textContent = (setting('pre') > 0 ? '+' : '') + setting('pre') + ' dB';
-    $('eqOn').checked = setting('eqOn'); eq.classList.toggle('off', !setting('eqOn'));
-    p.value = setting('preset') || '';
-    Engine.setBands(g); Engine.setPre(setting('pre')); Engine.setEqOn(setting('eqOn'));
-  };
-  eq.addEventListener('input', e => {
-    const i = +e.target.dataset.b, g = setting('eq').slice(); g[i] = +e.target.value;
-    setting('eq', g); setting('preset', ''); sync();
+/* ======================= Pintar un tema ======================= */
+function renderSkin(id) {
+  if (!SKINS[id]) id = 'xp';
+  const s = SKINS[id];
+  skinId = id; root.dataset.theme = id; setting('theme', id);
+  const vault = $('vault');
+  PANELS.forEach(p => { const el = $('pn-' + p); el.hidden = false; vault.append(el); });
+  $('skin').innerHTML = s.html;
+  $('mini').innerHTML = s.mini || MINI_GENERIC;
+  $('stage').className = 'pass dw-' + (s.drawer || 'right');
+  where = {};
+  // Paneles en los lugares que el tema les dio
+  $('skin').querySelectorAll('[data-slot]').forEach(slot => {
+    const names = slot.dataset.slot === 'pages' ? (slot.dataset.pages || PANELS.join(',')).split(',') : [slot.dataset.slot];
+    names.forEach(n => { if (PANELS.includes(n) && !where[n]) { slot.append($('pn-' + n)); where[n] = slot.dataset.slot === 'pages' ? 'pages' : 'slot'; } });
   });
-  p.addEventListener('change', () => { if (PRESETS[p.value]) { setting('eq', PRESETS[p.value].slice()); setting('preset', p.value); sync(); } });
-  $('pre').addEventListener('input', e => { setting('pre', +e.target.value); sync(); });
-  $('eqOn').addEventListener('change', e => { setting('eqOn', e.target.checked); sync(); });
-  $('eqReset').onclick = () => { setting('eq', PRESETS.Plano.slice()); setting('pre', 0); setting('preset', 'Plano'); sync(); };
-  sync();
+  PANELS.forEach(n => { if (!where[n]) where[n] = 'drawer'; });
+  // Secciones que el tema abre y cierra (p. ej. el ecualizador del Winamp)
+  const tog = (setting('toggles') || {})[id] || {};
+  $('skin').querySelectorAll('[data-toggle]').forEach(t => { if (tog[t.dataset.toggle] === false) t.hidden = true; });
+  drawerOn = null; $('drawer').hidden = true; $('stage').classList.remove('dw-all');
+  setPage(s.start || 'now');
+  document.querySelectorAll('.th').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === id)));
+  if (s.init) try { s.init($('skin')); } catch (e) { console.error(e); }
+  lastArt = undefined;
+  requestAnimationFrame(() => { Vis.readTheme(); document.querySelectorAll('.rng').forEach(paintRange); refresh(); fitSoon(); });
 }
 
-/* ---------------- Opciones ---------------- */
-function buildOptions() {
-  $('themes').innerHTML = THEMES.map(([k, n, body, title, desk]) => `<button class="th" data-k="${k}" aria-pressed="false" style="--b:${body};--t:${title}"><i style="background:${desk}"></i>${n}</button>`).join('');
-  $('themes').addEventListener('click', e => { const b = e.target.closest('.th'); if (b) applyTheme(b.dataset.k); });
-  const bind = (id, key, prop, after) => {
-    const el = $(id); el[prop] = setting(key);
-    el.addEventListener(el.type === 'range' ? 'input' : 'change', () => { setting(key, el.type === 'range' ? +el[prop] : el[prop]); after && after(); });
-    if (el.classList.contains('rng')) paintRange(el);
-  };
-  bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
-  bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });
-  bind('useCover', 'useCover', 'checked', () => Player.updateArt());
-  bind('noMix', 'noMix', 'checked'); bind('spAuto', 'spAuto', 'checked');
-  bind('deskOn', 'desk', 'checked', () => { applyDesk(); if (XP) XP.win.desk(setting('desk')); });
-  $('bg').innerHTML = Object.entries(BGS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-  bind('bg', 'bg', 'value', () => { if (setting('bg') === 'imagen' && !setting('bgImage')) $('bgPick').click(); applyDesk(); });
-  $('bgCol').value = setting('bgColor');
-  $('bgCol').addEventListener('input', e => { setting('bgColor', e.target.value); setting('bg', 'color'); $('bg').value = 'color'; applyDesk(); });
-  $('bgPick').onclick = async () => {
-    if (!XP) return;
-    const [im] = await XP.files.pick('image'); if (!im) return;
-    setting('bgImage', im); setting('bg', 'imagen'); $('bg').value = 'imagen'; applyDesk();
-  };
-  $('imgPick').onclick = async () => { if (!XP) return; const [im] = await XP.files.pick('image'); if (im) { setting('image', im); Player.updateArt(); toast('Imagen de la pantalla cambiada'); } };
-  $('imgClr').onclick = () => { setting('image', null); Player.updateArt(); };
-  $('miniTop').checked = setting('miniTop');
-  $('miniTop').addEventListener('change', e => { setting('miniTop', e.target.checked); syncPin(); });
-  $('miniOp').value = Math.round(setting('miniOpacity') * 100); paintRange($('miniOp'));
-  $('miniOp').addEventListener('input', e => { setting('miniOpacity', e.target.value / 100); if (XP) XP.win.opacity(e.target.value / 100); });
+/* ======================= Páginas, secciones y cajón ======================= */
+function setPage(p) {
+  page = p; root.dataset.page = p;
+  const slot = $('skin').querySelector('[data-slot=pages]');
+  if (slot) [...slot.children].forEach(c => { const k = c.dataset.page || c.dataset.panel; if (k) c.hidden = k !== p; });
+  markNav();
 }
-function syncPin() {
-  $('mPin').setAttribute('aria-pressed', String(!!setting('miniTop')));
-  $('miniTop').checked = !!setting('miniTop');
-  if (XP) XP.win.top(setting('miniTop'));
+function go(x) {
+  if (x === 'all') return openDrawer(drawerOn === 'all' ? null : 'all');
+  if (x === 'now') { setPage('now'); openDrawer(null); return; }
+  const t = $('skin').querySelector(`[data-toggle="${x}"]`);
+  if (t) {
+    t.hidden = !t.hidden;
+    const all = setting('toggles') || {}; all[skinId] = Object.assign({}, all[skinId], { [x]: !t.hidden }); setting('toggles', all);
+    markNav(); fitSoon(); return;
+  }
+  if (where[x] === 'pages') { setPage(page === x ? 'now' : x); return; }
+  openDrawer(drawerOn === x ? null : x);
+}
+function openDrawer(x) {
+  const dw = $('drawer'), body = dw.querySelector('.dw-body');
+  const enCajon = PANELS.filter(n => where[n] === 'drawer');
+  // Si el tema no deja nada para el cajón, "ver todo" abre las páginas por turno
+  if (x === 'all' && !enCajon.length) { toast('Este tema ya muestra todo en su pantalla'); return; }
+  if (x && x !== 'all' && where[x] !== 'drawer') return go(x);
+  drawerOn = x;
+  $('stage').classList.toggle('dw-all', x === 'all');
+  if (!x) { dw.hidden = true; enCajon.forEach(n => $('vault').append($('pn-' + n))); markNav(); fitSoon(); return; }
+  const show = x === 'all' ? enCajon : [x];
+  enCajon.forEach(n => { $('pn-' + n).hidden = false; });
+  enCajon.forEach(n => { const p = $('pn-' + n); if (show.includes(n)) body.append(p); else $('vault').append(p); });
+  body.classList.toggle('all', x === 'all');
+  dw.querySelector('.dw-title').textContent = x === 'all' ? 'Todo' : PANEL_NAMES[x];
+  dw.querySelector('.dw-tabs').innerHTML = x === 'all' ? '' : enCajon.filter(n => n !== x).map(n => `<button data-act="go:${n}">${PANEL_NAMES[n]}</button>`).join('');
+  dw.hidden = false;
+  markNav(); fitSoon();
+}
+function markNav() {
+  document.querySelectorAll('[data-act^="go:"]').forEach(b => {
+    const x = b.dataset.act.slice(3);
+    const t = $('skin').querySelector(`[data-toggle="${x}"]`);
+    const on = t ? !t.hidden : where[x] === 'pages' || x === 'now' ? page === x : drawerOn === x || (drawerOn === 'all' && where[x] === 'drawer');
+    b.setAttribute('aria-current', String(!!on));
+  });
 }
 
-/* ---------------- Controles principales ---------------- */
-function syncToggles() {
-  $('shuf').setAttribute('aria-pressed', String(!!setting('shuffle')));
-  $('lShuf').checked = !!setting('shuffle');
-  const r = setting('repeat');
-  $('rep').setAttribute('aria-pressed', String(r !== 'off'));
-  $('rep').classList.toggle('one', r === 'one');
-  $('rep').title = r === 'one' ? 'Repetir una canción' : r === 'all' ? 'Repetir la lista' : 'No repetir';
-  $('lRep').value = r;
+/* ======================= Tamaño de la ventana ======================= */
+let fitT = 0;
+function fitSoon() { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(() => requestAnimationFrame(fitNow)); }
+function fitNow() {
+  if (!XP) return;
+  const m = root.dataset.mode;
+  if (m === 'full') return;
+  const el = m === 'mini' ? $('mini') : $('stage');
+  const r = el.getBoundingClientRect();
+  XP.win.fit(Math.ceil(r.width * zoom), Math.ceil(r.height * zoom), m);
+  if (m === 'normal') { const mr = $('mini'); mr.hidden = false; const q = mr.getBoundingClientRect(); mr.hidden = true; if (q.width) XP.win.fit(Math.ceil(q.width * zoom), Math.ceil(q.height * zoom), 'mini'); }
 }
-function setVol(v) {
-  v = clamp(Math.round(v), 0, 100);
-  setting('vol', v); $('vol').value = v; paintRange($('vol'));
-  Engine.setVolume(v / 100);
-  if (setting('muted') && v > 0) setMute(false);
+new ResizeObserver(() => fitSoon()).observe($('stage'));
+new ResizeObserver(() => { if (root.dataset.mode === 'mini') fitSoon(); }).observe($('mini'));
+
+/* ======================= Pintar el estado ======================= */
+const pad2 = n => String(Math.floor(n)).padStart(2, '0');
+function marquee(box, text) {
+  let sp = box.firstElementChild;
+  if (!sp) { sp = document.createElement('span'); box.append(sp); }
+  if (sp.textContent === text) return;
+  sp.textContent = text; box.classList.remove('run');
+  requestAnimationFrame(() => {
+    const over = sp.scrollWidth - box.clientWidth;
+    if (over > 3) { box.style.setProperty('--mx', -(sp.scrollWidth) + 'px'); box.style.setProperty('--mq', Math.max(6, sp.scrollWidth / 30) + 's'); box.classList.add('run'); sp.dataset.dup = '1'; }
+  });
 }
-function setMute(m) {
-  setting('muted', !!m); Engine.setMuted(!!m);
-  $('mute').querySelector('use').setAttribute('href', m ? '#i-mute' : '#i-vol');
-  $('mute').title = m ? 'Quitar silencio' : 'Silencio';
+function refresh() {
+  const n = Player.now(), mode = root.dataset.mode;
+  const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');
+  root.dataset.src = n.source; root.dataset.playing = n.playing ? '1' : '0';
+  const line = n.artist ? `${n.title} — ${n.artist}` : n.title;
+  const frac = n.dur ? clamp(n.pos / n.dur, 0, 1) : 0;
+  const val = {
+    title: n.title, artist: n.artist || '', album: n.album, line, status: n.status,
+    src: n.source === 'spotify' ? 'SPOTIFY' : 'MI MÚSICA', via: n.source === 'spotify' ? (n.via === 'aqui' ? 'AQUÍ' : 'APP') : 'LOCAL',
+    time: fmt(n.pos), time2: pad2(n.pos / 60) + ':' + pad2(n.pos % 60), remain: '-' + fmt(Math.max(0, n.dur - n.pos)), dur: fmt(n.dur),
+    kbps: n.kbps ? String(n.kbps) : '—', khz: n.khz ? String(n.khz) : '—', stereo: n.stereo ? 'STEREO' : 'MONO',
+    vol: (n.muted ? 0 : n.vol) + '%', track: n.index >= 0 ? `${n.index + 1}/${n.count}` : n.count ? `—/${n.count}` : '—',
+    clock: new Date().toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }), pct: Math.round(frac * 100) + '%', shufTxt: setting('shuffle') ? 'Sí' : 'No'
+  };
+  host.querySelectorAll('[data-show]').forEach(e => {
+    const k = e.dataset.show;
+    let v = val[k];
+    if (k === 'asciibar') { const len = +e.dataset.len || 30, f = Math.round(frac * len); v = '[' + '#'.repeat(f) + '-'.repeat(len - f) + ']'; }
+    if (v != null && e.textContent !== v) e.textContent = v;
+  });
+  host.querySelectorAll('[data-marquee]').forEach(b => marquee(b, b.dataset.marquee === 'title' ? n.title : b.dataset.marquee === 'status' ? n.status : line));
+  host.querySelectorAll('[data-ctl=seek]').forEach(r => { r.disabled = !n.canSeek; if (!seeking) { r.value = Math.round(frac * (+r.max || 1000)); paintRange(r); } });
+  host.querySelectorAll('[data-ctl=vol]').forEach(r => { if (document.activeElement !== r) { r.value = n.muted ? 0 : n.vol; paintRange(r); } });
+  host.querySelectorAll('[data-bar=seek]').forEach(b => b.style.setProperty('--p', frac * 100 + '%'));
+  host.querySelectorAll('[data-bar=vol]').forEach(b => b.style.setProperty('--p', (n.muted ? 0 : n.vol) + '%'));
+  host.querySelectorAll('[data-knob]').forEach(k => { if (!k.classList.contains('turning')) k.style.setProperty('--a', knobAngle(k.dataset.knob, n, frac) + 'deg'); });
+  host.querySelectorAll('[data-act=play]').forEach(b => {
+    b.classList.toggle('on', n.playing);
+    const u = b.querySelector('use'); if (u && b.dataset.swap !== 'no') u.setAttribute('href', n.playing ? '#i-pause' : '#i-play');
+  });
+  host.querySelectorAll('[data-act=shuffle]').forEach(b => b.setAttribute('aria-pressed', String(!!setting('shuffle'))));
+  host.querySelectorAll('[data-act=repeat]').forEach(b => { b.setAttribute('aria-pressed', String(setting('repeat') !== 'off')); b.dataset.rep = setting('repeat'); });
+  host.querySelectorAll('[data-act=mute]').forEach(b => { b.setAttribute('aria-pressed', String(!!n.muted)); const u = b.querySelector('use'); if (u) u.setAttribute('href', n.muted ? '#i-mute' : '#i-vol'); });
+  host.querySelectorAll('[data-led]').forEach(l => {
+    const k = l.dataset.led;
+    l.classList.toggle('on', k === 'play' ? n.playing : k === 'pause' ? !n.playing && n.pos > 0 : k === 'stop' ? !n.playing && !n.pos : k === 'sp' ? n.source === 'spotify' : k === 'local' ? n.source === 'local' : k === 'shuf' ? !!setting('shuffle') : k === 'rep' ? setting('repeat') !== 'off' : false);
+  });
+  if (n.art !== lastArt) {
+    lastArt = n.art;
+    document.querySelectorAll('img[data-art]').forEach(im => { if (n.art) im.src = n.art; else im.removeAttribute('src'); });
+    document.querySelectorAll('.scr, #full').forEach(s => { s.classList.toggle('has-art', !!n.art); if (n.art) s.style.setProperty('--cover-bg', `url("${n.art}")`); else s.style.removeProperty('--cover-bg'); });
+    if (n.art) { const im = new Image(); im.onload = () => Vis.setCover(im); im.src = n.art; } else Vis.setCover(null);
+  }
+  if (XP) { const k = n.playing + '|' + line; if (k !== refresh.sent) { refresh.sent = k; XP.state({ playing: n.playing, title: line }); } }
+}
+App.on('change', refresh);
+function forceArt() { lastArt = undefined; refresh(); }
+function knobAngle(k, n, frac) {
+  const span = 270, from = -135;
+  if (k === 'vol') return from + span * ((n.muted ? 0 : n.vol) / 100);
+  if (k === 'seek') return from + span * frac;
+  if (k === 'pre') return from + span * ((setting('pre') + 12) / 24);
+  if (k === 'bass' || k === 'treble') { const g = setting('eq'), v = k === 'bass' ? (g[0] + g[1] + g[2]) / 3 : (g[7] + g[8] + g[9]) / 3; return from + span * ((v + 12) / 24); }
+  return 0;
+}
+
+/* ======================= Acciones de los botones ======================= */
+function act(a, el, e) {
+  if (a.startsWith('go:')) return go(a.slice(3));
+  if (a.startsWith('theme:')) return renderSkin(a.slice(6));
+  switch (a) {
+    case 'play': return Player.toggle();
+    case 'pause': return Player.pause();
+    case 'stop': return Player.stop();
+    case 'prev': return Player.prev();
+    case 'next': return Player.next();
+    case 'shuffle': setting('shuffle', !setting('shuffle')); syncListOpts(); return refresh();
+    case 'repeat': { const o = ['all', 'one', 'off']; setting('repeat', o[(o.indexOf(setting('repeat')) + 1) % 3]); syncListOpts(); toast(setting('repeat') === 'one' ? 'Repetir una canción' : setting('repeat') === 'all' ? 'Repetir la lista' : 'Sin repetir'); return refresh(); }
+    case 'mute': return Player.setMuted(!setting('muted'));
+    case 'vol+': return Player.setVolume(setting('vol') + 5);
+    case 'vol-': return Player.setVolume(setting('vol') - 5);
+    case 'seek+': return Player.seekBy(10);
+    case 'seek-': return Player.seekBy(-10);
+    case 'seekclick': { const r = el.getBoundingClientRect(); return Player.seekFrac((e.clientX - r.left) / r.width); }
+    case 'open': return addMusic('audio');
+    case 'folder': return addMusic('folder');
+    case 'src': if (Player.sp.found) Player.useSpotify(Player.source !== 'spotify'); else toast('Spotify no está sonando'); return;
+    case 'launch-sp': return Spot.launch(false);
+    case 'close-drawer': return openDrawer(null);
+    case 'min': return XP && XP.win.min();
+    case 'close': return XP ? XP.win.quit() : window.close();
+    case 'mini': return XP && XP.win.mode('mini');
+    case 'normal': return XP && XP.win.mode('normal');
+    case 'full': return XP && XP.win.mode('full');
+    case 'menu': return XP && XP.win.menu();
+    case 'ipodmenu': return setPage(page === 'menu' ? 'now' : 'menu');
+    case 'eqtoggle': $('eqOn').click(); return;
+    case 'eqpreset': { const k = Object.keys(PRESETS), i = (k.indexOf(setting('preset')) + 1) % k.length; applyPreset(k[i]); return toast('Ecualizador: ' + k[i]); }
+  }
 }
 async function addMusic(tipo) {
   if (!XP) return;
@@ -151,65 +232,155 @@ async function addMusic(tipo) {
   if (files.length) Player.add(files, !Player.count);
 }
 
-function wireControls() {
-  $('play').onclick = $('mPlay').onclick = () => Player.toggle();
-  $('prev').onclick = $('mPrev').onclick = () => Player.prev();
-  $('next').onclick = $('mNext').onclick = () => Player.next();
-  $('stop').onclick = () => Player.stop();
-  $('shuf').onclick = () => { setting('shuffle', !setting('shuffle')); syncToggles(); };
-  $('lShuf').onchange = e => { setting('shuffle', e.target.checked); syncToggles(); };
-  $('rep').onclick = () => { const o = ['all', 'one', 'off']; setting('repeat', o[(o.indexOf(setting('repeat')) + 1) % 3]); syncToggles(); };
-  $('lRep').onchange = e => { setting('repeat', e.target.value); syncToggles(); };
-  $('vol').addEventListener('input', e => setVol(+e.target.value));
-  $('mute').onclick = () => setMute(!setting('muted'));
-  $('vol').addEventListener('wheel', e => { setVol(setting('vol') + (e.deltaY < 0 ? 5 : -5)); e.preventDefault(); }, { passive: false });
-  Player.wireSeek('seek'); Player.wireSeek('mseek'); Player.wireList();
-  $('addMusic').onclick = () => addMusic();
-  $('lAdd').onclick = () => addMusic();
-  $('lFolder').onclick = () => addMusic('folder');
-  $('goFull').onclick = () => XP && XP.win.full(true);
-  $('goMini').onclick = $('goMini2').onclick = $('bMini').onclick = () => XP && XP.win.mini(true);
-  $('goSpotify').onclick = () => { showTab('p-spotify'); Spot.launch(false); };
-  $('src').onclick = () => { if (Player.sp.found) Player.source === 'spotify' ? (Player.useSpotify(false)) : Player.useSpotify(true); };
-  $('src').title = 'Clic: cambiar entre tu música y Spotify';
-  document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('[role=tab]'); if (t) showTab(t.dataset.t); });
-
-  // Ventana
-  $('bMin').onclick = () => XP && XP.win.min();
-  $('bMax').onclick = () => XP && XP.win.max(root.dataset.mode !== 'max');
-  $('bX').onclick = () => (XP ? XP.win.quit() : window.close());
-  $('mX').onclick = () => XP && XP.win.quit();
-  $('mBack').onclick = () => XP && XP.win.mini(false);
-  $('mPin').onclick = () => { setting('miniTop', !setting('miniTop')); syncPin(); };
-  trackPointer($('grip'), 'resize');
-
-  // Miniatura: se arrastra desde cualquier parte libre; doble clic o clic derecho para volver
-  const mini = $('mini');
-  const libre = e => !e.target.closest('button,input,select,a');
-  mini.addEventListener('pointerdown', e => { if (e.button === 0 && libre(e)) startTrack(mini, e, 'move'); });
-  mini.addEventListener('dblclick', e => { if (libre(e) && XP) XP.win.mini(false); });
-  mini.addEventListener('contextmenu', e => { e.preventDefault(); if (XP) XP.win.menu(); });
-  $('titlebar').addEventListener('contextmenu', e => { e.preventDefault(); if (XP) XP.win.menu(); });
-
-  // Pantalla completa
-  $('full').addEventListener('dblclick', () => XP && XP.win.full(false));
-  $('screen').addEventListener('dblclick', () => XP && XP.win.full(true));
-
-  // Escritorio retro
-  $('start').onclick = () => showTab('p-opt');
-  document.querySelectorAll('.dicon').forEach(d => d.addEventListener('dblclick', () => { if (d.dataset.act === 'list') showTab('p-list'); else { showTab('p-spotify'); Spot.launch(false); } }));
-  const reloj = () => { $('clock').textContent = new Date().toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); };
-  reloj(); setInterval(reloj, 10000);
+function wireEvents() {
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    act(b.dataset.act, b, e);
+  });
+  // Deslizadores de los temas
+  document.addEventListener('input', e => {
+    const c = e.target.dataset && e.target.dataset.ctl;
+    if (c === 'seek') seeking = true;
+    if (c === 'vol') Player.setVolume(+e.target.value);
+  });
+  document.addEventListener('change', e => {
+    const c = e.target.dataset && e.target.dataset.ctl;
+    if (c === 'seek') { Player.seekFrac(e.target.value / (+e.target.max || 1000)); seeking = false; }
+  });
+  document.addEventListener('pointerup', () => { if (seeking) setTimeout(() => { seeking = false; }, 80); });
+  document.addEventListener('wheel', e => {
+    const t = e.target.closest('[data-ctl=vol],[data-knob=vol],.vol-wheel');
+    if (t) { Player.setVolume(setting('vol') + (e.deltaY < 0 ? 4 : -4)); e.preventDefault(); return; }
+    const k = e.target.closest('[data-knob]');
+    if (k) { turnKnob(k.dataset.knob, e.deltaY < 0 ? 1 : -1); e.preventDefault(); }
+  }, { passive: false });
+  // Perillas: se giran arrastrando hacia arriba o hacia abajo
+  document.addEventListener('pointerdown', e => {
+    const k = e.target.closest('[data-knob]');
+    if (k && e.button === 0) {
+      e.preventDefault(); k.setPointerCapture(e.pointerId); k.classList.add('turning');
+      let y0 = e.clientY;
+      const mv = ev => { const dy = y0 - ev.clientY; if (Math.abs(dy) >= 3) { turnKnob(k.dataset.knob, Math.round(dy / 3)); y0 = ev.clientY; refreshKnob(k); } };
+      const up = () => { k.classList.remove('turning'); k.removeEventListener('pointermove', mv); k.removeEventListener('pointerup', up); k.removeEventListener('lostpointercapture', up); refresh(); };
+      k.addEventListener('pointermove', mv); k.addEventListener('pointerup', up); k.addEventListener('lostpointercapture', up);
+      return;
+    }
+    // Arrastrar la ventana desde cualquier parte "de adorno" del tema
+    if (e.button !== 0) return;
+    const t = e.target;
+    const grab = t.closest('[data-grab]') || (t.closest('#skin, #mini') && !t.closest('button, input, select, textarea, a, label, [data-act], [data-knob], [data-ctl], .panel, [data-slot], .nodrag, ol, ul, canvas[data-vis-click]'));
+    if (!grab || t.closest('.pass') === t && t.classList.contains('pass')) return;
+    if (t.closest('input, select, textarea, button, [data-act]')) return;
+    startDrag(t, e);
+  });
+  document.addEventListener('dblclick', e => {
+    const m = root.dataset.mode;
+    if (m === 'full') return XP && XP.win.mode('normal');
+    if (e.target.closest('button, input, select, [data-act], .panel, [data-knob]')) return;
+    if (m === 'mini') return XP && XP.win.mode('normal');
+    if (e.target.closest('.scr, canvas[data-vis]')) return XP && XP.win.mode('full');
+  });
+  document.addEventListener('contextmenu', e => { if (e.target.closest('input, textarea, .plist')) return; e.preventDefault(); if (XP) XP.win.menu(); });
 }
-function startTrack(el, e, tipo) {
+function startDrag(el, e) {
   try { el.setPointerCapture(e.pointerId); } catch (er) {}
-  if (XP) XP.win.track(tipo);
-  const fin = () => { if (XP) XP.win.track(null); el.removeEventListener('pointerup', fin); el.removeEventListener('pointercancel', fin); el.removeEventListener('lostpointercapture', fin); };
-  el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin); el.addEventListener('lostpointercapture', fin);
+  if (XP) XP.win.drag(true);
+  const fin = () => { if (XP) XP.win.drag(false); el.removeEventListener('pointerup', fin); el.removeEventListener('lostpointercapture', fin); };
+  el.addEventListener('pointerup', fin); el.addEventListener('lostpointercapture', fin);
 }
-function trackPointer(el, tipo) { el.addEventListener('pointerdown', e => { if (e.button === 0) { e.preventDefault(); startTrack(el, e, tipo); } }); }
+function turnKnob(k, steps) {
+  if (k === 'vol') return Player.setVolume(setting('vol') + steps * 2);
+  if (k === 'seek') return Player.seekBy(steps * 2);
+  if (k === 'pre') { setting('pre', clamp(setting('pre') + steps * .5, -12, 12)); return syncEq(); }
+  if (k === 'bass' || k === 'treble') {
+    const g = setting('eq').slice(), idx = k === 'bass' ? [0, 1, 2] : [7, 8, 9];
+    idx.forEach((i, j) => { g[i] = clamp(g[i] + steps * .5 * (k === 'bass' ? 1 - j * .25 : .5 + j * .25), -12, 12); });
+    setting('eq', g.map(v => Math.round(v * 2) / 2)); setting('preset', ''); return syncEq();
+  }
+}
+function refreshKnob(k) { const n = Player.now(); k.style.setProperty('--a', knobAngle(k.dataset.knob, n, n.dur ? n.pos / n.dur : 0) + 'deg'); }
 
-/* ---------------- Teclado ---------------- */
+/* ======================= Ecualizador ======================= */
+function buildEq() {
+  const eq = $('eq');
+  eq.innerHTML = Engine.BANDS.map((f, i) => `<div class="band"><output id="eqo${i}">0</output><input type="range" class="rng v" min="-12" max="12" step="0.5" value="0" data-b="${i}" aria-label="${f} Hz"><span>${f >= 1000 ? f / 1000 + 'k' : f}</span></div>`).join('');
+  $('preset').innerHTML = '<option value="">Personalizado</option>' + Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('');
+  eq.addEventListener('input', e => { const i = +e.target.dataset.b, g = setting('eq').slice(); g[i] = +e.target.value; setting('eq', g); setting('preset', ''); syncEq(); });
+  $('preset').addEventListener('change', e => { if (PRESETS[e.target.value]) applyPreset(e.target.value); });
+  $('pre').addEventListener('input', e => { setting('pre', +e.target.value); syncEq(); });
+  $('eqOn').addEventListener('change', e => { setting('eqOn', e.target.checked); syncEq(); });
+  $('eqReset').onclick = () => { setting('pre', 0); applyPreset('Plano'); };
+  syncEq();
+}
+function applyPreset(k) { setting('eq', PRESETS[k].slice()); setting('preset', k); syncEq(); }
+function syncEq() {
+  const g = setting('eq');
+  $('eq').querySelectorAll('input').forEach((r, i) => { r.value = g[i]; paintRange(r); $('eqo' + i).textContent = (g[i] > 0 ? '+' : '') + g[i]; });
+  $('pre').value = setting('pre'); paintRange($('pre')); $('preO').textContent = (setting('pre') > 0 ? '+' : '') + setting('pre');
+  $('eqOn').checked = setting('eqOn'); $('eq').classList.toggle('off', !setting('eqOn'));
+  $('preset').value = setting('preset') || '';
+  Engine.setBands(g); Engine.setPre(setting('pre')); Engine.setEqOn(setting('eqOn'));
+  drawCurve();
+  document.querySelectorAll('[data-show=eqname]').forEach(e => { e.textContent = setting('preset') || 'Personal'; });
+  document.querySelectorAll('[data-led=eq]').forEach(e => e.classList.toggle('on', !!setting('eqOn')));
+}
+function drawCurve() {
+  const cv = $('eqCurve'); const r = cv.getBoundingClientRect(); if (!r.width) return;
+  cv.width = r.width; cv.height = r.height;
+  const x = cv.getContext('2d'), g = setting('eq'), w = cv.width, h = cv.height;
+  x.clearRect(0, 0, w, h);
+  x.strokeStyle = getComputedStyle(root).getPropertyValue('--v1').trim() || '#3c3'; x.lineWidth = 2;
+  x.beginPath();
+  g.forEach((v, i) => { const X = (i + .5) / g.length * w, Y = h / 2 - v / 12 * h / 2; i ? x.lineTo(X, Y) : x.moveTo(X, Y); });
+  x.stroke();
+}
+
+/* ======================= Opciones ======================= */
+function applyDesk() {
+  root.dataset.desk = setting('desk') ? 'on' : 'off';
+  const b = setting('bg'), def = BGS[b], d = $('desk');
+  let css = null;
+  if (def && def[1] === 'color') css = setting('bgColor');
+  else if (def && def[1] === 'image') { const im = setting('bgImage'); css = im ? `center/cover no-repeat url("${im.url}")` : null; }
+  else if (def) css = def[1];
+  if (css) d.style.setProperty('--desk-bg', css); else d.style.removeProperty('--desk-bg');
+  fitSoon();
+}
+function syncListOpts() { $('lShuf').checked = !!setting('shuffle'); $('lRep').value = setting('repeat'); }
+function buildOptions() {
+  $('themes').innerHTML = Object.entries(SKINS).map(([k, s]) => `<button class="th" data-k="${k}" data-act="theme:${k}" aria-pressed="false"><i style="background:${s.card}"></i>${s.name}</button>`).join('');
+  const bind = (id, key, prop, after) => {
+    const el = $(id); el[prop] = setting(key);
+    el.addEventListener(el.type === 'range' ? 'input' : 'change', () => { setting(key, el.type === 'range' ? +el[prop] : el[prop]); after && after(); });
+    if (el.classList.contains('rng')) paintRange(el);
+  };
+  bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
+  bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });
+  bind('useCover', 'useCover', 'checked', forceArt);
+  bind('noMix', 'noMix', 'checked'); bind('spAuto', 'spAuto', 'checked');
+  bind('deskOn', 'desk', 'checked', applyDesk);
+  $('bg').innerHTML = Object.entries(BGS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+  bind('bg', 'bg', 'value', () => { if (setting('bg') === 'imagen' && !setting('bgImage')) $('bgPick').click(); applyDesk(); });
+  $('bgCol').value = setting('bgColor');
+  $('bgCol').addEventListener('input', e => { setting('bgColor', e.target.value); setting('bg', 'color'); $('bg').value = 'color'; applyDesk(); });
+  $('bgPick').onclick = async () => { if (!XP) return; const [im] = await XP.files.pick('image'); if (!im) return; setting('bgImage', im); setting('bg', 'imagen'); $('bg').value = 'imagen'; applyDesk(); };
+  $('imgPick').onclick = async () => { if (!XP) return; const [im] = await XP.files.pick('image'); if (im) { setting('image', im); forceArt(); toast('Imagen de la pantalla cambiada'); } };
+  $('imgClr').onclick = () => { setting('image', null); forceArt(); };
+  $('miniTop').checked = setting('miniTop');
+  $('miniTop').addEventListener('change', e => { setting('miniTop', e.target.checked); if (XP) XP.win.top(e.target.checked); });
+  $('miniOp').value = Math.round(setting('miniOpacity') * 100); paintRange($('miniOp'));
+  $('miniOp').addEventListener('input', e => { setting('miniOpacity', e.target.value / 100); if (XP) XP.win.opacity(e.target.value / 100); });
+  $('zoom').value = Math.round(setting('zoom') * 100); paintRange($('zoom')); $('zoomO').textContent = $('zoom').value + '%';
+  $('zoom').addEventListener('input', e => { $('zoomO').textContent = e.target.value + '%'; });
+  $('zoom').addEventListener('change', e => setZoom(e.target.value / 100));
+  $('lShuf').onchange = e => { setting('shuffle', e.target.checked); refresh(); };
+  $('lRep').onchange = e => { setting('repeat', e.target.value); refresh(); };
+  syncListOpts();
+}
+function setZoom(z) { zoom = clamp(z, .6, 2); setting('zoom', zoom); if (XP) XP.win.zoom(zoom); fitSoon(); }
+
+/* ======================= Teclado ======================= */
 function wireKeys() {
   document.addEventListener('keydown', e => {
     const tag = (e.target.tagName || '').toLowerCase();
@@ -221,19 +392,28 @@ function wireKeys() {
       case ' ': Player.toggle(); break;
       case 'ArrowRight': full ? Player.next() : Player.seekBy(5); break;
       case 'ArrowLeft': full ? Player.prev() : Player.seekBy(-5); break;
-      case 'ArrowUp': setVol(setting('vol') + 5); break;
-      case 'ArrowDown': setVol(setting('vol') - 5); break;
+      case 'ArrowUp': Player.setVolume(setting('vol') + 5); break;
+      case 'ArrowDown': Player.setVolume(setting('vol') - 5); break;
       case 'n': case 'N': Player.next(); break;
       case 'p': case 'P': Player.prev(); break;
-      case 'm': case 'M': setMute(!setting('muted')); break;
-      case 'F11': if (XP) XP.win.full(!full); break;
+      case 'm': case 'M': Player.setMuted(!setting('muted')); break;
+      case 'l': case 'L': go('list'); break;
+      case 'e': case 'E': go('eq'); break;
+      case 'F11': if (XP) XP.win.mode(full ? 'normal' : 'full'); break;
+      case 'F1': go('now'); break;
+      case 'F2': go('list'); break;
+      case 'F3': go('eq'); break;
+      case 'F4': go('sp'); break;
+      case 'F5': go('opt'); break;
+      case 'F6': addMusic(); break;
+      case 'F7': if (XP) XP.win.mode('full'); break;
       default: return;
     }
     e.preventDefault();
   });
 }
 
-/* ---------------- Arrastrar archivos a la ventana ---------------- */
+/* ======================= Arrastrar archivos ======================= */
 function wireDrop() {
   let depth = 0;
   const esArchivo = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
@@ -244,11 +424,11 @@ function wireDrop() {
     if (!esArchivo(e)) return;
     e.preventDefault(); depth = 0; root.classList.remove('dragging');
     if (!XP) return;
-    const files = [...e.dataTransfer.files], paths = files.map(f => XP.files.pathOf(f)).filter(Boolean);
+    const paths = [...e.dataTransfer.files].map(f => XP.files.pathOf(f)).filter(Boolean);
     const imgs = paths.filter(p => /\.(png|jpe?g|gif|bmp|webp)$/i.test(p));
     if (imgs.length && imgs.length === paths.length) {
       const url = await XP.files.url(imgs[0]);
-      if (url) { setting('image', { path: imgs[0], url }); Player.updateArt(); toast('Imagen de la pantalla cambiada'); }
+      if (url) { setting('image', { path: imgs[0], url }); forceArt(); toast('Imagen de la pantalla cambiada'); }
       return;
     }
     const audio = await XP.files.expand(paths);
@@ -257,38 +437,35 @@ function wireDrop() {
   });
 }
 
-/* ---------------- Arranque ---------------- */
+/* ======================= Arranque ======================= */
 (async function init() {
   let saved = {};
   if (XP) { try { saved = await XP.store.all(); } catch (e) {} }
   App.settings = Object.assign({}, saved.settings || {});
-  applyTheme(setting('theme'));
-  applyDesk();
-  showTab(setting('tab'));
+  zoom = setting('zoom');
+  if (XP) {
+    XP.win.zoom(zoom);
+    XP.setProbe((x, y) => {
+      const el = document.elementFromPoint(x / zoom, y / zoom);
+      return !!el && el !== root && el !== document.body && el.id !== 'app' && !el.classList.contains('pass');
+    });
+  }
   Engine.init();
-  setVol(setting('vol')); setMute(setting('muted'));
-  buildEq(); buildOptions(); syncToggles(); syncPin();
-  wireControls(); wireKeys(); wireDrop();
+  Engine.setVolume(setting('vol') / 100); Engine.setMuted(setting('muted'));
+  buildEq(); buildOptions(); wireEvents(); wireKeys(); wireDrop(); Player.wireList();
+  applyDesk();
+  renderSkin(setting('theme'));
   Player.restore(saved.playlist, saved.resume);
-  document.querySelectorAll('.rng').forEach(paintRange);
-  root.dataset.src = 'local';
   await Spot.init();
   Vis.start();
-  setInterval(() => { Player.tick(); Spot.tick(); }, 250);
-  Player.updateNow();
+  setInterval(refresh, 200);
   if (XP) {
-    XP.onMode(m => {
-      root.dataset.mode = m;
-      const max = m === 'max';
-      $('bMax').querySelector('use').setAttribute('href', max ? '#i-restore' : '#i-square');
-      $('bMax').title = max ? 'Restaurar' : 'Maximizar';
-      if (m === 'mini') syncPin();
-      Player.updateNow();
-    });
+    XP.onMode(m => { root.dataset.mode = m; lastArt = undefined; refresh(); fitSoon(); });
     XP.onCmd(c => ({ toggle: Player.toggle, next: Player.next, prev: Player.prev })[c]?.());
     XP.onFiles(f => Player.add(f, true));
-    XP.onMiniTop(v => { setting('miniTop', v); syncPin(); });
+    XP.onMiniTop(v => { setting('miniTop', v); $('miniTop').checked = v; });
     const r = await XP.ready();
+    root.dataset.mode = r.mode || 'normal';
     $('about').textContent = `Reproductor XP ${r.version} · Tus ajustes y tu lista se guardan solos.`;
     if (r.files && r.files.length) Player.add(r.files, true);
   }

@@ -1,41 +1,55 @@
 'use strict';
 /* =============================================================================
-   Reproductor XP 2.0 — proceso principal (la parte "de Windows" del programa)
-   Se encarga de la ventana, la miniatura, los archivos, la bandeja del sistema,
-   los botones de la barra de tareas y el puente con Spotify.
+   Reproductor XP 3 — proceso principal (la parte "de Windows" del programa)
+   Ventana con forma (cada tema tiene su tamaño y figura), clic a través de las
+   zonas transparentes, miniatura, archivos, bandeja, barra de tareas y Spotify.
 ============================================================================= */
+const electron = require('electron');
 const {
   app, BrowserWindow, ipcMain, screen, shell, dialog, Menu, Tray,
   nativeImage, globalShortcut, session, desktopCapturer, protocol
-} = require('electron');
+} = electron;
+// "components" solo existe en el Electron de castLabs (trae Widevine, necesario para que Spotify suene aquí)
+const components = electron.components;
 const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const store = require('./store');
 const spotify = require('./spotify');
 
+const RENDERER = path.join(__dirname, '..', 'renderer');
 const ASSETS = path.join(__dirname, '..', 'assets');
 const AUDIO_EXT = ['.mp3', '.wav', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.flac', '.wma', '.webm', '.mp4'];
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
 
-const SIZE = {
-  normal: { w: 720, h: 640, minW: 560, minH: 520 },
-  desk: { w: 940, h: 760, minW: 760, minH: 640 },
-  mini: { w: 300, h: 400 }
-};
-
-let win = null, tray = null;
-let mode = 'normal';              // normal | mini | max | full
-let saved = null;                 // tamaño antes de miniatura / maximizar
+let win = null, tray = null, uiUrl = '';
+let mode = 'normal';                // normal | mini | full
 let estado = { playing: false, title: 'Reproductor XP' };
-let pendientes = [];              // archivos recibidos antes de que la interfaz esté lista
+let pendientes = [];
+let ignorando = false;              // la ventana deja pasar los clics (zona transparente)
 
-/* ---------- Protocolo xpm:// para servir tu música e imágenes a la interfaz (con saltos dentro de la canción) ---------- */
+/* ---------- Una sola copia del programa ---------- */
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.on('second-instance', (e, argv) => {
+  const files = archivosDeArgs(argv);
+  if (files.length) enviar('open-files', files);
+  if (win) { if (mode === 'mini') cambiarModo('normal'); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+});
+function archivosDeArgs(argv) {
+  return argv.slice(1).filter(a => {
+    try { return !a.startsWith('-') && fs.statSync(a).isFile() && AUDIO_EXT.includes(path.extname(a).toLowerCase()); } catch (e) { return false; }
+  });
+}
+
+/* ---------- Protocolo xpm:// para tu música e imágenes (con saltos dentro de la canción) ---------- */
 protocol.registerSchemesAsPrivileged([{ scheme: 'xpm', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
-const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.wma': 'audio/x-ms-wma', '.webm': 'audio/webm',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp' };
+const MIME = {
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.wma': 'audio/x-ms-wma', '.webm': 'audio/webm',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp'
+};
 const urlDe = p => 'xpm://f/' + Buffer.from(p, 'utf8').toString('base64url');
-async function servir(req) {
+async function servirArchivo(req) {
   let p;
   try { p = Buffer.from(new URL(req.url).pathname.slice(1), 'base64url').toString('utf8'); } catch (e) { return new Response('', { status: 400 }); }
   const type = MIME[path.extname(p).toLowerCase()];
@@ -55,163 +69,164 @@ async function servir(req) {
   return new Response(Readable.toWeb(fs.createReadStream(p, { start, end })), { status, headers: h });
 }
 
-/* ---------- Una sola copia del programa ---------- */
-if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', (e, argv) => {
-  const files = archivosDeArgs(argv);
-  if (files.length) enviar('open-files', files);
-  if (win) { if (mode === 'mini') salirMini(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
-});
-function archivosDeArgs(argv) {
-  return argv.slice(1).filter(a => {
-    try { return !a.startsWith('-') && fs.statSync(a).isFile() && AUDIO_EXT.includes(path.extname(a).toLowerCase()); } catch (e) { return false; }
+/* ---------- La interfaz se sirve desde 127.0.0.1 (origen seguro: lo necesita el reproductor de Spotify) ---------- */
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+function servidorInterfaz() {
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      let rel;
+      try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end(); }
+      if (rel === '/') rel = '/index.html';
+      const file = path.normalize(path.join(RENDERER, rel));
+      if (!file.startsWith(RENDERER + path.sep) || !TIPOS[path.extname(file)]) { res.writeHead(404); return res.end(); }
+      fs.readFile(file, (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': TIPOS[path.extname(file)], 'Cache-Control': 'no-store' });
+        res.end(data);
+      });
+    });
+    srv.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + srv.address().port + '/index.html'));
   });
 }
 
 /* ---------- Ventana ---------- */
 function crearVentana() {
-  const s = store.get('settings') || {};
-  const base = s.desk ? SIZE.desk : SIZE.normal;
   const b = store.get('bounds');
   win = new BrowserWindow({
-    width: b && b.width >= base.minW ? b.width : base.w,
-    height: b && b.height >= base.minH ? b.height : base.h,
+    width: b ? b.width : 760, height: b ? b.height : 560,
     x: b ? b.x : undefined, y: b ? b.y : undefined,
-    minWidth: base.minW, minHeight: base.minH,
-    frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false,
-    backgroundColor: '#00000000', show: false,
-    title: 'Reproductor XP',
+    frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, fullscreenable: true,
+    backgroundColor: '#00000000', show: false, title: 'Reproductor XP',
     icon: path.join(ASSETS, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false,
-      autoplayPolicy: 'no-user-gesture-required',
-      backgroundThrottling: false
+      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false
     }
   });
-  if (b && !visibleEnPantalla(b)) win.center();
+  if (b && !visible(b)) win.center();
   win.setMenuBarVisibility(false);
   win.once('ready-to-show', () => { win.show(); actualizarThumbar(); });
   win.on('closed', () => { win = null; pararSeguimiento(); });
   win.on('moved', guardarPosicion);
-  // Escape siempre funciona como salida de emergencia de la miniatura / pantalla completa
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || input.key !== 'Escape') return;
-    if (mode === 'mini') { salirMini(); e.preventDefault(); }
-    else if (mode === 'full') { pantallaCompleta(false); e.preventDefault(); }
+    if (mode === 'mini' || mode === 'full') { cambiarModo('normal'); e.preventDefault(); }
   });
-  // Nunca se abren páginas dentro del programa: los enlaces van al navegador
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', e => e.preventDefault());
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (url !== uiUrl) e.preventDefault(); });
+  win.loadURL(uiUrl);
+  iniciarSonda();
 }
-function visibleEnPantalla(b) {
+function visible(b) {
   return screen.getAllDisplays().some(d => {
     const a = d.workArea;
     return b.x + 80 > a.x && b.x < a.x + a.width - 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 60;
   });
 }
-function guardarPosicion() {
-  if (!win || mode !== 'normal') return;
-  store.set('bounds', win.getBounds());
-}
 const enviar = (canal, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(canal, ...args); };
-const avisarModo = () => enviar('mode', mode);
-
-/* ---------- Miniatura ---------- */
-function entrarMini() {
-  if (!win || mode === 'mini') return;
-  if (mode === 'full') pantallaCompleta(false);
-  if (mode === 'max') { mode = 'normal'; win.setBounds(saved); }
-  saved = win.getBounds();
-  mode = 'mini';
-  const s = store.get('settings') || {};
-  const wa = screen.getDisplayMatching(saved).workArea;
-  const m = store.get('miniBounds');
-  win.setMinimumSize(220, 280);
-  const pos = m && visibleEnPantalla(m) ? { x: m.x, y: m.y } : { x: wa.x + wa.width - SIZE.mini.w - 16, y: wa.y + wa.height - SIZE.mini.h - 16 };
-  win.setBounds({ ...pos, width: SIZE.mini.w, height: SIZE.mini.h });
-  win.setAlwaysOnTop(s.miniTop !== false, 'floating');
-  win.setOpacity(Math.min(1, Math.max(0.3, s.miniOpacity || 1)));
-  avisarModo();
-}
-function salirMini() {
-  if (!win || mode !== 'mini') return;
-  pararSeguimiento();
-  store.set('miniBounds', win.getBounds());
-  mode = 'normal';
-  win.setAlwaysOnTop(false);
-  win.setOpacity(1);
-  aplicarMinimo();
-  let b = saved;
-  if (!b || !visibleEnPantalla(b)) { const t = tamBase(); b = { width: t.w, height: t.h, ...centro(t.w, t.h) }; }
-  win.setBounds(b);
-  // En Windows las ventanas transparentes a veces ignoran el primer cambio de tamaño
-  setTimeout(() => { if (win && mode === 'normal') win.setBounds(b); }, 120);
-  if (win.isMinimized()) win.restore();
-  win.show(); win.focus();
-  avisarModo();
-}
-const tamBase = () => ((store.get('settings') || {}).desk ? SIZE.desk : SIZE.normal);
-function aplicarMinimo() { const t = tamBase(); win.setMinimumSize(t.minW, t.minH); }
-function centro(w, h) {
-  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  return { x: wa.x + Math.round((wa.width - w) / 2), y: wa.y + Math.round((wa.height - h) / 2) };
+function guardarPosicion() {
+  if (!win || seguir) return;
+  const b = win.getBounds();
+  if (mode === 'normal') store.set('bounds', b);
+  else if (mode === 'mini') store.set('miniPos', { x: b.x, y: b.y });
 }
 
-/* ---------- Maximizar y pantalla completa (a mano: las ventanas transparentes no lo hacen solas) ---------- */
-function maximizar(on) {
-  if (!win || mode === 'mini' || mode === 'full') return;
-  if (on && mode !== 'max') {
-    saved = win.getBounds(); mode = 'max';
-    win.setBounds(screen.getDisplayMatching(saved).workArea);
-  } else if (!on && mode === 'max') {
-    mode = 'normal'; win.setBounds(saved);
-  }
-  avisarModo();
+/* La interfaz mide su tema y pide el tamaño justo */
+let tamPedido = { normal: null, mini: null };
+function ajustar(w, h) {
+  if (!win || mode === 'full') return;
+  w = Math.max(120, Math.min(4000, Math.round(w))); h = Math.max(80, Math.min(3000, Math.round(h)));
+  tamPedido[mode] = { w, h };
+  const b = win.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  let x = b.x, y = b.y;
+  // si al crecer se sale de la pantalla, se acomoda
+  if (x + w > wa.x + wa.width) x = Math.max(wa.x, wa.x + wa.width - w);
+  if (y + h > wa.y + wa.height) y = Math.max(wa.y, wa.y + wa.height - h);
+  win.setBounds({ x, y, width: w, height: h });
+  setTimeout(() => { if (win && tamPedido[mode] && tamPedido[mode].w === w) { const c = win.getBounds(); if (c.width !== w || c.height !== h) win.setBounds({ x: c.x, y: c.y, width: w, height: h }); } }, 120);
 }
-let previoFull = null;
-function pantallaCompleta(on) {
+
+/* ---------- Modos: normal, miniatura y visualizador a pantalla completa ---------- */
+let antesFull = null;
+function cambiarModo(nuevo) {
   if (!win) return;
-  if (on && mode !== 'full') {
-    previoFull = { mode, bounds: win.getBounds() };
-    if (mode === 'mini') { win.setAlwaysOnTop(false); win.setOpacity(1); }
-    mode = 'full';
+  const viejo = mode;
+  if (viejo === 'full' && nuevo === 'normal' && antesFull && antesFull.mode === 'mini') nuevo = 'mini';
+  if (nuevo === viejo) return;
+  const s = store.get('settings') || {};
+  if (viejo === 'normal') store.set('bounds', win.getBounds());
+  if (viejo === 'mini') { store.set('miniPos', { x: win.getBounds().x, y: win.getBounds().y }); win.setAlwaysOnTop(false); win.setOpacity(1); }
+  if (viejo === 'full') { win.setAlwaysOnTop(false); }
+  if (nuevo === 'full') {
+    antesFull = { mode: viejo, bounds: win.getBounds() };
+    mode = 'full'; ponerIgnorar(false);
     win.setBounds(screen.getDisplayMatching(win.getBounds()).bounds);
     win.setAlwaysOnTop(true, 'screen-saver');
-  } else if (!on && mode === 'full') {
-    win.setAlwaysOnTop(false);
-    const p = previoFull || { mode: 'normal', bounds: saved };
-    mode = p.mode;
-    win.setBounds(p.bounds);
-    if (mode === 'mini') { const s = store.get('settings') || {}; win.setAlwaysOnTop(s.miniTop !== false, 'floating'); win.setOpacity(s.miniOpacity || 1); }
+  } else if (nuevo === 'mini') {
+    mode = 'mini';
+    const p = store.get('miniPos'), wa = screen.getDisplayMatching(win.getBounds()).workArea;
+    const t = tamPedido.mini || { w: 300, h: 360 };
+    const pos = p && visible({ x: p.x, y: p.y }) ? p : { x: wa.x + wa.width - t.w - 16, y: wa.y + wa.height - t.h - 16 };
+    win.setBounds({ x: pos.x, y: pos.y, width: t.w, height: t.h });
+    win.setAlwaysOnTop(s.miniTop !== false, 'floating');
+    win.setOpacity(Math.min(1, Math.max(0.3, s.miniOpacity || 1)));
+  } else {
+    mode = 'normal';
+    const b = (viejo === 'full' && antesFull && antesFull.mode === 'normal') ? antesFull.bounds : store.get('bounds');
+    const t = tamPedido.normal;
+    if (b && visible(b)) win.setBounds({ x: b.x, y: b.y, width: t ? t.w : b.width, height: t ? t.h : b.height });
+    else win.center();
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
   }
-  avisarModo();
+  enviar('mode', mode);
+  actualizarBandeja();
 }
 
-/* ---------- Arrastrar (miniatura) y cambiar tamaño siguiendo el cursor ---------- */
+/* ---------- Clic a través: las zonas transparentes de un tema con forma no estorban ---------- */
+let sondaT = null, sondaId = 0, esperandoSonda = false;
+function ponerIgnorar(v) {
+  if (!win || v === ignorando) return;
+  ignorando = v;
+  try { win.setIgnoreMouseEvents(v, { forward: true }); } catch (e) { /* no crítico */ }
+}
+function iniciarSonda() {
+  clearInterval(sondaT);
+  sondaT = setInterval(() => {
+    if (!win || win.isDestroyed() || !win.isVisible() || mode === 'full' || seguir || esperandoSonda) { if (mode === 'full') ponerIgnorar(false); return; }
+    const c = screen.getCursorScreenPoint(), b = win.getBounds();
+    if (c.x < b.x || c.y < b.y || c.x >= b.x + b.width || c.y >= b.y + b.height) return;
+    esperandoSonda = true;
+    const id = ++sondaId;
+    win.webContents.send('probe', { id, x: c.x - b.x, y: c.y - b.y });
+    setTimeout(() => { if (sondaId === id) esperandoSonda = false; }, 300);
+  }, 50);
+}
+ipcMain.on('probe-r', (e, r) => { if (r.id === sondaId) { esperandoSonda = false; ponerIgnorar(!r.solid); } });
+
+/* ---------- Mover la ventana siguiendo el cursor (funciona con cualquier forma) ---------- */
 let seguir = null;
 function pararSeguimiento() { clearInterval(seguir); seguir = null; }
-function seguirCursor(tipo) {
+function seguirCursor() {
   pararSeguimiento();
   if (!win) return;
+  ponerIgnorar(false);
   const c0 = screen.getCursorScreenPoint(), b0 = win.getBounds(), t0 = Date.now();
-  const min = win.getMinimumSize();
   seguir = setInterval(() => {
     if (!win || Date.now() - t0 > 120000) return pararSeguimiento();
-    const c = screen.getCursorScreenPoint(), dx = c.x - c0.x, dy = c.y - c0.y;
-    if (tipo === 'move') win.setBounds({ x: b0.x + dx, y: b0.y + dy, width: b0.width, height: b0.height });
-    else win.setBounds({ x: b0.x, y: b0.y, width: Math.max(min[0], b0.width + dx), height: Math.max(min[1], b0.height + dy) });
+    const c = screen.getCursorScreenPoint();
+    win.setBounds({ x: b0.x + c.x - c0.x, y: b0.y + c.y - c0.y, width: b0.width, height: b0.height });
   }, 16);
 }
 
-/* ---------- Bandeja del sistema y botones de la vista previa de la barra de tareas ---------- */
+/* ---------- Bandeja del sistema y botones de la vista previa ---------- */
 const icono = n => nativeImage.createFromPath(path.join(ASSETS, n));
 function crearBandeja() {
   try {
     tray = new Tray(icono('tray.png'));
-    tray.setToolTip('Reproductor XP');
-    tray.on('click', () => { if (!win) return; if (mode === 'mini') return win.show(); win.isVisible() && win.isFocused() ? win.minimize() : (win.show(), win.focus()); });
+    tray.on('click', () => { if (!win) return; if (win.isMinimized() || !win.isVisible()) { win.restore(); win.show(); win.focus(); } else win.minimize(); });
     actualizarBandeja();
   } catch (e) { tray = null; }
 }
@@ -225,7 +240,7 @@ function actualizarBandeja() {
     { label: 'Anterior', click: () => enviar('cmd', 'prev') },
     { label: 'Siguiente', click: () => enviar('cmd', 'next') },
     { type: 'separator' },
-    { label: mode === 'mini' ? 'Volver a la ventana completa' : 'Modo miniatura', click: () => (mode === 'mini' ? salirMini() : entrarMini()) },
+    { label: mode === 'mini' ? 'Volver a la ventana completa' : 'Modo miniatura', click: () => cambiarModo(mode === 'mini' ? 'normal' : 'mini') },
     { label: 'Abrir Spotify', click: () => spotify.abrirApp().then(r => enviar('sp-launch', r)) },
     { label: 'Mostrar el reproductor', click: () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } },
     { type: 'separator' },
@@ -268,19 +283,22 @@ function expandir(rutas) {
 }
 let mm = null;
 async function metadatos(p, conPortada) {
-  const base = { path: p, url: urlDe(p), title: path.basename(p, path.extname(p)), artist: '', album: '', dur: 0, exists: fs.existsSync(p) };
+  const base = { path: p, url: urlDe(p), title: path.basename(p, path.extname(p)), artist: '', album: '', dur: 0, kbps: 0, khz: 0, exists: fs.existsSync(p) };
   if (!base.exists) return base;
   try {
     mm = mm || require('music-metadata');
     const m = await mm.parseFile(p, { skipCovers: !conPortada, duration: false });
-    const c = m.common || {};
+    const c = m.common || {}, f = m.format || {};
     if (c.title) base.title = c.title;
     base.artist = c.artist || (c.artists || []).join(', ') || '';
     base.album = c.album || '';
-    base.dur = m.format && m.format.duration ? m.format.duration : 0;
-    if (conPortada && c.picture && c.picture[0]) {
+    base.dur = f.duration || 0;
+    base.kbps = f.bitrate ? Math.round(f.bitrate / 1000) : 0;
+    base.khz = f.sampleRate ? Math.round(f.sampleRate / 1000) : 0;
+    base.stereo = (f.numberOfChannels || 2) > 1;
+    if (conPortada && c.picture && c.picture[0] && c.picture[0].data.length < 6 * 1024 * 1024) {
       const pic = c.picture[0];
-      if (pic.data.length < 6 * 1024 * 1024) base.cover = 'data:' + (pic.format || 'image/jpeg') + ';base64,' + Buffer.from(pic.data).toString('base64');
+      base.cover = 'data:' + (pic.format || 'image/jpeg') + ';base64,' + Buffer.from(pic.data).toString('base64');
     }
   } catch (e) { /* archivo sin etiquetas: se usa el nombre */ }
   return base;
@@ -289,27 +307,22 @@ async function metadatos(p, conPortada) {
 /* ---------- Mensajes desde la interfaz ---------- */
 ipcMain.handle('store:all', () => store.all());
 ipcMain.on('store:set', (e, k, v) => store.set(k, v));
-ipcMain.handle('ui:ready', () => { const f = [...new Set(pendientes)]; pendientes = []; return { files: f, platform: process.platform, version: app.getVersion() }; });
+ipcMain.handle('ui:ready', () => { const f = [...new Set(pendientes)]; pendientes = []; return { files: f, platform: process.platform, version: app.getVersion(), mode }; });
 ipcMain.on('win:min', () => win && win.minimize());
-ipcMain.on('win:max', (e, on) => maximizar(on));
-ipcMain.on('win:full', (e, on) => pantallaCompleta(on));
-ipcMain.on('win:mini', (e, on) => (on ? entrarMini() : salirMini()));
+ipcMain.on('win:mode', (e, m) => cambiarModo(['normal', 'mini', 'full'].includes(m) ? m : 'normal'));
 ipcMain.on('win:quit', () => app.quit());
-ipcMain.on('win:track', (e, tipo) => (tipo ? seguirCursor(tipo) : (pararSeguimiento(), mode === 'mini' ? store.set('miniBounds', win.getBounds()) : guardarPosicion())));
+ipcMain.on('win:fit', (e, w, h, forMode) => { if (forMode === mode) ajustar(w, h); else if (forMode === 'mini' || forMode === 'normal') tamPedido[forMode] = { w: Math.round(w), h: Math.round(h) }; });
+ipcMain.on('win:zoom', (e, z) => { if (win) win.webContents.setZoomFactor(Math.min(2.5, Math.max(0.5, Number(z) || 1))); });
+ipcMain.on('win:drag', (e, on) => { if (on) seguirCursor(); else { pararSeguimiento(); guardarPosicion(); } });
 ipcMain.on('win:top', (e, v) => { if (win && mode === 'mini') win.setAlwaysOnTop(!!v, 'floating'); });
 ipcMain.on('win:opacity', (e, v) => { if (win && mode === 'mini') win.setOpacity(Math.min(1, Math.max(0.3, Number(v) || 1))); });
-ipcMain.on('win:desk', (e, on) => {
-  if (!win || mode !== 'normal') return;
-  const t = on ? SIZE.desk : SIZE.normal, b = win.getBounds();
-  win.setMinimumSize(t.minW, t.minH);
-  win.setBounds({ x: b.x + Math.round((b.width - t.w) / 2), y: b.y, width: t.w, height: t.h });
-});
 ipcMain.on('win:menu', () => {
   if (!win) return;
   Menu.buildFromTemplate([
-    { label: 'Volver a la ventana completa', visible: mode === 'mini', click: salirMini },
-    { label: 'Modo miniatura', visible: mode !== 'mini', click: entrarMini },
+    { label: 'Volver a la ventana completa', visible: mode !== 'normal', click: () => cambiarModo('normal') },
+    { label: 'Modo miniatura', visible: mode === 'normal', click: () => cambiarModo('mini') },
     { label: 'Siempre encima', type: 'checkbox', visible: mode === 'mini', checked: win.isAlwaysOnTop(), click: m => { win.setAlwaysOnTop(m.checked, 'floating'); enviar('mini-top', m.checked); } },
+    { label: 'Visualizador a pantalla completa', click: () => cambiarModo('full') },
     { type: 'separator' },
     { label: 'Abrir Spotify', click: () => spotify.abrirApp().then(r => enviar('sp-launch', r)) },
     { type: 'separator' },
@@ -327,6 +340,7 @@ ipcMain.handle('files:pick', async (e, tipo) => {
     : tipo === 'image'
       ? { title: 'Elige una imagen', properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: IMAGE_EXT.map(x => x.slice(1)) }] }
       : { title: 'Agregar música', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Música', extensions: AUDIO_EXT.map(x => x.slice(1)) }, { name: 'Todos los archivos', extensions: ['*'] }] };
+  ponerIgnorar(false);
   const r = await dialog.showOpenDialog(win, opts);
   if (r.canceled) return [];
   if (tipo === 'image') return r.filePaths.map(p => ({ path: p, url: urlDe(p) }));
@@ -335,30 +349,36 @@ ipcMain.handle('files:pick', async (e, tipo) => {
 ipcMain.handle('files:expand', (e, rutas) => expandir(rutas));
 ipcMain.handle('files:meta', (e, p, conPortada) => metadatos(p, !!conPortada));
 ipcMain.handle('files:url', (e, p) => { try { return p && fs.existsSync(p) ? urlDe(p) : null; } catch (er) { return null; } });
-ipcMain.on('files:show', (e, p) => { try { shell.showItemInFolder(p); } catch (er) { /* nada */ } });
 ipcMain.on('open-url', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
 /* ---------- Arranque ---------- */
-app.whenReady().then(() => {
-  protocol.handle('xpm', servir);
-  // Captura del sonido del sistema (solo audio) para que el visualizador reaccione a Spotify de verdad
+app.whenReady().then(async () => {
+  protocol.handle('xpm', servirArchivo);
+  // Con el Electron de castLabs hay que esperar a que esté Widevine (la primera vez lo descarga; máximo 25 s)
+  // (si ya está instalado tarda un instante; la primera vez se descarga y no se hace esperar más de 6 s)
+  let wvListo = null, wvYa = false;
+  if (components && !process.env.XP_SKIP_WV) {
+    wvListo = components.whenReady().then(() => { wvYa = true; }).catch(() => {});
+    await Promise.race([wvListo, new Promise(r => setTimeout(r, 6000))]);
+  }
   try {
     session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] })
         .then(src => cb(src[0] ? { video: src[0], audio: 'loopback' } : {}))
         .catch(() => cb({}));
     });
-  } catch (e) { /* versión sin soporte: el visualizador usa la animación */ }
-  // Solo se conceden los permisos que el reproductor usa
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' || perm === 'display-capture'));
+  } catch (e) { /* el visualizador usará la animación */ }
+  const PERMISOS = ['media', 'display-capture', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection'];
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(PERMISOS.includes(perm)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => PERMISOS.includes(perm) || perm === 'protected-media-identifier');
 
   pendientes = archivosDeArgs(process.argv);
+  uiUrl = await servidorInterfaz();
   crearVentana();
   crearBandeja();
-  spotify.iniciar({ enviar, ipcMain });
-  try {
-    globalShortcut.register('CommandOrControl+Alt+M', () => { if (!win) return; mode === 'mini' ? salirMini() : entrarMini(); });
-  } catch (e) { /* atajo ocupado por otro programa */ }
+  if (wvListo && !wvYa) wvListo.then(() => { if (wvYa) enviar('wv-ready'); });
+  spotify.iniciar({ enviar, ipcMain, components, ponerIgnorar });
+  try { globalShortcut.register('CommandOrControl+Alt+M', () => { if (win) cambiarModo(mode === 'mini' ? 'normal' : 'mini'); }); } catch (e) { /* atajo ocupado */ }
 });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} spotify.detener(); store.flush(); });
 app.on('window-all-closed', () => app.quit());

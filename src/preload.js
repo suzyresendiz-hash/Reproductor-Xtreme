@@ -2,19 +2,27 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const on = (canal, cb) => ipcRenderer.on(canal, (e, ...a) => cb(...a));
 
+// La ventana pregunta "¿hay algo del reproductor bajo el cursor?" para dejar pasar los clics en lo transparente
+let sonda = null;
+ipcRenderer.on('probe', (e, p) => {
+  let solid = true;
+  try { solid = sonda ? !!sonda(p.x, p.y) : true; } catch (er) { solid = true; }
+  ipcRenderer.send('probe-r', { id: p.id, solid });
+});
+
 contextBridge.exposeInMainWorld('xp', {
   ready: () => ipcRenderer.invoke('ui:ready'),
   store: { all: () => ipcRenderer.invoke('store:all'), set: (k, v) => ipcRenderer.send('store:set', k, v) },
+  setProbe: fn => { sonda = fn; },
   win: {
     min: () => ipcRenderer.send('win:min'),
-    max: on_ => ipcRenderer.send('win:max', !!on_),
-    full: on_ => ipcRenderer.send('win:full', !!on_),
-    mini: on_ => ipcRenderer.send('win:mini', !!on_),
+    mode: m => ipcRenderer.send('win:mode', m),
     quit: () => ipcRenderer.send('win:quit'),
-    track: tipo => ipcRenderer.send('win:track', tipo || null),
+    fit: (w, h, mode) => ipcRenderer.send('win:fit', w, h, mode),
+    zoom: z => ipcRenderer.send('win:zoom', z),
+    drag: on_ => ipcRenderer.send('win:drag', !!on_),
     top: v => ipcRenderer.send('win:top', !!v),
     opacity: v => ipcRenderer.send('win:opacity', v),
-    desk: v => ipcRenderer.send('win:desk', !!v),
     menu: () => ipcRenderer.send('win:menu')
   },
   files: {
@@ -22,8 +30,6 @@ contextBridge.exposeInMainWorld('xp', {
     expand: rutas => ipcRenderer.invoke('files:expand', rutas),
     meta: (p, cover) => ipcRenderer.invoke('files:meta', p, cover),
     url: p => ipcRenderer.invoke('files:url', p),
-    show: p => ipcRenderer.send('files:show', p),
-    // Ruta real de un archivo arrastrado a la ventana
     pathOf: f => { try { return webUtils.getPathForFile(f); } catch (e) { return f.path || ''; } }
   },
   state: s => ipcRenderer.send('state', s),
@@ -37,10 +43,15 @@ contextBridge.exposeInMainWorld('xp', {
     send: c => ipcRenderer.send('sp:cmd', c),
     onNow: cb => on('sp-now', cb),
     onLaunch: cb => on('sp-launch', cb),
+    onWidevine: cb => on('wv-ready', cb),
     state: () => ipcRenderer.invoke('sp:state'),
     setClient: id => ipcRenderer.invoke('sp:client', id),
     login: () => ipcRenderer.invoke('sp:login'),
     logout: () => ipcRenderer.invoke('sp:logout'),
+    token: () => ipcRenderer.invoke('sp:token'),
+    widevine: () => ipcRenderer.invoke('sp:wv'),
+    activate: () => ipcRenderer.invoke('sp:activar'),
+    relaunch: () => ipcRenderer.send('sp:relanzar'),
     api: (m, p, b) => ipcRenderer.invoke('sp:api', m, p, b),
     dashboard: () => ipcRenderer.send('sp:dash')
   }

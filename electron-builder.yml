@@ -8,14 +8,18 @@ files:
   - src/**/*
   - package.json
 asar: true
+electronLanguages: [es, es-419, en-US]
+electronVersion: 44.10.1+wvcus
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
 afterPack: build/afterPack.js
+extraFiles:
+  - from: build/extra
+    to: .
 win:
   target:
-    - target: portable
+    - target: dir
       arch: [x64]
   icon: build/icon.ico
   # El icono y los datos del .exe los pone build/afterPack.js (así se puede compilar también desde Linux o Mac)
   signAndEditExecutable: false
-portable:
-  artifactName: ReproductorXP.exe
-  splashImage: null
