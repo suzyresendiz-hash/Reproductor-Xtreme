@@ -17,12 +17,12 @@ import { CLIMAS } from './clima.js';
 
 /* Calidad gráfica: cuánto se dibuja y con qué detalle */
 const CALIDAD = {
-  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 110, sombras: 0,    luces: 0, lluvia: 1500, naves: 6, lente: false },
-  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1600, radial: 36, terreno: 200, sombras: 1024, luces: 4, lluvia: 3500, naves: 8, lente: true },
-  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 8, lente: true }
+  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 110, sombras: 0,    luces: 0, lluvia: 1500, naves: 6, lente: false, tex: 512 },
+  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1600, radial: 36, terreno: 200, sombras: 1024, luces: 4, lluvia: 3500, naves: 8, lente: true, tex: 1024 },
+  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 8, lente: true, tex: 2048 }
 };
 let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
-let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99;
+let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
 const NOMBRES = {
   ciudad: 'Ciudad neón', autopista: 'Autopista nocturna', cielo: 'Cielo con aviones',
@@ -420,7 +420,9 @@ function cambiar(nombre) {
   if (!ESCENAS[nombre]) return;
   if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); }
   actual = ESCENAS[nombre](colores); nombreActual = nombre; reloj = new THREE.Clock();
+  if (vitPend && 'vitrina' in actual) actual.vitrina = vitPend;
 }
+let vitPend = null;
 
 window.Scenes = {
   NOMBRES, ORDEN,
@@ -435,7 +437,8 @@ window.Scenes = {
     if (paso < 1000) mediaMs = mediaMs * .9 + paso * .1;
     // en "máximo" se toma como meta la frecuencia real del monitor (lo más rápido visto)
     if (modoMax && paso > 2 && paso < 1000) { minPaso = Math.min(minPaso, paso); if (cuadros % 300 === 299) { objetivoMs = Math.max(6, minPaso); minPaso = 99; } }
-    if (++cuadros % 45 === 0) {
+    if (!resDin) escalaDin = 1;
+    else if (++cuadros % 45 === 0) {
       // baja la resolución sólo si no se alcanza el límite de cuadros elegido
       if (mediaMs > objetivoMs * 1.55 && escalaDin > .5) escalaDin = Math.max(.5, escalaDin - .1);
       else if (mediaMs < objetivoMs * 1.15 && escalaDin < 1) escalaDin = Math.min(1, escalaDin + .05);
@@ -460,6 +463,9 @@ window.Scenes = {
     } else r.render(actual.scene, actual.cam);
     return r.domElement;
   },
+  _pick(fx, fy) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), actual.cam); return rc.intersectObjects(actual.scene.children, true).slice(0, 5).map(h => { const o = h.object; const pt = []; let q = o; while (q && q !== actual.scene) { pt.push(q.type + (q.isInstancedMesh ? '[I' + q.count + ']' : '')); q = q.parent; } return pt.join('<') + ':' + (o.geometry && o.geometry.type) + ':' + (o.material && (o.material.type + (o.material.map ? '+map' : ''))) + ':' + h.distance.toFixed(1); }).join(' | '); },
+  _turbo() { if (actual && actual.turbo) actual.turbo(); },
+  _vitrina(v) { vitPend = v; if (actual) actual.vitrina = v; },
   _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
   _info() { const i = renderer.info.render; return { llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
   _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
@@ -475,6 +481,7 @@ window.Scenes = {
   get calidad() { return calidad; },
   get escala() { return escalaDin; },
   get mundo() { return actual && actual.mundo; },
+  setResDin(on) { resDin = !!on; if (!resDin) escalaDin = 1; },
   setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
   setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) cambiar(nombreActual); } },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
@@ -489,5 +496,5 @@ window.Scenes = {
     im.src = url;
   }
 };
-try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
+try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); window.Scenes.setResDin(window.setting('resDin') !== false); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
 window.dispatchEvent(new Event('scenes-ready'));

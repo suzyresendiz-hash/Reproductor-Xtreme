@@ -31,8 +31,7 @@ const Player = (() => {
     nuevos.forEach(p => list.push({ path: p, url: xpmUrl(p), title: p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), artist: '', album: '', dur: 0, exists: true, pending: true }));
     render(); save();
     toast(nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'canción agregada' : 'canciones agregadas'}${repetidos ? ` (${repetidos} ya estaban)` : ''}` : 'Esas canciones ya estaban en la lista');
-    if (playFirst && nuevos.length) playIndex(start);
-    else if (playFirst && repetidos) playIndex(list.findIndex(t => t.path === paths[0]));
+    if (playFirst) playIndex(list.findIndex(t => t.path === paths[0]));
     const pend = list.filter(t => t.pending);
     let i = 0;
     const worker = async () => {
@@ -264,14 +263,15 @@ const Player = (() => {
   function wireList() {
     const ol = $('list');
     const idx = e => { const li = e.target.closest('li[data-i]'); return li ? +li.dataset.i : -1; };
+    // un clic reproduce la canción; Ctrl o Mayús + clic sólo seleccionan (para quitar o mover varias)
+    const marcar = () => ol.querySelectorAll('li[data-i]').forEach(li => li.classList.toggle('sel', sel.has(+li.dataset.i)));
     ol.addEventListener('click', e => {
       const i = idx(e); if (i < 0) return;
-      if (e.ctrlKey) { sel.has(i) ? sel.delete(i) : sel.add(i); anchor = i; }
-      else if (e.shiftKey && anchor >= 0) { sel = new Set(); for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) sel.add(k); }
-      else { sel = new Set([i]); anchor = i; }
-      render();
+      if (e.ctrlKey) { sel.has(i) ? sel.delete(i) : sel.add(i); anchor = i; marcar(); return; }
+      if (e.shiftKey && anchor >= 0) { sel = new Set(); for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) sel.add(k); marcar(); return; }
+      sel = new Set([i]); anchor = i; marcar();
+      if (i !== cur || Engine.paused || source !== 'local') playIndex(i);
     });
-    ol.addEventListener('dblclick', e => { const i = idx(e); if (i >= 0) playIndex(i); });
     ol.addEventListener('keydown', e => {
       if (e.key === 'Delete') { remove([...sel]); e.preventDefault(); e.stopPropagation(); }
       else if (e.key === 'Enter' && sel.size) { playIndex([...sel][0]); e.preventDefault(); e.stopPropagation(); }
@@ -305,7 +305,7 @@ const Player = (() => {
 
   return {
     restore, add, render, wireList, toggle, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
-    setVolume, setMuted, onSpotify, useSpotify, goLocal, now,
+    setVolume, setMuted, onSpotify, useSpotify, goLocal, now, urlDe: xpmUrl,
     get source() { return source; }, get sp() { return sp; }, get count() { return list.length; },
     visState() {
       if (source === 'spotify') return { mode: sp.found ? 'spotify' : 'idle', playing: sp.status === 'Playing', posMs: spPos() };

@@ -12,8 +12,8 @@
      data-page="now" (página propia dentro de data-slot="pages")   data-grab (zona para arrastrar)
 ============================================================================= */
 const root = document.documentElement;
-const PANELS = ['list', 'eq', 'opt'];
-const PANEL_NAMES = { list: 'Biblioteca', eq: 'Ecualizador', opt: 'Opciones' };
+const PANELS = ['list', 'video', 'eq', 'opt'];
+const PANEL_NAMES = { list: 'Biblioteca', video: 'Videos', eq: 'Ecualizador', opt: 'Opciones' };
 const BGS = {
   tema: ['Según el tema', null],
   bliss: ['Colina verde', 'radial-gradient(130% 70% at 30% 108%,#6ab53d 0 42%,#4f9c2d 52%,transparent 53%),radial-gradient(120% 60% at 90% 115%,#3d8c22 0 45%,transparent 46%),linear-gradient(#2f6ee0,#5d9cf2 45%,#b6d6f7 72%,#e3f0fc)'],
@@ -36,6 +36,18 @@ const PRESETS = {
 let skinId = 'xp', page = 'now', drawerOn = null, where = {}, seeking = false, zoom = 1, lastArt;
 
 /* ======================= Pintar un tema ======================= */
+/* Cada tema recibe un botón «Videos» junto a su botón de Opciones, con su mismo estilo */
+function botonVideos(cont) {
+  if (cont.querySelector('[data-act="go:video"]')) return;
+  cont.querySelectorAll('[data-act="go:opt"]').forEach(b => {
+    const c = b.cloneNode(true); c.dataset.act = 'go:video'; c.removeAttribute('id');
+    c.querySelectorAll('use').forEach(u => { if (/i-gear/.test(u.getAttribute('href') || '')) u.setAttribute('href', '#i-video'); });
+    const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n;
+    while ((n = tw.nextNode())) n.nodeValue = n.nodeValue.replace(/Opciones|OPCIONES|opciones|Ajustes|AJUSTES|Options|OPTIONS/g, m => m === m.toUpperCase() ? 'VIDEOS' : m[0] === m[0].toLowerCase() ? 'videos' : 'Videos');
+    for (const a of ['title', 'aria-label']) if (c.hasAttribute(a)) c.setAttribute(a, 'Videos');
+    b.after(c);
+  });
+}
 function renderSkin(id) {
   if (!SKINS[id]) id = 'xp';
   const s = SKINS[id];
@@ -43,6 +55,7 @@ function renderSkin(id) {
   const vault = $('vault');
   PANELS.forEach(p => { const el = $('pn-' + p); el.hidden = false; vault.append(el); });
   $('skin').innerHTML = s.html;
+  botonVideos($('skin'));
   $('mini').innerHTML = s.mini || MINI_GENERIC;
   $('stage').className = 'pass dw-' + (s.drawer || 'right');
   where = {};
@@ -117,7 +130,7 @@ function openDrawer(x) {
   body.classList.toggle('all', x === 'all');
   dw.querySelector('.dw-title').textContent = x === 'all' ? 'Todo' : PANEL_NAMES[x];
   dw.querySelector('.dw-tabs').innerHTML = x === 'all' ? '' : enCajon.filter(n => n !== x).map(n => `<button data-act="go:${n}">${PANEL_NAMES[n]}</button>`).join('');
-  dw.hidden = false;
+  dw.hidden = false; dw.dataset.p = x;
   markNav(); fitSoon();
 }
 function markNav() {
@@ -383,7 +396,7 @@ function buildOptions() {
     if (el.classList.contains('rng')) paintRange(el);
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
-  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('sceneAuto', 'sceneAuto', 'checked');
+  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
@@ -452,6 +465,7 @@ function wireKeys() {
       case 'F5': go('opt'); break;
       case 'F6': addMusic(); break;
       case 'F7': if (XP) XP.win.mode('full'); break;
+      case 'F8': go('video'); break;
       default: return;
     }
     e.preventDefault();
@@ -497,7 +511,7 @@ function wireDrop() {
   }
   Engine.init();
   Engine.setVolume(setting('vol') / 100); Engine.setMuted(setting('muted'));
-  buildEq(); buildOptions(); wireEvents(); wireKeys(); wireDrop(); Player.wireList();
+  buildEq(); buildOptions(); wireEvents(); wireKeys(); wireDrop(); Player.wireList(); Carpetas.init(); Videos.init();
   applyDesk();
   renderSkin(setting('theme'));
   Player.restore(saved.playlist, saved.resume);
@@ -506,7 +520,7 @@ function wireDrop() {
   setInterval(refresh, 200);
   if (XP) {
     XP.onMode(m => { root.dataset.mode = m; lastArt = undefined; refresh(); fitSoon(); });
-    XP.onCmd(c => ({ toggle: Player.toggle, next: Player.next, prev: Player.prev })[c]?.());
+    XP.onCmd(c => ({ toggle: Player.toggle, next: Player.next, prev: Player.prev, config: () => openPanel('opt'), biblioteca: () => openPanel('list'), videos: () => openPanel('video') })[c]?.());
     XP.onFiles(f => Player.add(f, true));
     XP.onMiniTop(v => { setting('miniTop', v); $('miniTop').checked = v; });
     const r = await XP.ready();

@@ -20,6 +20,8 @@ const RENDERER = path.join(__dirname, '..', 'renderer');
 const ASSETS = path.join(__dirname, '..', 'assets');
 const AUDIO_EXT = ['.mp3', '.wav', '.ogg', '.oga', '.opus', '.m4a', '.aac', '.flac', '.wma', '.webm', '.mp4'];
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
+const VIDEO_EXT = ['.mp4', '.webm', '.mkv', '.mov', '.m4v'];
+const SOLO_AUDIO = AUDIO_EXT.filter(x => !VIDEO_EXT.includes(x));
 
 let win = null, tray = null, uiUrl = '';
 let mode = 'normal';                // normal | mini | full
@@ -43,7 +45,7 @@ function archivosDeArgs(argv) {
 /* ---------- Protocolo xpm:// para tu música e imágenes (con saltos dentro de la canción) ---------- */
 protocol.registerSchemesAsPrivileged([{ scheme: 'xpm', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 const MIME = {
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.wma': 'audio/x-ms-wma', '.webm': 'audio/webm',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.mkv': 'video/webm', '.mov': 'video/mp4', '.m4v': 'video/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.wma': 'audio/x-ms-wma', '.webm': 'video/webm',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp'
 };
 const urlDe = p => 'xpm://f/' + Buffer.from(p, 'utf8').toString('base64url');
@@ -99,11 +101,16 @@ function crearVentana() {
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false,
-      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false
+      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false, webviewTag: true
     }
   });
   if (b && !visible(b)) win.center();
   win.setMenuBarVisibility(false);
+  // sólo se permite incrustar YouTube, sin acceso a nada del programa
+  win.webContents.on('will-attach-webview', (ev, prefs, params) => {
+    delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    if (!PERMITIDOS.test(params.src || '') || params.partition !== 'persist:youtube') ev.preventDefault();
+  });
   win.once('ready-to-show', () => { win.show(); actualizarThumbar(); });
   win.on('closed', () => { win = null; pararSeguimiento(); });
   win.on('moved', guardarPosicion);
@@ -322,6 +329,10 @@ ipcMain.on('win:menu', () => {
     { label: 'Siempre encima', type: 'checkbox', visible: mode === 'mini', checked: win.isAlwaysOnTop(), click: m => { win.setAlwaysOnTop(m.checked, 'floating'); enviar('mini-top', m.checked); } },
     { label: 'Visualizador a pantalla completa', click: () => cambiarModo('full') },
     { type: 'separator' },
+    { label: 'Configuración', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'config'); } },
+    { label: 'Biblioteca', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'biblioteca'); } },
+    { label: 'Videos', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'videos'); } },
+    { type: 'separator' },
     { label: 'Abrir Spotify', click: () => spotify.abrirApp().then(r => enviar('sp-launch', r)) },
     { type: 'separator' },
     { label: 'Cerrar el reproductor', click: () => app.quit() }
@@ -333,7 +344,7 @@ ipcMain.on('state', (e, s) => {
   if (cambia) { actualizarThumbar(); actualizarBandeja(); if (win) win.setTitle(s.title ? s.title + ' — Reproductor XP' : 'Reproductor XP'); }
 });
 ipcMain.handle('files:pick', async (e, tipo) => {
-  const opts = tipo === 'folder'
+  const opts = (tipo === 'folder' || tipo === 'carpetas')
     ? { title: 'Elige una carpeta con música', properties: ['openDirectory', 'multiSelections'] }
     : tipo === 'image'
       ? { title: 'Elige una imagen', properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: IMAGE_EXT.map(x => x.slice(1)) }] }
@@ -341,10 +352,33 @@ ipcMain.handle('files:pick', async (e, tipo) => {
   ponerIgnorar(false);
   const r = await dialog.showOpenDialog(win, opts);
   if (r.canceled) return [];
+  if (tipo === 'carpetas') return r.filePaths;
   if (tipo === 'image') return r.filePaths.map(p => ({ path: p, url: urlDe(p) }));
   return expandir(r.filePaths);
 });
 ipcMain.handle('files:expand', (e, rutas) => expandir(rutas));
+/* contenido de una carpeta (sin bajar a subcarpetas): para el explorador de la Biblioteca */
+const orden = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+ipcMain.handle('files:list', async (e, dir) => {
+  try {
+    const items = await fs.promises.readdir(dir, { withFileTypes: true });
+    const dirs = [], audio = [], video = [];
+    for (const it of items) {
+      if (it.name.startsWith('.') || it.name.startsWith('$')) continue;
+      const p = path.join(dir, it.name), ext = path.extname(it.name).toLowerCase();
+      if (it.isDirectory()) dirs.push({ name: it.name, path: p });
+      else if (VIDEO_EXT.includes(ext)) video.push({ name: it.name, path: p });
+      else if (SOLO_AUDIO.includes(ext)) audio.push({ name: it.name, path: p });
+    }
+    const s = (a, b) => orden.compare(a.name, b.name);
+    return { ok: true, dirs: dirs.sort(s), audio: audio.sort(s), video: video.sort(s) };
+  } catch (er) { return { ok: false, error: String(er.code || er.message) }; }
+});
+ipcMain.handle('files:pickVideo', async () => {
+  ponerIgnorar(false);
+  const r = await dialog.showOpenDialog(win, { title: 'Abrir video', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video', extensions: VIDEO_EXT.map(x => x.slice(1)) }] });
+  return r.canceled ? [] : r.filePaths;
+});
 ipcMain.handle('files:meta', (e, p, conPortada) => metadatos(p, !!conPortada));
 ipcMain.handle('files:url', (e, p) => { try { return p && fs.existsSync(p) ? urlDe(p) : null; } catch (er) { return null; } });
 ipcMain.on('open-url', (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
@@ -361,6 +395,10 @@ app.whenReady().then(async () => {
   } catch (e) { /* el visualizador usará la animación */ }
   const PERMISOS = ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'];
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(PERMISOS.includes(perm)));
+  // YouTube vive en su propia sesión (guarda tu inicio de sesión) con permisos mínimos
+  const yt = session.fromPartition('persist:youtube');
+  yt.setPermissionRequestHandler((wc, perm, cb) => cb(['fullscreen', 'clipboard-sanitized-write'].includes(perm)));
+  yt.setUserAgent(yt.getUserAgent().replace(/\s*Electron\/[\d.]+/, '').replace(/\s*ReproductorXP\/[\d.]+/i, ''));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => PERMISOS.includes(perm));
 
   pendientes = archivosDeArgs(process.argv);
@@ -372,3 +410,14 @@ app.whenReady().then(async () => {
 });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} spotify.detener(); store.flush(); });
 app.on('window-all-closed', () => app.quit());
+
+/* ---------- Contenido web incrustado (pestaña Videos) ---------- */
+const PERMITIDOS = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com|google\.com|googleusercontent\.com|gstatic\.com|ytimg\.com|ggpht\.com|googlevideo\.com)(\/|$)/i;
+app.on('web-contents-created', (e, wc) => {
+  if (wc.getType() !== 'webview') return;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (PERMITIDOS.test(url)) wc.loadURL(url); else if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (ev, url) => { if (!PERMITIDOS.test(url)) { ev.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+});

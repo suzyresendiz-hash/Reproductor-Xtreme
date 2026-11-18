@@ -92,8 +92,8 @@ function dibujarTubo(x, W, H, modo, alambre) {
   const placasX = 4, placasY = 4;
   for (let i = 0; i < placasX; i++) for (let j = 0; j < placasY; j++) {
     const px = i * W / placasX, py = y0 + j * (y1 - y0) / placasY, pw = W / placasX, ph = (y1 - y0) / placasY;
-    const tono = 84 + ((i * 7 + j * 13) % 5) * 5;
-    x.fillStyle = C(`rgb(${tono},${tono + 4},${tono + 10})`, '#8a8a8a', `rgb(0,${140 + (i + j) % 3 * 20},90)`); x.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+    const tono = 88 + ((i * 7 + j * 13) % 3) * 2;
+    x.fillStyle = C(`rgb(${tono},${tono + 4},${tono + 10})`, '#8a8a8a', `rgb(0,${150 + (i + j) % 3 * 4},70)`); x.fillRect(px + 2, py + 2, pw - 4, ph - 4);
     x.fillStyle = C('#22252b', '#404040', 'rgb(0,200,150)'); x.fillRect(px, py, pw, 2); x.fillRect(px, py, 2, ph);
     for (const [rx, ry] of [[8, 8], [pw - 8, 8], [8, ph - 8], [pw - 8, ph - 8], [pw / 2, 8], [pw / 2, ph - 8]]) {
       x.fillStyle = C('#9aa0a8', '#d0d0d0', 'rgb(0,60,240)'); x.beginPath(); x.arc(px + rx, py + ry, 3, 0, 7); x.fill();
@@ -111,6 +111,25 @@ function dibujarTubo(x, W, H, modo, alambre) {
     const yy = cy + dy * (y1 - y0) * .17;
     x.beginPath(); x.moveTo(cx + 70, yy); x.lineTo(cx + 18, yy - 26); x.lineTo(cx + 34, yy - 26); x.lineTo(cx + 86, yy); x.lineTo(cx + 34, yy + 26); x.lineTo(cx + 18, yy + 26); x.fill();
   }
+  // paneles sólidos perforados junto al piso (en la pared baja)
+  for (const [ya, yb] of [[y0 - 30 - 46, y0 - 30], [y1 + 30, y1 + 30 + 46]]) {
+    x.fillStyle = C('#4a4e56', '#909090', 'rgb(0,120,200)'); x.fillRect(0, ya, W, yb - ya);
+    for (let i = 0; i < W; i += 128) {
+      x.fillStyle = C('#2a2d33', '#505050', 'rgb(0,200,100)'); x.fillRect(i, ya, 3, yb - ya);
+      for (let gx = i + 12; gx < i + 118; gx += 10) for (let gy = ya + 10; gy < yb - 8; gy += 10) { x.fillStyle = C('#1c1e22', '#303030', 'rgb(0,220,80)'); x.fillRect(gx, gy, 5, 5); }
+    }
+  }
+  if (!alt && !rug) {
+    // marcas de llantas / quemaduras del turbo a lo largo de los carriles
+    for (let k = 0; k < 14; k++) {
+      const yy = y0 + (y1 - y0) * (.2 + Math.random() * .6), xx = Math.random() * W, l = 120 + Math.random() * 400;
+      const g = x.createLinearGradient(xx, 0, xx + l, 0); g.addColorStop(0, 'rgba(10,8,8,0)'); g.addColorStop(.5, 'rgba(10,8,8,.35)'); g.addColorStop(1, 'rgba(10,8,8,0)');
+      x.fillStyle = g; x.fillRect(xx, yy, l, 3 + Math.random() * 6); x.fillRect(xx - W, yy, l, 3 + Math.random() * 6);
+    }
+    // números pintados en algunas placas
+    x.font = '900 22px Arial Black, Arial'; x.fillStyle = 'rgba(230,230,230,.45)';
+    for (const [px, py, t] of [[40, y0 + 22, 'A-07'], [560, y1 - 30, 'B-12'], [300, y0 + 22, '07'], [820, y1 - 30, 'XP']]) x.fillText(t, px, py);
+  }
   // franjas de peligro con bordillo
   for (const [ya, s] of [[y0 - 30, 1], [y1, -1]]) {
     x.fillStyle = C('#2a2d33', '#c0c0c0', 'rgb(0,80,240)'); x.fillRect(0, ya, W, 30);
@@ -122,15 +141,17 @@ function dibujarTubo(x, W, H, modo, alambre) {
   }
 }
 /* mundos: el alambre cambia de color */
-export function tuboTex(mundo, alambre) {
-  return una('tubo-' + mundo, () => {
-    const W = 1024, H = 1024;
-    const col = lienzo(W, H); dibujarTubo(col.getContext('2d'), W, H, 'col', alambre);
+export function tuboTex(mundo, alambre, S = 1024) {
+  return una('tubo-' + mundo + S, () => {
+    const W = S, H = S, k = S / 1024;
+    const pintar = (cv, modo, al) => { const x = cv.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); dibujarTubo(x, 1024, 1024, modo, al); x.setTransform(1, 0, 0, 1, 0, 0); };
+    const col = lienzo(W, H); pintar(col, 'col', alambre);
     ensuciar(col, fbm(8, 5, 3), 1.1, [40, 30, 25]);
-    const comp = una('tubo-comp', () => {
-      const a = lienzo(W, H), ax = a.getContext('2d'); ax.fillStyle = '#000'; ax.fillRect(0, 0, W, H); dibujarTubo(ax, W, H, 'alt', '#bbb');
-      const r = lienzo(W, H), rx = r.getContext('2d'); rx.fillStyle = 'rgb(0,0,0)'; rx.fillRect(0, 0, W, H); dibujarTubo(rx, W, H, 'rug', '');
-      return { normal: normalDe(alturas(a), W, H, 3.2), orm: tex(r, { color: false }) };
+    ensuciar(col, fbm(32, 3, 5), .6, [70, 45, 30]);
+    const comp = una('tubo-comp' + S, () => {
+      const a = lienzo(W, H), ax = a.getContext('2d'); ax.fillStyle = '#000'; ax.fillRect(0, 0, W, H); pintar(a, 'alt', '#bbb');
+      const r = lienzo(W, H), rx = r.getContext('2d'); rx.fillStyle = 'rgb(0,0,0)'; rx.fillRect(0, 0, W, H); pintar(r, 'rug', '');
+      return { normal: normalDe(alturas(a), W, H, 4.5 * k), orm: tex(r, { color: false }) };
     });
     return { map: tex(col), normalMap: comp.normal, ormMap: comp.orm };
   });

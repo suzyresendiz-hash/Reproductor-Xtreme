@@ -187,7 +187,7 @@ SKINS.win8 = {
       <button class="tile t-list" data-act="go:list">${ic('list')}<b>Lista</b><small data-show="track"></small></button>
       <button class="tile t-eq" data-act="go:eq"><canvas data-vis data-vis-type="barras" data-vis-n="8" data-vis-colors="#ffffff|#ffffff|#ffffff" data-vis-mono></canvas><b>Ecualizador</b></button>
       <button class="tile t-sp" data-act="go:sp">${ic('spotify')}<b>Spotify</b></button>
-      <button class="tile t-opt" data-act="go:opt">${ic('gear')}<b>Opciones</b></button>
+      <button class="tile t-opt" data-act="go:opt">${ic('gear')}<b>Opciones</b></button><button class="tile t-vid" data-act="go:video">${ic('video')}<b>Videos</b></button>
       ${B('shuffle', 'shuf', 'tile t-shuf', 'Aleatorio')}${B('repeat', 'rep', 'tile t-rep', 'Repetir')}
       <button class="tile t-open" data-act="open">${ic('add')}<b>Agregar</b></button>
       <button class="tile t-full" data-act="full">${ic('full')}<b>Visualizador</b></button>
@@ -421,7 +421,7 @@ SKINS.gamecube = {
     </div>
     <div class="gc-lcd"><span data-marquee><span></span></span><b data-show="time2"></b></div>
     <div class="gc-pad">
-      <div class="gc-dpad">${B('go:list', 'list', 'u', 'Lista')}${B('go:sp', 'spotify', 'l', 'Spotify')}${B('go:opt', 'gear', 'r', 'Opciones')}${B('go:eq', 'eq', 'd', 'Ecualizador')}<i></i></div>
+      <div class="gc-dpad">${B('go:list', 'list', 'u', 'Lista')}${B('go:sp', 'spotify', 'l', 'Spotify')}${B('go:opt', 'gear', 'r', 'Opciones')}${B('go:eq', 'eq', 'd', 'Ecualizador')}${B('go:video', 'video', 'c', 'Videos')}</div>
       <div class="gc-stick" data-knob="seek" title="Adelantar / retroceder (gira)"><div class="kn"><i></i></div></div>
       <div class="gc-face">
         ${B('play', 'play', 'gc-a', 'Reproducir (A)')}${B('stop', 'stop', 'gc-bb', 'Detener (B)')}${B('next', 'next', 'gc-x', 'Siguiente (X)')}${B('prev', 'prev', 'gc-y', 'Anterior (Y)')}
@@ -506,6 +506,7 @@ SKINS.gameboy = {
     <span>${B('go:eq', '', 'gb-pill', 'Ecualizador')}<small>EQ</small></span>
     <span>${B('go:sp', '', 'gb-pill', 'Spotify')}<small>SPOTIFY</small></span>
     <span>${B('go:opt', '', 'gb-pill', 'Opciones')}<small>MENÚ</small></span>
+    <span>${B('go:video', '', 'gb-pill', 'Videos')}<small>VIDEO</small></span>
   </div>
   <div class="gb-speaker" data-grab><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </div>`,
@@ -562,37 +563,6 @@ SKINS.ps1 = {
 };
 
 /* ───────────────────────────── iPod Classic: pantalla con menús y rueda de clic ───────────────────────────── */
-SKINS.ipod = {
-  name: 'iPod Classic', drawer: 'right', card: 'radial-gradient(circle at 50% 76%,#fff 0 9%,#d8d8db 10% 25%,transparent 26%),linear-gradient(#f4f4f6 0 6%,#1a1a1c 6% 44%,#f4f4f6 44%)',
-  html: `
-<div class="ip">
-  <div class="ip-top" data-grab><span class="ip-hold" title="Apagar">${B('close', '', 'ip-holdb', 'Apagar (cerrar)')}</span><span class="grow"></span>${B('min', 'minus', 'ip-dot', 'Minimizar')}${B('mini', 'mini', 'ip-dot', 'Miniatura')}</div>
-  <div class="ip-screen">
-    <div class="ip-bar"><span data-act="go:now" class="ip-hd">Reproduciendo</span><span class="ip-pl" data-led="play">▶</span><i class="ip-batt"></i></div>
-    <div class="ip-pages" data-slot="pages" data-pages="list,eq">
-      <div class="ip-now" data-page="now">
-        <div class="ip-art scr cover"><img data-art alt=""><div class="ip-ph">${ic('note')}</div></div>
-        <div class="ip-tx"><b data-marquee="title"><span></span></b><span data-show="artist"></span><small data-show="album"></small><canvas class="ip-vis" data-vis data-vis-type="barras" data-vis-n="14"></canvas><small class="ip-n"><span data-show="track"></span></small></div>
-        <div class="ip-prog"><div class="ip-bar2" data-bar="seek" data-act="seekclick"><i></i></div><div class="ip-tm"><span data-show="time"></span><span data-show="remain"></span></div></div>
-      </div>
-      <div class="ip-menu" data-page="menu">
-        ${T('go:list', 'Música <i>›</i>')}${T('go:sp', 'Spotify <i>›</i>')}${T('go:eq', 'Ecualizador <i>›</i>')}${T('shuffle', 'Aleatorio <i data-show="shufTxt"></i>')}${T('repeat', 'Repetir <i>›</i>')}${T('full', 'Visualizador <i>›</i>')}${T('go:opt', 'Ajustes <i>›</i>')}${T('go:now', 'Reproduciendo <i>›</i>')}
-      </div>
-    </div>
-  </div>
-  <div class="ip-wheel" data-knob="vol" title="Gira la rueda para el volumen">
-    <div class="kn"></div>
-    ${T('ipodmenu', 'MENU', 'ip-w ip-m', 'Menú')}${B('prev', 'prev', 'ip-w ip-l', 'Anterior')}${B('next', 'next', 'ip-w ip-r', 'Siguiente')}${T('play', '▶❚❚', 'ip-w ip-p', 'Reproducir/Pausa')}
-    ${B('play', '', 'ip-center', 'Seleccionar', ' data-swap="no"')}
-  </div>
-</div>`,
-  mini: `
-<div class="ipm" data-grab>
-  <div class="ipm-scr"><b data-marquee="title"><span></span></b><span data-show="artist"></span><div class="ip-bar2" data-bar="seek"><i></i></div></div>
-  <div class="ipm-wheel" data-knob="vol" title="Gira para el volumen"><div class="kn"></div>${B('prev', 'prev', 'ip-w ipm-l', 'Anterior')}${B('next', 'next', 'ip-w ipm-r', 'Siguiente')}${T('normal', 'MENU', 'ip-w ipm-m', 'Volver')}${B('play', 'play', 'ipm-c', 'Reproducir')}</div>
-</div>`
-};
-
 /* ───────────────────────────── Terminal: interfaz de texto con atajos de teclas ───────────────────────────── */
 SKINS.terminal = {
   name: 'Terminal', drawer: 'right', card: 'linear-gradient(#000 0 100%)',
@@ -712,9 +682,10 @@ SKINS.tubo = {
       ${T('go:now', ic('full') + '<b>1</b>', 'tg-card', 'Carrera')}
       ${T('go:list', ic('list') + '<b>2</b>', 'tg-card', 'Biblioteca')}
       ${T('go:eq', ic('eq') + '<b>3</b>', 'tg-card', 'Ecualizador')}
-      ${T('go:opt', ic('gear') + '<b>4</b>', 'tg-card', 'Opciones')}
+      ${T('go:video', ic('video') + '<b>4</b>', 'tg-card', 'Videos')}
+      ${T('go:opt', ic('gear') + '<b>5</b>', 'tg-card', 'Opciones')}
     </nav>
-    <div class="tg-pages" data-slot="pages" data-pages="list,eq,opt">
+    <div class="tg-pages" data-slot="pages" data-pages="list,video,eq,opt">
       <div class="tg-now" data-page="now">
         <div class="tg-lap"><small>VUELTA</small><b data-tg="lap">1</b><i>/3</i></div>
         <div class="tg-map" title="Toca el circuito para ir a esa parte de la canción">${TG_MAPA}</div>

@@ -46,7 +46,7 @@ LOS TEMAS (20)
 --------------
 Windows XP, Winamp, Windows Vista, Windows 7, Windows 8, Windows 98,
 Windows 10, Windows 11, Mac OS 9, Mac OS X Aqua, macOS, Linux (Ubuntu),
-GameCube, Nintendo Switch, Game Boy, PlayStation, iPod Classic, Terminal,
+GameCube, Nintendo Switch, Game Boy, PlayStation,  Classic, Terminal,
 Cromo 2003 y Nave. Cada uno con su forma y su miniatura.
 Las perillas se giran arrastrando hacia arriba o abajo, o con la rueda del ratón.
 En Opciones > Tamaño puedes agrandar o achicar cualquier tema.
@@ -100,3 +100,26 @@ MOTOR GRÁFICO 3 (nuevo)
   lluvia de meteoros (en el espacio). Con lluvia el piso se moja y caen gotas en la cámara.
 - Tomas de cámara: dentro del tubo, de frente, persecución por fuera y pasada aérea.
 - Calidad Baja / Media / Alta: Alta usa sombras más finas, más luces y más detalle.
+
+CLAUDENGINE 1.5 (nuevo)
+- Las 8 naves del hangar Tube Racer en 3D: Aurora Vex #01, Silver Gale #02, Pixie Drift #03,
+  Red Viper GX #04, Neon Mantis #05, Orbital Zero #06, Kurogane 7 #07 y Bulldog Rex #08.
+  Piezas biseladas, tuberías, pernos, rejillas, calcas con número y pintura gastada.
+- Turbo con explosión en las toberas, onda expansiva, humo, abanico de rayos morados y
+  estela roja translúcida. Choques con chispas, destello y restos de metal.
+- Pista con relieve real: marcos de celosía, bordillos rojo/blanco, tachas, refuerzos,
+  paneles perforados, flechas en las curvas y pórticos con pantallas.
+- Suelo de los paisajes con manzanas, contenedores, calles y rocas.
+- Brillo más moderado y texturas de la pista en 512/1024/2048 según la calidad.
+
+VERSIÓN 5.2 (nuevo)
+- Se quitó el tema iPod.
+- Un clic sobre una canción de la lista ya la reproduce (Ctrl o Mayús + clic sólo seleccionan).
+- Biblioteca › Carpetas: agrega varias carpetas de música y navega sus subcarpetas.
+  Toca una canción para oírla, o «Reproducir carpeta» para todo lo de adentro.
+- Nueva pestaña Videos (F8) en todos los temas: YouTube integrado (con búsqueda y tu sesión
+  guardada) y «Mis videos» para MP4/WebM/MKV/MOV de tu computadora. Al poner un video se
+  pausa la música, y al revés.
+- Opciones › Resolución dinámica: ahora se puede apagar.
+- Clic derecho en cualquier parte: Configuración, Biblioteca y Videos.
+- Windows 8, GameCube y Game Boy: el botón de Opciones vuelve a verse (Videos tiene su propio botón).

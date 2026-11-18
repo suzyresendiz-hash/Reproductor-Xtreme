@@ -2,7 +2,7 @@
 <html lang="es" data-theme="xp" data-mode="normal" data-src="local">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com https://m.youtube.com">
 <title>Reproductor XP</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/panels.css">
@@ -39,6 +39,10 @@
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9v6l5-3z"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M19 12a7 7 0 1 1-2.1-5"/><path d="M20 3v6h-6z"/></symbol>
+    <symbol id="i-fwd" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></symbol>
   </defs>
 </svg>
@@ -65,6 +69,7 @@
     <div class="finfo"><b data-show="title"></b><span data-show="artist"></span></div>
     <div class="fhint">Esc o doble clic para salir · Espacio pausa · ←/→ cambia de canción · V cambia de escena</div>
     <div class="fscene" id="fscene"></div>
+    <div class="fmotor">CLAUDENGINE 1.5</div>
   </div>
 
   <!-- Paneles: cada tema los acomoda en su lugar (dentro de su pantalla, abajo, a un lado...) -->
@@ -72,6 +77,7 @@
     <section class="panel" id="pn-list" data-panel="list" data-title="Biblioteca">
       <div class="libtabs" role="tablist">
         <button data-lib="local" aria-selected="true"><svg><use href="#i-note"/></svg>Mi música</button>
+        <button data-lib="dir" aria-selected="false"><svg><use href="#i-folder"/></svg>Carpetas</button>
         <button data-lib="sp" aria-selected="false"><svg class="libsp"><use href="#i-spotify"/></svg>Spotify<i class="libdot" id="spDot"></i></button>
       </div>
 
@@ -88,6 +94,20 @@
           <label class="pchk"><input type="checkbox" id="lShuf"> Aleatorio</label>
           <label>Repetir <select id="lRep"><option value="all">Toda la lista</option><option value="one">Una canción</option><option value="off">No repetir</option></select></label>
           <span class="grow"></span><span id="lInfo" class="pmuted"></span>
+        </div>
+      </div>
+
+      <div class="libview" id="libDir" hidden>
+        <div class="prow tools">
+          <button class="pbtn" id="dAdd" title="Agregar una o varias carpetas de música"><svg><use href="#i-add"/></svg><span>Agregar carpeta</span></button>
+          <button class="pbtn icon" id="dUp" title="Subir un nivel"><svg><use href="#i-back"/></svg></button>
+          <span class="druta" id="dRuta">Tus carpetas</span>
+        </div>
+        <ul class="plist dlist" id="dList" tabindex="0" aria-label="Carpetas"></ul>
+        <div class="prow foot">
+          <button class="pbtn" id="dPlay" title="Reproducir todo lo de esta carpeta y sus subcarpetas"><svg><use href="#i-play"/></svg><span>Reproducir carpeta</span></button>
+          <button class="pbtn" id="dQueue" title="Agregar todo a la lista sin interrumpir"><svg><use href="#i-add"/></svg><span>A la lista</span></button>
+          <span class="grow"></span><span id="dInfo" class="pmuted"></span>
         </div>
       </div>
 
@@ -147,6 +167,31 @@
       </div>
     </section>
 
+    <section class="panel" id="pn-video" data-panel="video" data-title="Videos">
+      <div class="libtabs" role="tablist">
+        <button data-vid="yt" aria-selected="true"><svg><use href="#i-video"/></svg>YouTube</button>
+        <button data-vid="loc" aria-selected="false"><svg><use href="#i-folder"/></svg>Mis videos</button>
+        <i class="vcarga" id="vCarga" hidden></i>
+      </div>
+      <div class="prow tools vbar" id="vBarYt">
+        <button class="pbtn icon" id="vAtras" title="Atrás" disabled><svg><use href="#i-back"/></svg></button>
+        <button class="pbtn icon" id="vAdel" title="Adelante" disabled><svg><use href="#i-fwd"/></svg></button>
+        <button class="pbtn icon" id="vCasa" title="Inicio de YouTube"><svg><use href="#i-home"/></svg></button>
+        <button class="pbtn icon" id="vRecargar" title="Recargar"><svg><use href="#i-reload"/></svg></button>
+        <label class="psearch grow"><svg><use href="#i-search"/></svg><input id="vBuscar" placeholder="Buscar en YouTube o pegar un enlace…" autocomplete="off" spellcheck="false"></label>
+        <button class="pbtn" id="vIr"><span>Buscar</span></button>
+      </div>
+      <div class="prow tools vbar" id="vBarLoc" hidden>
+        <button class="pbtn" id="vAbrir"><svg><use href="#i-open"/></svg><span>Abrir video</span></button>
+        <span class="druta" id="vTitulo"></span>
+        <button class="pbtn icon" id="vGrande" title="Pantalla completa"><svg><use href="#i-full"/></svg></button>
+      </div>
+      <div class="vzona" id="vZona">
+        <div class="vvacio" id="vVacio" hidden><svg><use href="#i-video"/></svg><p>Abre un video de tu computadora (MP4, WebM, MKV, MOV)<br>o búscalos en <b>Biblioteca › Carpetas</b>.</p><button class="pbtn" id="vAbrir2"><svg><use href="#i-open"/></svg><span>Abrir video</span></button></div>
+      </div>
+      <ul class="plist vrec" id="vRec" hidden aria-label="Videos recientes"></ul>
+    </section>
+
     <section class="panel" id="pn-eq" data-panel="eq" data-title="Ecualizador">
       <div class="prow">
         <label class="pchk"><input type="checkbox" id="eqOn" checked> Activado</label>
@@ -176,8 +221,10 @@
         <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna</option><option value="ciudad">Ciudad neón</option><option value="autopista">Autopista nocturna</option><option value="cielo">Cielo con aviones</option><option value="tunel">Túnel de luz</option><option value="galaxia">Galaxia</option><option value="barras3d">Ecualizador 3D</option><option value="tubo">Pista de tubos</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
         <div class="prow"><label>Mundo de la pista <select id="pMundo"><option value="auto">Uno distinto por canción</option><option value="fabrica">Fábrica al atardecer</option><option value="ciudad">Megaciudad</option><option value="nocturna">Ciudad nocturna</option><option value="futurista">Ciudad futurista</option><option value="bosque">Bosque gigante</option><option value="espacio">Espacio</option></select></label></div>
         <div class="prow"><label>Clima <select id="pClima"><option value="auto">Variado</option><option value="despejado">Despejado</option><option value="nublado">Nublado</option><option value="lluvia">Lluvia</option><option value="tormenta">Tormenta</option><option value="niebla">Niebla</option><option value="nieve">Nieve</option><option value="meteoros">Lluvia de meteoros (espacio)</option></select></label></div>
-        <div class="prow"><label>Tu nave <select id="pNave"><option value="flecha">Flecha</option><option value="delta">Delta</option><option value="gemela">Gemela</option><option value="garra">Garra</option><option value="bala">Bala</option><option value="escarabajo">Escarabajo</option><option value="mantis">Mantis</option><option value="cuna">Cuña</option></select></label></div>
+        <div class="prow"><label>Tu nave <select id="pNave"><option value="aurora">#01 Aurora Vex</option><option value="silver">#02 Silver Gale</option><option value="pixie">#03 Pixie Drift</option><option value="viper">#04 Red Viper GX</option><option value="mantis">#05 Neon Mantis</option><option value="orbital">#06 Orbital Zero</option><option value="kurogane">#07 Kurogane 7</option><option value="bulldog">#08 Bulldog Rex</option></select></label></div>
+        <p class="pmuted small">Motor gráfico: <b>Claudengine 1.5</b> · naves del hangar Tube Racer.</p>
         <div class="prow"><label>Calidad gráfica <select id="gfx"><option value="baja">Baja (equipos sencillos)</option><option value="media">Media (recomendada)</option><option value="alta">Alta</option></select></label></div>
+        <label class="pchk" title="Si el equipo no alcanza los cuadros por segundo elegidos, baja un poco la resolución para mantener la fluidez y la vuelve a subir cuando puede"><input type="checkbox" id="resDin" checked> Resolución dinámica (ajusta la nitidez para no perder fluidez)</label>
         <div class="prow"><label>Cuadros por segundo <select id="fps"><option value="30">30 (ahorra energía)</option><option value="60">60 (fluido)</option><option value="max">Máximo de tu monitor (120/144 Hz)</option></select></label></div>
         <label class="pchk"><input type="checkbox" id="scene3dScreen" checked> Mostrarla también en la pantalla del tema</label>
         <label class="pchk"><input type="checkbox" id="sceneAuto"> Cambiar de escena con cada canción</label>
@@ -217,6 +264,8 @@
 <script src="js/vis.js"></script>
 <script src="js/player.js"></script>
 <script src="js/spotify.js"></script>
+<script src="js/carpetas.js"></script>
+<script src="js/videos.js"></script>
 <script src="js/skins.js"></script>
 <script src="js/ui.js"></script>
 <script type="module" src="js/scenes.js"></script>

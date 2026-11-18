@@ -243,17 +243,18 @@ const Spot = (() => {
     $('spUser').textContent = usuario ? `Cuenta: ${usuario.nombre} (${usuario.premium ? 'Premium' : 'Gratis'})` : '';
   }
   function showLib(on) {
-    const sp = on !== false;
-    setting('libTab', sp ? 'sp' : 'local');
-    $('libLocal').hidden = sp; $('libSp').hidden = !sp;
-    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lib === (sp ? 'sp' : 'local'))));
+    const tab = typeof on === 'string' ? on : on === false ? 'local' : 'sp', sp = tab === 'sp';
+    setting('libTab', tab);
+    $('libLocal').hidden = tab !== 'local'; $('libSp').hidden = !sp; $('libDir').hidden = tab !== 'dir';
+    if (tab === 'dir' && window.Carpetas) Carpetas.pintar();
+    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.lib === tab)));
     if (sp && conectado && !view) chip('playlists');
     schedulePoll();
   }
 
   /* ======================= Arranque ======================= */
   async function init() {
-    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.onclick = () => showLib(b.dataset.lib === 'sp'));
+    document.querySelectorAll('.libtabs [data-lib]').forEach(b => b.onclick = () => showLib(b.dataset.lib));
     if (!XP) { showWizard(); return; }
     st = await XP.spotify.state();
     conectado = !!st.conectado; usuario = st.usuario; if (usuario) premium = usuario.premium !== false;
@@ -263,7 +264,7 @@ const Spot = (() => {
     showWizard();
     if (st.now) onApp(st.now);
     XP.spotify.onNow(onApp);
-    showLib(setting('libTab') === 'sp');
+    showLib(['sp', 'dir', 'local'].includes(setting('libTab')) ? setting('libTab') : 'local');
 
     $('spDash').onclick = () => XP.spotify.dashboard();
     $('spCopy').onclick = () => navigator.clipboard.writeText($('spRedir').value).then(() => toast('Copiado: pégalo en Redirect URIs'), () => $('spRedir').select());
