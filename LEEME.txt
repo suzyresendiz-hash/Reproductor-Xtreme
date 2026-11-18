@@ -123,3 +123,12 @@ VERSIÓN 5.2 (nuevo)
 - Opciones › Resolución dinámica: ahora se puede apagar.
 - Clic derecho en cualquier parte: Configuración, Biblioteca y Videos.
 - Windows 8, GameCube y Game Boy: el botón de Opciones vuelve a verse (Videos tiene su propio botón).
+
+VERSIÓN 5.3 (nuevo)
+- Spotify › clic derecho en una canción, álbum o playlist: «Agregar a la cola», reproducir,
+  abrir en Spotify, copiar enlace o ver la cola. También puedes deslizar la canción hacia
+  un lado (como en el iPhone) para mandarla a la cola, o pulsar Q. Nueva vista «Cola».
+  (Spotify sólo permite la cola con cuenta Premium.)
+- Al cambiar de canción, Claudengine se pausa: congela la imagen difuminada con una ruedita,
+  deja que la canción arranque primero y vuelve con una entrada desde negro.
+  Se puede apagar en Opciones › «Pausa suave del motor 3D al cambiar de canción».

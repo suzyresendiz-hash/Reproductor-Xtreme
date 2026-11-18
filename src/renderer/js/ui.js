@@ -44,6 +44,7 @@ function botonVideos(cont) {
     c.querySelectorAll('use').forEach(u => { if (/i-gear/.test(u.getAttribute('href') || '')) u.setAttribute('href', '#i-video'); });
     const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n;
     while ((n = tw.nextNode())) n.nodeValue = n.nodeValue.replace(/Opciones|OPCIONES|opciones|Ajustes|AJUSTES|Options|OPTIONS/g, m => m === m.toUpperCase() ? 'VIDEOS' : m[0] === m[0].toLowerCase() ? 'videos' : 'Videos');
+    c.innerHTML = c.innerHTML.replace(/<u>O<\/u>pciones/i, '<u>V</u>ideos').replace(/<u>A<\/u>justes/i, '<u>V</u>ideos');
     for (const a of ['title', 'aria-label']) if (c.hasAttribute(a)) c.setAttribute(a, 'Videos');
     b.after(c);
   });
@@ -214,7 +215,7 @@ function refresh() {
     if (n.art) { const im = new Image(); im.onload = () => Vis.setCover(im); im.src = n.art; } else Vis.setCover(null);
     if (window.Scenes) window.Scenes.setCover(n.art);
   }
-  if (window.Scenes && n.title) window.Scenes.setTrack(n.index + '|' + n.title);
+  if (n.title) Vis.cambioCancion(n.index + '|' + n.title);
   if (XP) { const k = n.playing + '|' + line; if (k !== refresh.sent) { refresh.sent = k; XP.state({ playing: n.playing, title: line }); } }
 }
 App.on('change', refresh);
@@ -396,7 +397,7 @@ function buildOptions() {
     if (el.classList.contains('rng')) paintRange(el);
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
-  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
+  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });

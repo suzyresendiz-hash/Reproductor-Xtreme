@@ -210,7 +210,51 @@ const Vis = (() => {
       const drew = (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv));
       m.idle = !live && !drew;
     }
-    if (en3D.length) dibujar3D(en3D, mode);
+    if (en3D.length) ultimos3D = en3D;
+    if (en3D.length && !pausa3D) { dibujar3D(en3D, mode); if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
+  }
+
+  /* ---------- Cambio de canción: el motor 3D se toma un respiro ----------
+     1) se congela el último cuadro, difuminado, con una ruedita de carga
+     2) primero arranca la canción (el motor no compite con ella)
+     3) se prepara la escena nueva (mundo, carrera) detrás del velo
+     4) vuelve el motor con una entrada desde negro */
+  let pausa3D = null, genP = 0, ultClave = null, ultimos3D = [], entradaCuadros = 0, tNegro = 0;
+  function capas(on, negro) {
+    const conts = new Set(ultimos3D.map(cv => cv.parentElement).filter(Boolean));
+    conts.forEach(c => {
+      let v = c.querySelector(':scope > .c3d');
+      if (!v) { v = document.createElement('div'); v.className = 'c3d'; v.innerHTML = '<i class="c3d-rueda"></i><span class="c3d-negro"></span>'; c.append(v); }
+      v.classList.toggle('on', !!on); if (negro !== undefined) v.classList.toggle('negro', !!negro);
+    });
+    ultimos3D.forEach(cv => cv.classList.toggle('c3d-blur', !!on));
+  }
+  function quitarNegro() { clearTimeout(tNegro); document.querySelectorAll('.c3d.negro').forEach(v => v.classList.add('sale')); tNegro = setTimeout(() => document.querySelectorAll('.c3d').forEach(v => v.classList.remove('negro', 'sale')), 950); }
+  function cambioCancion(clave) {
+    if (clave === ultClave) return;
+    const primera = ultClave === null; ultClave = clave;
+    if (!window.Scenes) return;
+    const visibles = ultimos3D.filter(cv => cv.isConnected && (cv.offsetParent || root.dataset.mode === 'full'));
+    if (primera || !visibles.length || setting('pausa3d') === false) { window.Scenes.setTrack(clave); return; }
+    const g = ++genP; pausa3D = { clave }; entradaCuadros = 0; capas(true, false);
+    const seguir = () => {
+      if (g !== genP) return;
+      setTimeout(() => {
+        if (g !== genP) return;
+        capas(true, true);                                    // velo negro mientras se arma el mundo nuevo
+        setTimeout(() => {
+          if (g !== genP) return;
+          window.Scenes.setTrack(clave);
+          capas(false, true); pausa3D = null; entradaCuadros = 4;   // tras unos cuadros ya dibujados, el negro se desvanece
+          setTimeout(() => { if (g === genP && entradaCuadros > 0) { entradaCuadros = 0; quitarNegro(); } }, 3000);   // por si no se dibuja nada (pestaña oculta, mini…)
+        }, 60);
+      }, 380);
+    };
+    const n = Player.now(), el = Engine.el;
+    if (n.source !== 'local') return setTimeout(seguir, 700);
+    if (!el.paused && el.readyState >= 3 && el.currentTime > .05) return seguir();
+    let hecho = false; const una = () => { if (hecho) return; hecho = true; el.removeEventListener('playing', una); seguir(); };
+    el.addEventListener('playing', una); setTimeout(una, 2200);
   }
   function dibujar3D(lista, mode) {
     let W = 0, H = 0;
@@ -228,7 +272,7 @@ const Vis = (() => {
     });
   }
   return {
-    audio,
+    audio, cambioCancion,
     start() { readTheme(); requestAnimationFrame(frame); },
     readTheme,
     setCover(img) { coverCols = img ? dominantColor(img) : null; }

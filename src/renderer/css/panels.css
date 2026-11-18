@@ -138,3 +138,24 @@ kbd{display:inline-block;padding:0 3px;border:1px solid var(--p-edge);border-bot
 .spacct span{flex:1;color:var(--p-muted)}
 #pn-list{overflow:hidden}
 #spList,#list{min-height:48px}
+
+/* ---------- Spotify: deslizar a la cola y menú de clic derecho ---------- */
+#spList li{position:relative;overflow:hidden;touch-action:pan-y}
+#spList li .swb{display:flex;align-items:center;gap:inherit;flex:1;min-width:0;transform:translateX(var(--sw,0px));background:inherit}
+#spList li.desliza .swb{background:var(--p-field)}
+#spList li.vuelve .swb{transition:transform .25s cubic-bezier(.2,.9,.3,1.2)}
+#spList li .swq{position:absolute;inset:0;display:none;align-items:center;gap:6px;padding:0 14px;background:#7a7f88;color:#fff;font-weight:700;font-size:.92em}
+#spList li .swq svg{width:16px;height:16px}
+#spList li.desliza .swq{display:flex}
+#spList li.lado-izq .swq{justify-content:flex-end}
+#spList li.listo .swq{background:#1db954;color:#000}
+#spList li.encolada{animation:encolada .9s}
+@keyframes encolada{0%{box-shadow:inset 0 0 0 99px rgba(29,185,84,.5)}100%{box-shadow:inset 0 0 0 99px rgba(29,185,84,0)}}
+#spList li.ahora{font-weight:700}
+.spnow{margin-right:6px;padding:0 6px;border-radius:99px;background:var(--sp,#1db954);color:#000;font-style:normal;font-size:.78em;font-weight:700}
+#pn-list{position:relative}
+.spmenu{position:fixed;z-index:9000;font-size:var(--p-fs,12px);min-width:190px;max-width:260px;height:auto;padding:4px;display:flex;flex-direction:column;background:var(--dw-bg,var(--p-bg));backdrop-filter:blur(6px);color:var(--p-ink);border:1px solid var(--p-edge);border-radius:calc(var(--p-rad,4px) + 2px);box-shadow:0 8px 24px rgba(0,0,0,.35);font-family:var(--p-font)}
+.spmenu .spmh{padding:5px 8px 6px;font-weight:700;font-size:.9em;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--p-edge);margin-bottom:3px}
+.spmenu button{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:var(--p-rad,4px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.spmenu button svg{width:15px;height:15px;flex:none;opacity:.85}
+.spmenu button:hover,.spmenu button:focus{background:var(--p-sel,#2a6fb0);color:var(--p-sel-ink,#fff);outline:none}

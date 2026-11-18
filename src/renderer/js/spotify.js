@@ -129,13 +129,14 @@ const Spot = (() => {
     playlists: { title: 'Playlists', path: '/me/playlists?limit=50', map: p => col('playlist', p) },
     liked: { title: 'Canciones que te gustan', path: '/me/tracks?limit=50', map: x => trk(x && (x.track || x.item)), all: { liked: true } },
     albums: { title: 'Tus álbumes', path: '/me/albums?limit=50', map: x => col('album', x && x.album) },
-    recent: { title: 'Escuchadas recientemente', path: '/me/player/recently-played?limit=50', map: x => trk(x && x.track), noNext: true }
+    recent: { title: 'Escuchadas recientemente', path: '/me/player/recently-played?limit=50', map: x => trk(x && x.track), noNext: true },
+    queue: { title: 'Lo que sigue (cola)', path: '/me/player/queue', pick: d => ({ items: [].concat(d.currently_playing ? [Object.assign(trk(d.currently_playing) || {}, { ahora: true })] : [], (d.queue || []).map(trk)), next: null }), noNext: true }
   };
   function chip(v) {
     document.querySelectorAll('.spchips button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === v)));
     stack = [];
     const d = VIEWS[v];
-    load({ title: d.title, path: d.path, map: d.map, all: d.all || null, noNext: d.noNext });
+    load({ title: d.title, path: d.path, map: d.map, pick: d.pick, all: d.all || null, noNext: d.noNext, cola: v === 'queue' });
   }
   function search() {
     const q = $('spQ').value.trim(); if (!q) return;
@@ -178,10 +179,11 @@ const Spot = (() => {
   function render() {
     const v = view;
     if (!v.items.length) { $('spList').innerHTML = '<li class="empty">No hay nada aquí todavía.</li>'; return; }
+    if (v.cola && !v.items.length) { $('spList').innerHTML = '<li class="empty">La cola está vacía. Clic derecho en una canción → «Agregar a la cola», o deslízala hacia un lado.</li>'; return; }
     $('spList').innerHTML = v.items.map((t, i) => {
       const pic = t.img ? `<img src="${esc(t.img)}" alt="">` : `<span class="lk">${t.kind === 'track' ? '♪' : t.kind === 'album' ? '◉' : '≡'}</span>`;
       const tag = t.kind === 'track' ? `<span class="d">${fmt(t.dur)}</span>` : `<span class="d">${t.kind === 'album' ? 'álbum' : 'playlist'} ›</span>`;
-      return `<li data-i="${i}" class="${i === sel ? 'sel' : ''}" title="${t.kind === 'track' ? 'Doble clic para reproducir' : 'Clic para abrir · doble clic para reproducir'}">${pic}<span class="tt">${esc(t.name)}${t.sub ? `<small>— ${esc(t.sub)}</small>` : ''}</span>${tag}</li>`;
+      return `<li data-i="${i}" class="${i === sel ? 'sel' : ''}${t.ahora ? ' ahora' : ''}" title="${t.kind === 'track' ? 'Doble clic para reproducir · clic derecho o deslizar: agregar a la cola' : 'Clic para abrir · doble clic para reproducir · clic derecho: más opciones'}"><span class="swq" aria-hidden="true"><svg><use href="#i-queue"/></svg><b>Cola</b></span><span class="swb">${pic}<span class="tt">${t.ahora ? '<em class="spnow">Sonando</em>' : ''}${esc(t.name)}${t.sub ? `<small>— ${esc(t.sub)}</small>` : ''}</span>${tag}</span></li>`;
     }).join('') + (v.next ? '<li class="more">Cargar más…</li>' : '');
   }
 
@@ -226,6 +228,112 @@ const Spot = (() => {
     const uris = view.items.slice(i).filter(x => x.kind === 'track').slice(0, 50).map(x => x.uri);
     return playItems({ uris }, t.uri);
   }
+  /* ======================= Cola ======================= */
+  const PREMIUM_COLA = 'Agregar a la cola necesita Spotify Premium (es una regla de Spotify para programas externos).';
+  async function encolarUris(uris) {
+    if (!premium) { msg('spInfo', PREMIUM_COLA, true); toast('La cola necesita Spotify Premium'); return 0; }
+    const d = await deviceFor(where(), false);
+    let ok = 0;
+    for (const u of uris) {
+      const r = await api('POST', '/me/player/queue?uri=' + encodeURIComponent(u) + (d ? '&device_id=' + encodeURIComponent(d.id) : ''));
+      if (r.status >= 200 && r.status < 300) { ok++; continue; }
+      if (r.status === 403) { premium = false; msg('spInfo', PREMIUM_COLA, true); break; }
+      if (r.status === 404) { msg('spInfo', 'Primero pon algo a sonar en Spotify y luego agrega canciones a la cola.', true); break; }
+      msg('spInfo', errorTexto(r), true); break;
+    }
+    if (ok && view && view.cola) setTimeout(() => chip('queue'), 500);
+    return ok;
+  }
+  async function encolar(it) {
+    if (!it) return;
+    let uris = [];
+    if (it.kind === 'track') uris = [it.uri];
+    else {
+      const p = it.kind === 'album' ? '/albums/' + encodeURIComponent(it.id) + '/tracks?limit=50' : '/playlists/' + encodeURIComponent(it.id) + '/items?limit=50';
+      const r = await api('GET', p);
+      if (r.status !== 200) return msg('spInfo', it.kind === 'playlist' && r.status === 403 ? 'Spotify no deja leer las canciones de playlists de otras personas, así que no se pueden poner en cola desde aquí.' : errorTexto(r), true);
+      uris = (r.data.items || []).map(x => it.kind === 'album' ? x : (x.item || x.track)).filter(x => x && x.uri && x.type !== 'episode').map(x => x.uri).slice(0, 30);
+    }
+    if (!uris.length) return;
+    const n = await encolarUris(uris);
+    if (n) { toast(n === 1 ? `En cola: ${it.kind === 'track' ? it.name : '1 canción'}` : `${n} canciones en cola`); msg('spInfo', ''); }
+  }
+  /* menú de clic derecho con el estilo del tema */
+  let menuEl = null;
+  function cerrarMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+  function menu(i, x, y) {
+    cerrarMenu();
+    const it = view.items[i]; if (!it) return;
+    const ops = [
+      ['queue', 'Agregar a la cola', 'i-queue'],
+      ['play', it.kind === 'track' ? 'Reproducir ahora' : 'Reproducir todo', 'i-play'],
+      it.kind !== 'track' ? ['open', it.kind === 'album' ? 'Ver el álbum' : 'Ver la playlist', 'i-list'] : null,
+      ['spotify', 'Abrir en Spotify', 'i-spotify'],
+      ['link', 'Copiar enlace', 'i-open'],
+      ['cola', 'Ver la cola', 'i-queue']
+    ].filter(Boolean);
+    menuEl = document.createElement('div'); menuEl.className = 'spmenu'; menuEl.setAttribute('role', 'menu');
+    menuEl.innerHTML = `<div class="spmh">${esc(it.name)}</div>` + ops.map(([k, t, ic]) => `<button role="menuitem" data-m="${k}"><svg><use href="#${ic}"/></svg><span>${t}</span></button>`).join('');
+    document.body.append(menuEl);
+    const w = menuEl.offsetWidth, h = menuEl.offsetHeight, W = innerWidth, H = innerHeight;
+    menuEl.style.left = Math.max(4, Math.min(x, W - w - 4)) + 'px';
+    menuEl.style.top = Math.max(4, y + h > H - 4 ? y - h : y) + 'px';
+    menuEl.querySelector('button').focus();
+    menuEl.onclick = e => {
+      const b = e.target.closest('[data-m]'); if (!b) return;
+      const k = b.dataset.m; cerrarMenu();
+      if (k === 'queue') encolar(it);
+      else if (k === 'play') playIndex(i);
+      else if (k === 'open') openCol(it);
+      else if (k === 'spotify') abrirEn(it.uri);
+      else if (k === 'link') { navigator.clipboard.writeText(webUrl(it.uri)).then(() => toast('Enlace copiado'), () => toast('No se pudo copiar')); }
+      else if (k === 'cola') chip('queue');
+    };
+    menuEl.onkeydown = e => {
+      const bs = [...menuEl.querySelectorAll('button')], j = bs.indexOf(document.activeElement);
+      if (e.key === 'Escape') { cerrarMenu(); $('spList').focus(); }
+      else if (e.key === 'ArrowDown') bs[(j + 1) % bs.length].focus();
+      else if (e.key === 'ArrowUp') bs[(j - 1 + bs.length) % bs.length].focus();
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    };
+  }
+  /* deslizar una canción hacia un lado para ponerla en la cola (como en el iPhone) */
+  function deslizar(lista) {
+    let g = null, ignorarClic = false;
+    lista.addEventListener('pointerdown', e => {
+      const li = e.target.closest('li[data-i]'); if (!li || e.button !== 0) return;
+      e.stopPropagation();                                   // que no arrastre la ventana
+      g = { li, x0: e.clientX, y0: e.clientY, dx: 0, activo: false, id: e.pointerId };
+    });
+    lista.addEventListener('pointermove', e => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      if (!g.activo) {
+        if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }      // está desplazando la lista
+        if (Math.abs(dx) < 10) return;
+        g.activo = true; g.li.classList.add('desliza'); try { g.li.setPointerCapture(e.pointerId); } catch (er) {}
+      }
+      const ancho = g.li.offsetWidth, lim = Math.min(120, ancho * .35);
+      g.dx = Math.max(-ancho * .6, Math.min(ancho * .6, dx));
+      g.li.style.setProperty('--sw', g.dx + 'px');
+      g.li.classList.toggle('lado-izq', g.dx < 0);
+      g.li.classList.toggle('listo', Math.abs(g.dx) >= lim);
+    });
+    const soltar = e => {
+      if (!g || (e.pointerId !== undefined && e.pointerId !== g.id)) return;
+      const { li, activo, dx } = g; g = null;
+      if (!activo) return;
+      ignorarClic = true; setTimeout(() => { ignorarClic = false; }, 50);
+      const listo = li.classList.contains('listo');
+      li.classList.remove('listo'); li.classList.add('vuelve'); li.style.setProperty('--sw', '0px');
+      setTimeout(() => li.classList.remove('desliza', 'vuelve', 'lado-izq'), 260);
+      if (listo) { li.classList.add('encolada'); setTimeout(() => li.classList.remove('encolada'), 900); encolar(view.items[+li.dataset.i]); }
+    };
+    lista.addEventListener('pointerup', soltar); lista.addEventListener('pointercancel', soltar);
+    lista.addEventListener('click', e => { if (ignorarClic) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+
   function playAll() {
     if (!view || !view.all) return;
     if (view.all.context) return playItems({ context_uri: view.all.context }, view.all.context);
@@ -308,6 +416,19 @@ const Spot = (() => {
       const it = view.items[i];
       if (it && it.kind !== 'track') openCol(it);
     });
+    $('spList').addEventListener('contextmenu', e => {
+      const i = li(e); if (i < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      sel = i; $('spList').querySelectorAll('li').forEach(x => x.classList.toggle('sel', +x.dataset.i === i));
+      menu(i, e.clientX, e.clientY);
+    });
+    $('spList').addEventListener('keydown', e => {
+      if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && sel >= 0) { const r = $('spList').querySelector(`li[data-i="${sel}"]`).getBoundingClientRect(); menu(sel, r.left + 30, r.bottom); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key.toLowerCase() === 'q' && sel >= 0) { encolar(view.items[sel]); e.preventDefault(); e.stopPropagation(); }
+    });
+    document.addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target)) cerrarMenu(); }, true);
+    $('spList').addEventListener('scroll', cerrarMenu);
+    deslizar($('spList'));
     $('spList').addEventListener('dblclick', e => { const i = li(e); if (i >= 0 && view.items[i] && view.items[i].kind === 'track') playIndex(i); });
     $('spList').addEventListener('keydown', e => { if (e.key === 'Enter' && sel >= 0) { playIndex(sel); e.stopPropagation(); } });
     $('spList').addEventListener('scroll', () => { const l = $('spList'); if (l.scrollTop + l.clientHeight > l.scrollHeight - 40) more(gen); });
@@ -315,5 +436,5 @@ const Spot = (() => {
     schedulePoll();
   }
 
-  return { init, cmd, volume, canSeek, launch, showLib, connected: () => conectado };
+  return { init, cmd, volume, canSeek, launch, showLib, encolar: i => encolar(view && view.items[i]), menu, connected: () => conectado };
 })();
