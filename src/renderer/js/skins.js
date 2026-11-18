@@ -726,6 +726,7 @@ SKINS.tubo = {
         </div>
       </div>
     </div>
+    <div class="tg-banner" aria-hidden="true"><b></b></div>
     <div class="tg-ord" data-tg="ord"><b>1</b><i>º</i></div>
     <div class="tg-legend"><span class="tg-ga">A</span>ELEGIR ${T('go:now', 'B', 'tg-gb', 'Volver a la carrera')}VOLVER</div>
   </div>
@@ -775,6 +776,16 @@ SKINS.tubo = {
       const lvl = Math.min(1, a.level * 1.6 + a.pulse * .25);
       document.querySelectorAll('.tg-seg>i').forEach(x => x.style.width = Math.round(lvl * 100) + '%');
       el.querySelector('.tg-gauge').classList.toggle('max', a.pulse > .6);
+      // avisos de carrera
+      let aviso = '', tipo = '';
+      const lapN = Math.min(3, Math.floor(f * 3) + 1);
+      if (n.dur > 12 && n.playing) {
+        if (pos < .7) aviso = '3'; else if (pos < 1.4) aviso = '2'; else if (pos < 2.1) aviso = '1'; else if (pos < 3) { aviso = '¡YA!'; tipo = 'go'; }
+        else if (n.dur - pos < 3.5) { aviso = 'META'; tipo = 'meta'; }
+        else if (lapN > 1 && (f * 3 - (lapN - 1)) * n.dur / 3 < 2.2) { aviso = lapN === 3 ? '¡ÚLTIMA VUELTA!' : 'VUELTA ' + lapN; tipo = 'vuelta'; }
+      }
+      const ban = el.querySelector('.tg-banner');
+      if (ban.dataset.t !== aviso) { ban.dataset.t = aviso; ban.dataset.k = tipo; ban.firstChild.textContent = aviso; ban.classList.remove('on'); if (aviso) { void ban.offsetWidth; ban.classList.add('on'); } }
     };
     SKINS.tubo._raf = requestAnimationFrame(tick);
   }

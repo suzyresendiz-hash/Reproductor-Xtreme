@@ -383,7 +383,7 @@ function buildOptions() {
     if (el.classList.contains('rng')) paintRange(el);
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
-  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('sceneAuto', 'sceneAuto', 'checked');
+  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
   root.dataset.beatfx = setting('beatFx') ? 'on' : 'off';
   bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });

@@ -1293,3 +1293,11 @@ button svg{pointer-events:none}
 .tgm-ctl .tg-btn{width:32px;height:28px;font-size:11px}
 .tgm-ctl .tg-play{width:44px;height:36px;font-size:15px}
 .tgm-ctl .tg-cap{margin:0}
+
+.tg-banner{position:absolute;left:92px;right:12px;top:34%;z-index:6;display:grid;place-items:center;pointer-events:none}
+.tg-banner b{opacity:0;font:900 64px "Arial Black",Arial;font-style:italic;color:#fff;-webkit-text-stroke:2px #000;text-shadow:4px 4px 0 #c81e28,0 0 24px rgba(255,74,82,.6);letter-spacing:2px;transform:skewX(-12deg)}
+.tg-banner.on b{animation:tgban 1s cubic-bezier(.2,1.6,.4,1) forwards}
+.tg-banner[data-k=go] b{color:#f2e020;text-shadow:4px 4px 0 #1fa04a,0 0 30px rgba(242,224,32,.7)}
+.tg-banner[data-k=vuelta] b{font-size:44px;padding:4px 30px;background:linear-gradient(90deg,transparent,rgba(20,22,28,.85) 15% 85%,transparent)}
+.tg-banner[data-k=meta] b{padding:2px 30px;color:#fff;background:conic-gradient(#000 0 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/28px 28px;-webkit-text-stroke:3px #000;text-shadow:0 0 0 transparent,4px 4px 0 #c81e28}
+@keyframes tgban{0%{opacity:0;transform:skewX(-12deg) scale(2.2)}40%{opacity:1;transform:skewX(-12deg) scale(1)}85%{opacity:1}100%{opacity:.9;transform:skewX(-12deg) scale(1)}}

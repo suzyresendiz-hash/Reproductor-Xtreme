@@ -75,3 +75,14 @@ TEMA TUBO GP (nuevo)
 - El turbo y los km/h se mueven con la música. Cada canción cambia el ambiente
   (fábrica, megaciudad o bosque gigante). La escena "Pista de tubos" también se
   puede usar en cualquier otro tema y en pantalla completa.
+
+MOTOR GRÁFICO DE LA PISTA (nuevo)
+- Texturas con relieve, metal y vidrio que reflejan el cielo, sol con nubes, niebla de
+  distancia y brillo en las luces.
+- Tres mundos completos alrededor de la pista: fábrica al atardecer (chimeneas con humo,
+  torres de enfriamiento, grúas), megaciudad (rascacielos de vidrio, tráfico aéreo,
+  balizas) y bosque gigante (árboles enormes, rayos de sol, bruma).
+- La cámara cambia de toma al ritmo: dentro del tubo, persecución por fuera y pasada aérea.
+- En el tema Tubo GP: cuenta regresiva 3-2-1-¡YA!, avisos de vuelta y META.
+- Opciones > Calidad gráfica: Baja, Media (recomendada) o Alta. Además se ajusta solo
+  si el equipo se pone lento.

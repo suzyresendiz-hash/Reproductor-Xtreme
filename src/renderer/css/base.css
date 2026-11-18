@@ -134,4 +134,4 @@ svg{width:1em;height:1em;fill:currentColor;flex:none}
 .fscene.on{opacity:1}
 [data-beatfx=on] .scr::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 calc(var(--beat,0) * 46px) var(--v1),inset 0 0 calc(var(--beat,0) * 12px) var(--v3);opacity:var(--beat,0)}
 [data-beatfx=on] [data-act=play].on{filter:brightness(calc(1 + var(--beat,0) * .35))}
-[data-beatfx=on] #full::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 calc(var(--beat,0) * 140px) var(--v1);opacity:var(--beat,0)}
+[data-beatfx=on] #full::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 calc(var(--beat,0) * 80px) var(--v1);opacity:calc(var(--beat,0) * .55)}
