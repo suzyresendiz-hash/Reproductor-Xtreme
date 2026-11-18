@@ -690,3 +690,92 @@ SKINS.nave = {
   mini: `
 <div class="nvm" data-grab><div class="nv-eye nvm-eye"><canvas data-vis data-vis-type="circulo" data-vis-r=".3" data-vis-l=".18" data-vis-n="40"></canvas><div class="nv-iris scr cover nvm-iris"><img data-art alt=""></div></div><div class="nvm-r"><div class="nv-title" data-marquee><span></span></div><div class="nv-ctl">${B('prev', 'prev', 'nv-b', 'Anterior')}${B('play', 'play', 'nv-play nvm-play', 'Reproducir')}${B('next', 'next', 'nv-b', 'Siguiente')}${B('normal', 'restore', 'nv-s', 'Volver')}</div></div></div>`
 };
+
+/* ───────────────────────────── Tubo GP: HUD de carrera futurista dentro de un tubo ───────────────────────────── */
+const TG_PISTA = 'M50 130 L50 104 C50 92 30 92 26 80 C22 66 40 60 36 46 C32 32 14 34 16 20 C18 8 38 6 46 14 C54 22 60 32 72 28 C84 24 92 36 86 48 C78 62 62 58 62 72 C62 86 82 86 82 102 C82 120 64 116 62 130 C60 138 50 138 50 130 Z';
+const TG_MAPA = `<svg viewBox="0 0 100 140" aria-hidden="true"><path class="tg-road" d="${TG_PISTA}"/><path class="tg-done" d="${TG_PISTA}"/><rect class="tg-goal" x="44" y="118" width="12" height="4"/><circle class="tg-rv r1" r="3.4"/><circle class="tg-rv r2" r="3.4"/><circle class="tg-rv r3" r="3.4"/><circle class="tg-me" r="5"/></svg>`;
+SKINS.tubo = {
+  name: 'Tubo GP', drawer: 'right', start: 'now', scene: 'tubo',
+  card: 'linear-gradient(135deg,#c81e28 0 30%,#f2f2f2 30% 38%,#1a1d24 38% 68%,#f2c018 68% 74%,#1a1d24 74%)',
+  html: `
+<div class="tg">
+  <header class="tg-top" data-grab>
+    <div class="tg-logo"><b>TUBO</b><i>GP</i><small>CAMPEONATO DE FÓRMULA SONORA</small></div>
+    <span class="tg-chev" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="grow"></span>
+    ${B('min', 'minus', 'tg-cap', 'Minimizar')}${B('mini', 'mini', 'tg-cap', 'Miniatura')}${B('close', 'x', 'tg-cap x', 'Cerrar')}
+  </header>
+  <div class="tg-tv">
+    ${SCR('tg-scr', 'data-scene="tubo" data-over="no" data-vis-type="espectro"')}
+    <div class="tg-total"><small>TIEMPO</small><b data-tg="race">00'00"00</b></div>
+    <nav class="tg-rank">
+      ${T('go:now', ic('full') + '<b>1</b>', 'tg-card', 'Carrera')}
+      ${T('go:list', ic('list') + '<b>2</b>', 'tg-card', 'Biblioteca')}
+      ${T('go:eq', ic('eq') + '<b>3</b>', 'tg-card', 'Ecualizador')}
+      ${T('go:opt', ic('gear') + '<b>4</b>', 'tg-card', 'Opciones')}
+    </nav>
+    <div class="tg-pages" data-slot="pages" data-pages="list,eq,opt">
+      <div class="tg-now" data-page="now">
+        <div class="tg-lap"><small>VUELTA</small><b data-tg="lap">1</b><i>/3</i></div>
+        <div class="tg-map" title="Toca el circuito para ir a esa parte de la canción">${TG_MAPA}</div>
+        <div class="tg-volbar" title="Volumen"><span class="tg-arrow"></span><input type="range" class="rng v" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span class="tg-flag"></span></div>
+        <div class="tg-boost">
+          <div class="tg-tokens">${B('shuffle', 'shuf', 'tg-tok', 'Aleatorio')}${B('repeat', 'rep', 'tg-tok', 'Repetir')}${B('mute', 'vol', 'tg-tok', 'Silencio')}</div>
+          <div class="tg-gauge"><span class="tg-b">T</span><small>TURBO</small><div class="tg-seg"><i></i></div></div>
+          <div class="tg-speed"><b data-tg="speed">0</b><small>km/h</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="tg-ord" data-tg="ord"><b>1</b><i>º</i></div>
+    <div class="tg-legend"><span class="tg-ga">A</span>ELEGIR ${T('go:now', 'B', 'tg-gb', 'Volver a la carrera')}VOLVER</div>
+  </div>
+  <footer class="tg-deck">
+    <div class="tg-title"><span data-marquee><span></span></span><em data-show="time2"></em></div>
+    <div class="tg-seek"><span class="tg-ar l"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span class="tg-ar"></span></div>
+    <div class="tg-ctl">${B('prev', 'prev', 'tg-btn', 'Anterior')}${B('play', 'play', 'tg-play', 'Reproducir')}${B('stop', 'stop', 'tg-btn', 'Detener')}${B('next', 'next', 'tg-btn', 'Siguiente')}<span class="tg-sep"></span>${B('open', 'eject', 'tg-btn s', 'Abrir archivos')}${B('full', 'full', 'tg-btn s', 'Pantalla completa')}</div>
+  </footer>
+</div>`,
+  mini: `
+<div class="tgm" data-grab>
+  <div class="tg-lap tgm-lap"><small>VUELTA</small><b data-tg="lap">1</b><i>/3</i></div>
+  <div class="tgm-mid"><div class="tg-title"><span data-marquee><span></span></span><em data-show="time2"></em></div><div class="tg-seg tgm-seg"><i></i></div></div>
+  <div class="tgm-ctl">${B('prev', 'prev', 'tg-btn', 'Anterior')}${B('play', 'play', 'tg-play', 'Reproducir')}${B('next', 'next', 'tg-btn', 'Siguiente')}${B('normal', 'restore', 'tg-cap', 'Volver')}</div>
+</div>`,
+  init(el) {
+    // el mapa del circuito: el punto rojo es la canción; tocar el mapa adelanta o regresa
+    const road = el.querySelector('.tg-road'), largo = road.getTotalLength(), pts = [];
+    for (let i = 0; i <= 240; i++) pts.push(road.getPointAtLength(largo * i / 240));
+    const svg = el.querySelector('.tg-map svg');
+    svg.addEventListener('click', e => {
+      const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      let mejor = 0, d = 1e9; pts.forEach((r, i) => { const dd = (r.x - q.x) ** 2 + (r.y - q.y) ** 2; if (dd < d) { d = dd; mejor = i; } });
+      Player.seekFrac(mejor / 240);
+    });
+    const done = el.querySelector('.tg-done'); done.style.strokeDasharray = largo; 
+    const en = f => pts[Math.round((((f % 1) + 1) % 1) * 240)];
+    cancelAnimationFrame(SKINS.tubo._raf);
+    const p2 = n => String(Math.floor(n)).padStart(2, '0');
+    let vel = 0;
+    const tick = t => {
+      if (root.dataset.theme !== 'tubo') return;
+      SKINS.tubo._raf = requestAnimationFrame(tick);
+      const n = Player.now(), f = n.dur ? Math.min(1, n.pos / n.dur) : 0, a = Vis.audio || { level: 0, pulse: 0 };
+      const me = en(f); el.querySelector('.tg-me').setAttribute('cx', me.x); el.querySelector('.tg-me').setAttribute('cy', me.y);
+      done.style.strokeDashoffset = largo * (1 - f);
+      el.querySelectorAll('.tg-rv').forEach((c, i) => { const r = en(f + .03 + i * .035 + Math.sin(t / 1800 + i * 2) * .02); c.setAttribute('cx', r.x); c.setAttribute('cy', r.y); });
+      vel += ((n.playing ? 180 + a.level * 420 + a.pulse * 90 : 0) - vel) * .08;
+      const pos = n.pos || 0, txt = {
+        race: `${p2(pos / 60)}'${p2(pos % 60)}"${p2((pos * 100) % 100)}`,
+        lap: String(Math.min(3, Math.floor(f * 3) + 1)), speed: String(Math.round(vel))
+      };
+      document.querySelectorAll('[data-tg]').forEach(x => { const k = x.dataset.tg; if (txt[k] != null && x.textContent !== txt[k]) x.textContent = txt[k]; });
+      const ord = el.querySelector('[data-tg=ord]'), num = n.index >= 0 ? n.index + 1 : 1;
+      if (ord.firstChild.textContent !== String(num) || ord.dataset.c == null) { ord.firstChild.textContent = num; ord.dataset.c = (num - 1) % 4; }
+      const lvl = Math.min(1, a.level * 1.6 + a.pulse * .25);
+      document.querySelectorAll('.tg-seg>i').forEach(x => x.style.width = Math.round(lvl * 100) + '%');
+      el.querySelector('.tg-gauge').classList.toggle('max', a.pulse > .6);
+    };
+    SKINS.tubo._raf = requestAnimationFrame(tick);
+  }
+};

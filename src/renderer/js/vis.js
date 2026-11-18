@@ -213,7 +213,7 @@ const Vis = (() => {
     let W = 0, H = 0;
     const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
     const tope = mode === 'full' ? 1600 : 900, k = Math.min(1, tope / W, (tope * .6) / H);
-    const gl = window.Scenes.render(setting('scene'), audio, W * k, H * k, colors({ dataset: {} }));
+    const gl = window.Scenes.render((mode !== 'full' && lista[0].dataset.scene) || setting('scene'), audio, W * k, H * k, colors({ dataset: {} }));
     if (!gl) return;
     lista.forEach((cv, i) => {
       const [w, h, d] = tam[i], x = cv.getContext('2d');
@@ -221,7 +221,7 @@ const Vis = (() => {
       x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh);
       // en la pantalla del tema, el visualizador elegido queda como una franja suave abajo
       const tipo = setting('vt');
-      if (mode !== 'full' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
+      if (mode !== 'full' && cv.dataset.over !== 'no' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
     });
   }
   return {

@@ -1169,3 +1169,127 @@ button svg{pointer-events:none}
 .gcm-ctl{display:flex;align-items:center;gap:6px}
 .gcm-a{position:static;width:46px;height:46px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;color:#fff;font-size:18px;background:radial-gradient(circle at 40% 30%,#9affc8,#0fa35c 70%);box-shadow:0 3px 0 #0a6b3c}
 .ip-vis{width:100%;height:26px;margin-top:2px}
+
+/* ───────────── Tubo GP ───────────── */
+[data-theme=tubo]{
+ --font:"Segoe UI","Arial",sans-serif;
+ --p-font:"Segoe UI",Arial,sans-serif;--p-bg:transparent;--p-ink:#eaf6f8;--p-muted:#8fb4bc;--p-edge:#2c5a66;--p-field:rgba(2,14,18,.75);--p-sel:#2a6fb0;--p-sel-ink:#fff;--p-accent:#5fd4e8;--p-rad:2px;
+ --p-btn-bg:linear-gradient(#5a6068,#2a2e36);--p-btn-ink:#fff;--p-btn-bd:1px solid #9aa0aa;--p-btn-rad:2px;--p-btn-sh:inset 0 1px 0 rgba(255,255,255,.25);
+ --rng-h:6px;--rng-bg:#1a2a30;--rng-fill:linear-gradient(90deg,#7a3ad8,#d8b0ff);--rng-rad:1px;--th-w:12px;--th-h:16px;--th-rad:2px;--th-bg:linear-gradient(#fff,#c8ccd4);--th-bd:2px solid #c81e28;--th-sh:0 0 6px #c81e28;
+ --dw-w:380px;--dw-h:520px;--dw-gap:10px;--dw-bg:rgba(4,20,24,.95);--dw-bd:2px solid #5a6068;--dw-rad:4px 22px 4px 22px;--dw-head-bg:linear-gradient(90deg,#c81e28 0 60%,#1a1d24 60%);--dw-head-ink:#fff;--dw-head-h:28px;--dw-sh:0 10px 30px rgba(0,0,0,.6);
+ --v1:#b070ff;--v2:#f2c018;--v3:#ffffff;
+ --mg-bg:linear-gradient(#3a3e46,#15171c);--mg-ink:#fff;--mg-bd:2px solid #9aa0aa;--mg-rad:6px 22px;--mg-play:linear-gradient(135deg,#ff4a52,#a8121c);
+ --desk:repeating-linear-gradient(115deg,rgba(242,192,24,.08) 0 18px,transparent 18px 36px),radial-gradient(ellipse at 50% 120%,#0f5560,transparent 60%),linear-gradient(#03161a,#062a30);
+ --task-bg:linear-gradient(#2a2e36,#0d0f13);--start-bg:linear-gradient(135deg,#ff4a52,#a8121c);--start-rad:2px 14px;--start-font:italic 900 13px "Arial Black",Arial;--taskbtn-bg:rgba(95,212,232,.12);--tray-bg:transparent}
+.tg{width:780px;display:flex;flex-direction:column;filter:drop-shadow(0 14px 26px rgba(0,0,0,.6));font-family:"Segoe UI",Arial,sans-serif}
+/* barra superior con franjas de pista */
+.tg-top{position:relative;height:40px;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;margin:0 30px -2px 0;background:linear-gradient(#3a3e46,#15171c);border:2px solid #9aa0aa;border-bottom:0;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 100%,0 100%);border-radius:10px 0 0 0;color:#fff}
+.tg-top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(-45deg,#f2c018 0 10px,#111 10px 20px)}
+.tg-logo{display:flex;align-items:baseline;gap:3px;transform:skewX(-14deg)}
+.tg-logo b{font:900 22px "Arial Black",Arial;letter-spacing:1px;color:#fff;-webkit-text-stroke:1px #000;text-shadow:3px 3px 0 #c81e28}
+.tg-logo i{font:900 22px "Arial Black",Arial;font-style:normal;color:#c81e28;-webkit-text-stroke:1px #fff}
+.tg-logo small{margin-left:10px;font:700 9px Arial;letter-spacing:2px;color:#9aa0aa}
+.tg-chev{display:flex;gap:2px;margin-left:8px}
+.tg-chev i{width:10px;height:14px;background:#c81e28;clip-path:polygon(100% 0,40% 50%,100% 100%,60% 100%,0 50%,60% 0);animation:tgch 1.2s infinite}
+.tg-chev i:nth-child(2){animation-delay:.1s}.tg-chev i:nth-child(3){animation-delay:.2s}.tg-chev i:nth-child(4){animation-delay:.3s}.tg-chev i:nth-child(5){animation-delay:.4s}.tg-chev i:nth-child(6){animation-delay:.5s}
+@keyframes tgch{0%,60%{opacity:.25}30%{opacity:1}}
+.tg-cap{width:28px;height:22px;display:grid;place-items:center;padding:0;border:1px solid #9aa0aa;background:linear-gradient(#5a6068,#2a2e36);color:#fff;font-size:11px;transform:skewX(-14deg);margin-bottom:6px}
+.tg-cap.x{background:linear-gradient(#ff4a52,#a8121c)}
+.tg-cap:hover{filter:brightness(1.3)}
+/* pantalla de la carrera */
+.tg-tv{position:relative;height:430px;border:2px solid #9aa0aa;background:#000;overflow:hidden;border-radius:0 10px 0 0;box-shadow:inset 0 0 0 3px #15171c}
+.tg-scr{position:absolute;inset:0;border-radius:0}
+.tg-scr canvas{width:100%;height:100%}
+.tg-scr img[data-art]{display:none}
+.tg-tv b,.tg-tv i,.tg-tv small{font-style:normal}
+.tg-total{position:absolute;left:12px;top:8px;z-index:4;display:flex;flex-direction:column;line-height:1;transform:skewX(-10deg);pointer-events:none}
+.tg-total small{font:900 15px "Arial Black",Arial;color:#fff;-webkit-text-stroke:.6px #000;letter-spacing:1px;text-shadow:2px 2px 0 rgba(0,0,0,.6)}
+.tg-total b{padding:2px 10px 2px 22px;margin-left:-12px;font:900 22px "Arial Black",Arial;color:#fff;letter-spacing:1px;background:linear-gradient(90deg,rgba(40,40,46,.85),rgba(40,40,46,.35));-webkit-text-stroke:.6px #000;clip-path:polygon(0 0,100% 0,92% 100%,0 100%)}
+/* tarjetas de posición = menú */
+.tg-rank{position:absolute;left:12px;top:72px;z-index:5;display:flex;flex-direction:column;gap:8px}
+.tg-card{position:relative;width:66px;height:52px;display:grid;place-items:center;padding:0;border:2px solid rgba(255,255,255,.35);border-radius:10px;background:rgba(40,44,52,.72);color:#dfe6ee;font-size:22px;box-shadow:inset 0 0 0 1px #000}
+.tg-card svg{width:30px;height:24px;filter:drop-shadow(1px 1px 0 #000)}
+.tg-card b{position:absolute;right:5px;bottom:1px;font:italic 900 15px "Arial Black",Arial;color:#fff;-webkit-text-stroke:.5px #000}
+.tg-card:hover{background:rgba(70,76,88,.85)}
+.tg-card[aria-current=true]{background:linear-gradient(135deg,rgba(200,30,40,.9),rgba(120,10,18,.85));border-color:#fff;box-shadow:0 0 12px rgba(255,74,82,.8)}
+/* páginas: la carrera y los menús encima */
+.tg-pages{position:absolute;left:92px;right:12px;top:10px;bottom:10px;z-index:3;display:flex}
+.tg-pages>*{flex:1;min-width:0}
+.tg-now{position:relative;pointer-events:none}
+.tg-now>*{pointer-events:auto}
+.tg-lap{position:absolute;right:0;top:0;display:flex;align-items:center;gap:4px;transform:skewX(-10deg)}
+.tg-lap small{font:900 15px "Arial Black",Arial;color:#fff;-webkit-text-stroke:.6px #000;text-shadow:2px 2px 0 rgba(0,0,0,.6)}
+.tg-lap b,.tg-lap i{font:900 34px "Arial Black",Arial;color:#fff;-webkit-text-stroke:1px #000;line-height:1}
+.tg-lap b{padding:0 6px 0 18px;background:rgba(40,40,46,.75);clip-path:polygon(18% 0,100% 0,100% 100%,18% 100%,0 50%)}
+.tg-lap i{font-size:28px;padding:0 16px 0 2px;background:rgba(40,40,46,.75);clip-path:polygon(0 0,82% 0,100% 50%,82% 100%,0 100%)}
+.tg-map{position:absolute;right:46px;top:64px;width:100px;height:140px;cursor:pointer}
+.tg-map svg{width:100%;height:100%;overflow:visible}
+.tg-road{fill:none;stroke:rgba(255,255,255,.95);stroke-width:3.4;stroke-linejoin:round;filter:drop-shadow(0 0 2px #000)}
+.tg-done{fill:none;stroke:#5a8cff;stroke-width:3.4;stroke-dasharray:1000;stroke-linejoin:round}
+.tg-goal{fill:#fff;stroke:#000;stroke-width:.6}
+.tg-me{fill:#ff3a40;stroke:#fff;stroke-width:1.4;filter:drop-shadow(0 0 3px #ff3a40)}
+.tg-rv{stroke:#fff;stroke-width:1}.tg-rv.r1{fill:#7a3ad8}.tg-rv.r2{fill:#2ab8e8}.tg-rv.r3{fill:#e8c020}
+.tg-volbar{position:absolute;right:6px;top:52px;width:26px;height:200px;display:flex;flex-direction:column;align-items:center}
+.tg-arrow{width:0;height:0;border:7px solid transparent;border-bottom:12px solid #fff;border-top:0;filter:drop-shadow(0 0 1px #000)}
+.tg-volbar .rng.v{flex:1;height:auto;--rng-h:4px;--rng-bg:#fff;--rng-fill:#ff3a40;--th-w:16px;--th-h:16px;--th-rad:50%;--th-bg:radial-gradient(circle at 40% 35%,#fff,#ff3a40 55%,#a8121c);--th-bd:2px solid #fff}
+.tg-flag{width:16px;height:10px;background:conic-gradient(#000 0 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/8px 5px;border:1px solid #fff}
+/* panel turbo */
+.tg-boost{position:absolute;right:0;bottom:0;width:270px}
+.tg-tokens{display:flex;justify-content:flex-end;gap:4px;margin:0 6px 4px 0}
+.tg-tok{width:30px;height:30px;display:grid;place-items:center;padding:0;border:2px solid #fff;border-radius:50%;background:radial-gradient(circle at 40% 35%,#8a8e96,#3a3e46);color:#fff;font-size:12px;box-shadow:0 0 0 1px #000}
+.tg-tok[aria-pressed=true]{background:radial-gradient(circle at 40% 35%,#ff6a70,#a8121c);box-shadow:0 0 8px #ff3a40,0 0 0 1px #000}
+.tg-gauge{position:relative;height:30px;display:flex;align-items:center;gap:6px;padding:0 10px 0 40px;background:linear-gradient(#d0d3d8,#8a8e96);border:2px solid #4a4e56;border-radius:16px 4px 4px 4px;box-shadow:inset 0 1px 0 #fff}
+.tg-b{position:absolute;left:-4px;top:-6px;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6a70,#a8121c);border:2px solid #fff;font:italic 900 20px "Arial Black",Arial;color:#fff;box-shadow:0 0 0 1px #000}
+.tg-gauge small{font:italic 900 9px Arial;color:#222;letter-spacing:.5px}
+.tg-seg{flex:1;height:14px;background:repeating-linear-gradient(90deg,#3a4250 0 9px,#1a1e26 9px 11px);border:1px solid #222;overflow:hidden}
+.tg-seg>i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#f2e020 0 9px,transparent 9px 11px);transition:width .08s}
+.tg-gauge.max .tg-seg>i{background:repeating-linear-gradient(90deg,#ff4a52 0 9px,transparent 9px 11px)}
+.tg-gauge.max .tg-b{box-shadow:0 0 14px #ff3a40,0 0 0 1px #000}
+.tg-speed{display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin:3px 0 0 40px;padding:2px 12px;background:linear-gradient(#5a5e66,#2a2e36);border:2px solid #9aa0aa;border-radius:4px 4px 14px 4px;transform:skewX(-8deg)}
+.tg-speed b{font:900 26px "Arial Black",Arial;color:#fff;letter-spacing:2px;line-height:1.1}
+.tg-speed small{font:italic 900 13px Arial;color:#fff}
+/* número de canción gigante */
+.tg-ord{position:absolute;left:14px;bottom:8px;z-index:4;display:flex;align-items:flex-start;transform:skewX(-14deg);pointer-events:none;--c:#5ac83a}
+.tg-ord[data-c="0"]{--c:#e83a3a}.tg-ord[data-c="1"]{--c:#2a8be0}.tg-ord[data-c="2"]{--c:#e8c020}
+.tg-ord b{font:900 64px "Arial Black",Arial;line-height:.9;color:var(--c);-webkit-text-stroke:2px #fff;text-shadow:3px 3px 0 rgba(0,0,0,.55)}
+.tg-ord i{font:900 30px "Arial Black",Arial;color:var(--c);-webkit-text-stroke:1.5px #fff}
+/* menús (Biblioteca, Ecualizador, Opciones) como pantallas de selección */
+.tg-pages>.panel{position:relative;padding:44px 14px 40px;background:linear-gradient(90deg,rgba(4,26,30,.93),rgba(6,36,42,.88)),repeating-linear-gradient(0deg,transparent 0 22px,rgba(95,212,232,.06) 22px 23px);border:1px solid rgba(95,212,232,.35);overflow:hidden}
+.tg-pages>.panel::before{content:attr(data-title);position:absolute;left:14px;top:6px;font:400 26px "Segoe UI Light","Segoe UI",Arial;letter-spacing:4px;text-transform:uppercase;color:#fff;text-shadow:0 0 10px rgba(95,212,232,.6)}
+.tg-pages>.panel::after{content:"";position:absolute;right:-60px;top:-40px;width:260px;height:260px;border-radius:50%;border:18px solid rgba(95,212,232,.06);box-shadow:0 0 0 30px rgba(95,212,232,.03);pointer-events:none}
+[data-theme=tubo] .tg-pages .pbtn,[data-theme=tubo] .tg-pages button:not(.tg-card){font-style:normal}
+[data-theme=tubo] .tg-pages li[aria-selected=true],[data-theme=tubo] .tg-pages .cur{background:#2a6fb0;color:#fff}
+.tg-legend{position:absolute;right:20px;bottom:18px;z-index:6;display:none;align-items:center;gap:6px;font:700 12px Arial;letter-spacing:1px;color:#fff}
+[data-page]:not([data-page=now]) .tg-legend{display:flex}
+.tg-ga,.tg-gb{width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;font:900 11px Arial;color:#fff}
+.tg-ga{background:#1fa04a}.tg-gb{margin-left:10px;background:#c81e28;cursor:pointer}
+[data-page]:not([data-page=now]) .tg-ord,[data-page]:not([data-page=now]) .tg-total{opacity:.25}
+/* cubierta inferior de metal */
+.tg-deck{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:6px 14px;align-items:center;padding:10px 16px 12px;margin-top:-2px;background:linear-gradient(#c8ccd2,#8e939c 60%,#6a6f78);border:2px solid #3a3e46;border-top:6px solid transparent;border-image:none;border-radius:0 0 22px 22px;box-shadow:inset 0 2px 0 #eef0f3;position:relative}
+.tg-deck::before{content:"";position:absolute;left:0;right:0;top:-6px;height:6px;background:repeating-linear-gradient(-45deg,#c81e28 0 10px,#fff 10px 20px)}
+.tg-title{grid-column:1;display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;background:linear-gradient(#1a1d24,#2e323a);border:2px solid #4a4e56;border-radius:3px 14px 3px 14px;color:#fff;font:italic 700 14px "Segoe UI",Arial;overflow:hidden}
+.tg-title>span{flex:1;min-width:0}
+.tg-title em{font:900 14px "Arial Black",Arial;font-style:normal;color:#f2c018}
+.tg-seek{grid-column:1;display:flex;align-items:center;gap:8px}
+.tg-seek .rng{flex:1;--rng-h:8px;--rng-bg:#2a2e36;--rng-bd:1px solid #111}
+.tg-ar{width:46px;height:12px;background:repeating-linear-gradient(90deg,#c81e28 0 6px,transparent 6px 9px);clip-path:polygon(0 0,80% 0,100% 50%,80% 100%,0 100%)}
+.tg-ar.l{transform:scaleX(-1)}
+.tg-ctl{grid-column:2;grid-row:1/3;display:flex;align-items:center;gap:6px}
+.tg-btn{width:40px;height:34px;display:grid;place-items:center;padding:0;border:2px solid #2a2e36;background:linear-gradient(#5a6068,#22262e);color:#fff;font-size:14px;clip-path:polygon(18% 0,100% 0,82% 100%,0 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.tg-btn.s{width:34px;height:28px;font-size:12px}
+.tg-btn:hover{background:linear-gradient(#7a8088,#3a3e46)}
+.tg-play{width:66px;height:50px;display:grid;place-items:center;padding:0;border:0;background:linear-gradient(135deg,#ff5a62,#c81e28 55%,#7a0a12);color:#fff;font-size:22px;clip-path:polygon(16% 0,100% 0,84% 100%,0 100%);filter:drop-shadow(0 2px 0 #000)}
+.tg-play.on{background:linear-gradient(135deg,#ff8a90,#e82a34 55%,#8a0a14)}
+.tg-sep{width:2px;height:30px;margin:0 2px;background:#4a4e56}
+/* miniatura */
+.tgm{width:470px;height:64px;display:flex;align-items:center;gap:8px;padding:0 10px;background:linear-gradient(#3a3e46,#15171c);border:2px solid #9aa0aa;border-radius:6px 26px 6px 26px;box-shadow:0 8px 18px rgba(0,0,0,.5);position:relative;overflow:hidden}
+.tgm::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:repeating-linear-gradient(-45deg,#f2c018 0 8px,#111 8px 16px)}
+.tgm-lap{position:static;transform:skewX(-10deg)}
+.tgm-lap small{font-size:9px}.tgm-lap b,.tgm-lap i{font-size:22px}.tgm-lap i{font-size:18px}
+.tgm-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tgm-mid .tg-title{height:24px;font-size:12px}
+.tgm-seg{flex:none;height:8px}
+.tgm-ctl{display:flex;align-items:center;gap:4px}
+.tgm-ctl .tg-btn{width:32px;height:28px;font-size:11px}
+.tgm-ctl .tg-play{width:44px;height:36px;font-size:15px}
+.tgm-ctl .tg-cap{margin:0}

@@ -66,3 +66,12 @@ ESCENAS 3D Y EFECTOS (nuevo)
 - Se ven en la pantalla de los temas grandes y en pantalla completa (F11 o doble clic).
 - Tecla V: siguiente escena. También puede cambiar sola con cada canción.
 - "Destellos al ritmo": las pantallas y el botón de reproducir brillan con cada golpe.
+
+TEMA TUBO GP (nuevo)
+- Un reproductor con forma de HUD de carrera futurista dentro de tubos.
+- Las tarjetas 1-4 de la izquierda abren Carrera, Biblioteca, Ecualizador y Opciones.
+- El mapa del circuito es la barra de avance: toca cualquier punto para ir ahí.
+- La canción se divide en 3 vueltas; la barra vertical derecha es el volumen.
+- El turbo y los km/h se mueven con la música. Cada canción cambia el ambiente
+  (fábrica, megaciudad o bosque gigante). La escena "Pista de tubos" también se
+  puede usar en cualquier otro tema y en pantalla completa.

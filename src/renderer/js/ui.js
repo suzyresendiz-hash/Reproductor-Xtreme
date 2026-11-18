@@ -201,6 +201,7 @@ function refresh() {
     if (n.art) { const im = new Image(); im.onload = () => Vis.setCover(im); im.src = n.art; } else Vis.setCover(null);
     if (window.Scenes) window.Scenes.setCover(n.art);
   }
+  if (window.Scenes && n.title) window.Scenes.setTrack(n.index + '|' + n.title);
   if (XP) { const k = n.playing + '|' + line; if (k !== refresh.sent) { refresh.sent = k; XP.state({ playing: n.playing, title: line }); } }
 }
 App.on('change', refresh);
@@ -217,7 +218,11 @@ function knobAngle(k, n, frac) {
 /* ======================= Acciones de los botones ======================= */
 function act(a, el, e) {
   if (a.startsWith('go:')) return go(a.slice(3));
-  if (a.startsWith('theme:')) return renderSkin(a.slice(6));
+  if (a.startsWith('theme:')) {
+    const id = a.slice(6);
+    if (SKINS[id] && SKINS[id].scene && setting('scene') !== 'ninguna') { setting('scene', SKINS[id].scene); const sel = $('scene'); if (sel) sel.value = SKINS[id].scene; }
+    return renderSkin(id);
+  }
   switch (a) {
     case 'play': return Player.toggle();
     case 'pause': return Player.pause();
