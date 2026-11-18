@@ -429,6 +429,26 @@ export function crearPista(ctx) {
     scene.add(m, marcoA); anuncios.push(m);
   }
   let anuncioCon;
+  /* letra de la canción en las pantallas de los pórticos y en algunos anuncios */
+  const letraCv = util.lienzo(1024, 272), letraTex = util.tex(letraCv, { rep: false }), letraAnCv = util.lienzo(512, 256), letraAnTex = util.tex(letraAnCv, { rep: false });
+  let letraVer = -1, hayLetra = false;
+  function pintarLetra(l) {
+    const ajustarF = (x, t, f, max) => { x.font = `italic 900 ${f}px Arial Black, Arial`; const m = x.measureText(t).width; if (m > max) x.font = `italic 900 ${Math.max(18, f * max / m)}px Arial Black, Arial`; };
+    { const x = letraCv.getContext('2d'), W = 1024, H = 272;
+      x.fillStyle = '#05070c'; x.fillRect(0, 0, W, H); x.fillStyle = 'rgba(42,255,224,.06)'; for (let y = 0; y < H; y += 6) x.fillRect(0, y, W, 2);
+      x.strokeStyle = '#ffcf1a'; x.lineWidth = 8; x.strokeRect(6, 6, W - 12, H - 12);
+      x.fillStyle = '#ffcf1a'; x.font = '900 28px Arial'; x.textAlign = 'left'; x.fillText('♪ LETRA', 26, 46);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      ajustarF(x, l.txt, 92, W - 80); x.fillStyle = '#fff'; x.shadowColor = '#2affe0'; x.shadowBlur = 18; x.fillText(l.txt, W / 2, H * .55); x.shadowBlur = 0;
+      if (l.sig) { x.font = '700 34px Arial'; x.fillStyle = 'rgba(255,255,255,.55)'; x.fillText(l.sig.length > 60 ? l.sig.slice(0, 58) + '…' : l.sig, W / 2, H * .86); }
+      letraTex.needsUpdate = true; }
+    { const x = letraAnCv.getContext('2d'), W = 512, H = 256;
+      x.fillStyle = '#c81e28'; x.fillRect(0, 0, W, H); x.fillStyle = '#111'; x.fillRect(14, 14, W - 28, H - 28);
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffd21a'; x.font = '900 22px Arial'; x.fillText('♪ EN VIVO', W / 2, 40);
+      const pal = l.txt.split(' '), lin = ['']; for (const p of pal) { if ((lin[lin.length - 1] + ' ' + p).length > 18 && lin.length < 3) lin.push(p); else lin[lin.length - 1] = (lin[lin.length - 1] + ' ' + p).trim(); }
+      x.fillStyle = '#fff'; lin.forEach((t, i) => { ajustarF(x, t, 50, W - 60); x.fillText(t, W / 2, H / 2 + 14 + (i - (lin.length - 1) / 2) * 54); });
+      letraAnTex.needsUpdate = true; }
+  }
 
   /* ---------- Las naves ---------- */
   const TOTAL = Q.naves;
@@ -733,8 +753,14 @@ export function crearPista(ctx) {
       lente.aberr = .0007 + empuje * .001 + turbo * .0006;
       cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
       if (hechos[mundo].userData.tick) hechos[mundo].userData.tick(dt, au, t, climaAct);
+      const lt = ctx.letra ? ctx.letra() : { v: 0, l: null };
+      if (lt.v !== letraVer) {
+        letraVer = lt.v; const antes = hayLetra; hayLetra = !!(lt.l && lt.l.txt);
+        if (hayLetra) pintarLetra(lt.l);
+        if (antes !== hayLetra) { pantallas.material.map = hayLetra ? letraTex : flechaTex; pantallas.material.needsUpdate = true; anuncioCon = undefined; }
+      }
       const p = portada();
-      if (p !== anuncioCon) { anuncioCon = p; anuncios.forEach((a, i) => { const tx = (p && i % 2 === 0) ? p : a.userData.base; a.material.map = tx; a.material.emissiveMap = tx; a.material.needsUpdate = true; }); }
+      if (p !== anuncioCon || anuncioCon === undefined) { anuncioCon = p; anuncios.forEach((a, i) => { const tx = (hayLetra && i % 3 === 1) ? letraAnTex : (p && i % 2 === 0) ? p : a.userData.base; a.material.map = tx; a.material.emissiveMap = tx; a.material.needsUpdate = true; }); }
     }
   };
 }

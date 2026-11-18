@@ -5,7 +5,7 @@
    y "Reproducir carpeta" pone todo lo de esa carpeta (y lo de adentro).
    Los videos que haya en las carpetas se abren en la pestaña Videos.
 ============================================================================= */
-const Carpetas = (() => {
+const Carpetas = window.Carpetas = (() => {
   let ruta = [];            // pila de carpetas abiertas: [{name, path}]
   let actual = null;        // contenido de la carpeta abierta
   const raices = () => setting('carpetas') || [];

@@ -8,7 +8,7 @@
    cierres la pestaña o pases a mini, el video NO se recarga y puede seguir
    sonando. Al empezar un video se pausa la música, y al revés.
 ============================================================================= */
-const Videos = (() => {
+const Videos = window.Videos = (() => {
   const INICIO = 'https://www.youtube.com/';
   let host, yt = null, vid, modo = 'yt', raf = 0;
 
@@ -90,6 +90,30 @@ const Videos = (() => {
     ul.innerHTML = rs.length ? rs.map((p, i) => `<li data-r="${i}" title="${esc(p)}"><svg><use href="#i-video"/></svg><span class="tt">${esc(p.split(/[\\/]/).pop())}</span></li>`).join('') : '';
   }
 
+  /* ---------- Qué video suena (para el visualizador, la portada y las letras) ---------- */
+  let est = { playing: false };
+  const limpiarTitulo = t => String(t || '').replace(/\s*-\s*YouTube\s*$/i, '').replace(/^\(\d+\)\s*/, '').trim();
+  function partes(t) {
+    const base = t.replace(/\s*[\(\[][^\)\]]*(official|oficial|video|v[ií]deo|lyric|letra|audio|hd|4k|mv|visualizer)[^\)\]]*[\)\]]/ig, '').replace(/\s*\|.*$/, '').trim();
+    const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(base);
+    return m ? { artista: m[1].trim(), cancion: m[2].trim() } : { artista: '', cancion: base };
+  }
+  async function sondear() {
+    try {
+      if (modo === 'loc' && vid.src && !vid.hidden) {
+        const t = $('vTitulo').textContent.replace(/\.[^.]+$/, '');
+        est = { playing: !vid.paused && !vid.ended, title: t, ...partes(t), pos: vid.currentTime, dur: vid.duration || 0, thumb: null, local: true };
+        return;
+      }
+      if (!yt || yt.hidden && !est.playing) { est = { playing: false }; return; }
+      const r = await yt.executeJavaScript("(()=>{const v=document.querySelector('video.html5-main-video')||document.querySelector('video');return {t:document.title,u:location.href,p:v?v.currentTime:0,d:v?v.duration:0,on:!!(v&&!v.paused&&!v.ended&&v.readyState>2)}})()");
+      const id = (/[?&]v=([\w-]{6,})/.exec(r.u) || /youtu\.be\/([\w-]{6,})/.exec(r.u) || /\/shorts\/([\w-]{6,})/.exec(r.u) || [])[1];
+      const t = limpiarTitulo(r.t);
+      est = { playing: !!(r.on && id), title: t, ...partes(t), pos: r.p || 0, dur: isFinite(r.d) ? r.d : 0, thumb: id ? 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' : null };
+    } catch (e) { est = { playing: false }; }
+  }
+  setInterval(sondear, 600);
+
   function init() {
     crearHost();
     document.querySelectorAll('#pn-video [data-vid]').forEach(b => b.onclick = () => verModo(b.dataset.vid));
@@ -106,5 +130,5 @@ const Videos = (() => {
     verModo(setting('vidTab') === 'loc' ? 'loc' : 'yt', false);   // YouTube se carga hasta abrir la pestaña
     seguir();
   }
-  return { init, abrirLocal, pausar: pausarVideos };
+  return { init, abrirLocal, pausar: pausarVideos, estado: () => est };
 })();

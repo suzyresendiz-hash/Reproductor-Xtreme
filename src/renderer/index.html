@@ -2,7 +2,7 @@
 <html lang="es" data-theme="xp" data-mode="normal" data-src="local">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com https://m.youtube.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com https://m.youtube.com">
 <title>Reproductor XP</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/panels.css">
@@ -220,9 +220,12 @@
       </div>
       <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
         <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna</option><option value="ciudad">Ciudad neón</option><option value="autopista">Autopista nocturna</option><option value="cielo">Cielo con aviones</option><option value="tunel">Túnel de luz</option><option value="galaxia">Galaxia</option><option value="barras3d">Ecualizador 3D</option><option value="tubo">Pista de tubos</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div id="tuboOpts" class="tuboopts">
+        <p class="pmuted small"><b>Pista de tubos (Tubo GP)</b></p>
         <div class="prow"><label>Mundo de la pista <select id="pMundo"><option value="auto">Uno distinto por canción</option><option value="fabrica">Fábrica al atardecer</option><option value="ciudad">Megaciudad</option><option value="nocturna">Ciudad nocturna</option><option value="futurista">Ciudad futurista</option><option value="bosque">Bosque gigante</option><option value="espacio">Espacio</option></select></label></div>
         <div class="prow"><label>Clima <select id="pClima"><option value="auto">Variado</option><option value="despejado">Despejado</option><option value="nublado">Nublado</option><option value="lluvia">Lluvia</option><option value="tormenta">Tormenta</option><option value="niebla">Niebla</option><option value="nieve">Nieve</option><option value="meteoros">Lluvia de meteoros (espacio)</option></select></label></div>
         <div class="prow"><label>Tu nave <select id="pNave"><option value="aurora">#01 Aurora Vex</option><option value="silver">#02 Silver Gale</option><option value="pixie">#03 Pixie Drift</option><option value="viper">#04 Red Viper GX</option><option value="mantis">#05 Neon Mantis</option><option value="orbital">#06 Orbital Zero</option><option value="kurogane">#07 Kurogane 7</option><option value="bulldog">#08 Bulldog Rex</option></select></label></div>
+        </div>
         <p class="pmuted small">Motor gráfico: <b>Claudengine 1.5</b> · naves del hangar Tube Racer.</p>
         <div class="prow"><label>Calidad gráfica <select id="gfx"><option value="baja">Baja (equipos sencillos)</option><option value="media">Media (recomendada)</option><option value="alta">Alta</option></select></label></div>
         <label class="pchk" title="Al cambiar de canción, el motor 3D se pausa un momento para que la música arranque primero y vuelve con una entrada desde negro"><input type="checkbox" id="pausa3d" checked> Pausa suave del motor 3D al cambiar de canción</label>
@@ -230,6 +233,9 @@
         <div class="prow"><label>Cuadros por segundo <select id="fps"><option value="30">30 (ahorra energía)</option><option value="60">60 (fluido)</option><option value="max">Máximo de tu monitor (120/144 Hz)</option></select></label></div>
         <label class="pchk"><input type="checkbox" id="scene3dScreen" checked> Mostrarla también en la pantalla del tema</label>
         <label class="pchk"><input type="checkbox" id="sceneAuto"> Cambiar de escena con cada canción</label>
+        <label class="pchk"><input type="checkbox" id="letras" checked> Mostrar la letra de la canción cuando exista</label>
+        <label class="pchk" title="Usa LRCLIB.net (gratis). Sólo se envían el artista, el título y la duración de la canción."><input type="checkbox" id="letrasWeb" checked> Buscar letras en internet (LRCLIB)</label>
+        <label class="pchk"><input type="checkbox" id="visCover" checked> Portada de la canción o del video detrás del visualizador</label>
         <label class="pchk"><input type="checkbox" id="beatFx" checked> Destellos al ritmo de la música</label>
         <p class="pmuted small">Todo se mueve con la música: los edificios suben con cada frecuencia, los autos aceleran con los graves y en cada golpe hay luces y fuegos artificiales. Tecla <kbd>V</kbd>: siguiente escena.</p>
       </div>
@@ -268,6 +274,7 @@
 <script src="js/spotify.js"></script>
 <script src="js/carpetas.js"></script>
 <script src="js/videos.js"></script>
+<script src="js/letras.js"></script>
 <script src="js/skins.js"></script>
 <script src="js/ui.js"></script>
 <script type="module" src="js/scenes.js"></script>

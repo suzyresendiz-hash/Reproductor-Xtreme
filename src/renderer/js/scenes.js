@@ -31,7 +31,7 @@ const NOMBRES = {
 const ORDEN = Object.keys(NOMBRES);
 
 let renderer = null, actual = null, nombreActual = '', reloj = new THREE.Clock(), colores = ['#3f3', '#ff3', '#fff'];
-let portadaUrl = null, portadaTex = null, portadaSq = null;
+let portadaUrl = null, portadaTex = null, portadaSq = null, letraAct = null, letraVer = 0;
 
 /* ---------------- Ayudas ---------------- */
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -351,7 +351,7 @@ const ESCENAS = {
 
   /* ---------- Pista de tubos: motor propio en pista.js ---------- */
   tubo(c) {
-    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, pref: () => pista });
+    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), pref: () => pista });
   },
 
   /* ---------- Ecualizador 3D: cuadrícula de barras con la historia del sonido ---------- */
@@ -487,6 +487,7 @@ window.Scenes = {
   /* Cada canción nueva puede cambiar el ambiente de la escena */
   setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(clave); } },
   /* La portada de la canción se pinta en el sol de la ciudad */
+  setLetra(l) { const t = l ? l.txt + '|' + l.sig : ''; if (t === (letraAct ? letraAct.txt + '|' + letraAct.sig : '')) return; letraAct = l; letraVer++; },
   setCover(url) {
     if (url === portadaUrl) return;
     portadaUrl = url;
@@ -496,5 +497,5 @@ window.Scenes = {
     im.src = url;
   }
 };
-try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); window.Scenes.setResDin(window.setting('resDin') !== false); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
+try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); window.Scenes.setResDin(window.setting('resDin') !== false); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'aurora' }; } catch (e) { /* sin ajustes */ }
 window.dispatchEvent(new Event('scenes-ready'));

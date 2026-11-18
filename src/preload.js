@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('xp', {
     url: p => ipcRenderer.invoke('files:url', p),
     list: dir => ipcRenderer.invoke('files:list', dir),
     pickVideo: () => ipcRenderer.invoke('files:pickVideo'),
+    lyrics: q => ipcRenderer.invoke('lyrics:get', q),
     pathOf: f => { try { return webUtils.getPathForFile(f); } catch (e) { return f.path || ''; } }
   },
   state: s => ipcRenderer.send('state', s),

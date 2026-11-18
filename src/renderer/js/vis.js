@@ -169,7 +169,8 @@ const Vis = (() => {
     if (!esc || esc === 'ninguna' || !window.Scenes || !window.Scenes.disponible) return false;
     if (mode === 'full') return true;
     if (!setting('scene3dScreen')) return false;
-    return !!cv.closest('.scr') && cv.clientWidth >= 190 && cv.clientHeight >= 120;
+    // Claudengine corre en cualquier pantalla del tema que tenga espacio, aunque sea una franja
+    return cv.clientWidth >= 80 && cv.clientHeight >= 18;
   }
   let tituloVisto = null;
   function rotarEscena() {
@@ -184,7 +185,7 @@ const Vis = (() => {
   }
   setInterval(rotarEscena, 1000);
 
-  let last = 0;
+  let last = 0, medioCuadro = false;
   // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
   const intervalo = () => { const f = setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
@@ -206,12 +207,17 @@ const Vis = (() => {
       const tipo = cv.dataset.visType || setting('vt');
       if (!live && m.idle && tipo !== 'barras') continue;
       x.clearRect(0, 0, w, h);
-      if (tipo === 'ninguno') continue;
+      fondoPortada(x, w, h);
+      if (tipo !== 'ninguno') {
       const drew = (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv));
-      m.idle = !live && !drew;
+      m.idle = !live && !drew && !portadaBlur && !Letras.ahora();
+      }
+      subtitulo(x, w, h, colors(cv), mode);
     }
     if (en3D.length) ultimos3D = en3D;
-    if (en3D.length && !pausa3D) { dibujar3D(en3D, mode); if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
+    // mientras suena un video, el motor 3D va a la mitad de cuadros para dejarle la tarjeta de video al reproductor
+    const conVideo = window.Videos && Videos.estado().playing; medioCuadro = !medioCuadro;
+    if (en3D.length && !pausa3D && !(conVideo && medioCuadro)) { dibujar3D(en3D, mode); if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
   }
 
   /* ---------- Cambio de canción: el motor 3D se toma un respiro ----------
@@ -256,6 +262,42 @@ const Vis = (() => {
     let hecho = false; const una = () => { if (hecho) return; hecho = true; el.removeEventListener('playing', una); seguir(); };
     el.addEventListener('playing', una); setTimeout(una, 2200);
   }
+  /* ---------- Portada difuminada detrás del visualizador ---------- */
+  let portadaBlur = null;
+  function prepararPortada(img) {
+    portadaBlur = null; if (!img) return;
+    try {
+      const c = document.createElement('canvas'); c.width = 160; c.height = 160;
+      const x = c.getContext('2d'); x.filter = 'blur(5px) saturate(1.2)';
+      x.drawImage(img, -8, -8, 176, 176); portadaBlur = c;
+    } catch (e) { portadaBlur = null; }
+  }
+  function fondoPortada(x, w, h) {
+    if (!portadaBlur || setting('visCover') === false || w < 100 || h < 60) return;
+    const s = Math.max(w, h); x.globalAlpha = .3; x.drawImage(portadaBlur, (w - s) / 2, (h - s) / 2, s, s); x.globalAlpha = 1;
+  }
+  /* ---------- Letra de la canción como subtítulo (estilo karaoke) ---------- */
+  let fuenteTema = 'Segoe UI, Arial, sans-serif';
+  function ajustar(x, txt, px, maxW, fam) { let f = px; x.font = `700 ${f}px ${fam}`; const m = x.measureText(txt).width; if (m > maxW) { f = Math.max(9, f * maxW / m); x.font = `700 ${f}px ${fam}`; } return f; }
+  function subtitulo(x, w, h, cols, mode) {
+    if (setting('letras') === false || w < 150 || h < 40) return;
+    const L = Letras.ahora(); if (!L || (!L.txt && !L.sig)) return;
+    const fam = fuenteTema, chica = h < 110, base = Math.max(11, Math.min(mode === 'full' ? 40 : 28, h * (chica ? .32 : .075)));
+    x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    const y = chica ? h * .5 : h * (mode === 'full' ? .82 : .8), cx = w / 2;
+    if (L.txt) {
+      const f = ajustar(x, L.txt, base, w * .92, fam), tw = x.measureText(L.txt).width;
+      x.lineWidth = f * .22; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(L.txt, cx, y);
+      x.fillStyle = 'rgba(255,255,255,.62)'; x.fillText(L.txt, cx, y);
+      if (L.sinc) { x.save(); x.beginPath(); x.rect(cx - tw / 2, y - f, tw * L.k, f * 2); x.clip(); x.fillStyle = cols[2] && cols[2] !== '#ffffff' ? cols[2] : cols[0]; x.fillText(L.txt, cx, y); x.restore(); }
+      else { x.fillStyle = '#fff'; x.fillText(L.txt, cx, y); }
+    }
+    if (L.sig && !chica) {
+      const f = ajustar(x, L.sig, base * .68, w * .86, fam);
+      x.globalAlpha = .6; x.lineWidth = f * .2; x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeText(L.sig, cx, y + base * 1.15); x.fillStyle = '#fff'; x.fillText(L.sig, cx, y + base * 1.15);
+    }
+    x.restore();
+  }
   function dibujar3D(lista, mode) {
     let W = 0, H = 0;
     const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
@@ -268,13 +310,15 @@ const Vis = (() => {
       x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh);
       // en la pantalla del tema, el visualizador elegido queda como una franja suave abajo
       const tipo = setting('vt');
-      if (mode !== 'full' && cv.dataset.over !== 'no' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
+      if (mode !== 'full' && h >= 90 && cv.dataset.over !== 'no' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
+      if (!(setting('scene') === 'tubo' && root.dataset.theme === 'tubo' && mode !== 'full')) subtitulo(x, w, h, colors(cv), mode);
     });
   }
   return {
     audio, cambioCancion,
     start() { readTheme(); requestAnimationFrame(frame); },
     readTheme,
-    setCover(img) { coverCols = img ? dominantColor(img) : null; }
+    setCover(img) { coverCols = img ? dominantColor(img) : null; prepararPortada(img); },
+    setFuente(f) { if (f) fuenteTema = f; }
   };
 })();

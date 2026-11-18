@@ -7,7 +7,7 @@
 const electron = require('electron');
 const {
   app, BrowserWindow, ipcMain, screen, shell, dialog, Menu, Tray,
-  nativeImage, globalShortcut, session, desktopCapturer, protocol
+  nativeImage, globalShortcut, session, desktopCapturer, protocol, net
 } = electron;
 const { Readable } = require('stream');
 const path = require('path');
@@ -420,4 +420,58 @@ app.on('web-contents-created', (e, wc) => {
     return { action: 'deny' };
   });
   wc.on('will-navigate', (ev, url) => { if (!PERMITIDOS.test(url)) { ev.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+});
+
+/* ---------- Letras de canciones ----------
+   1) archivo .lrc (o .txt) con el mismo nombre junto a la canción
+   2) letra guardada dentro del archivo (etiquetas)
+   3) LRCLIB (lrclib.net), un servicio gratuito de letras sincronizadas; sólo si está permitido
+   Se guardan en caché para no volver a pedirlas. */
+const letrasCache = new Map();
+let letrasArchivo = null;
+function cacheLetras() {
+  if (letrasArchivo) return letrasArchivo;
+  letrasArchivo = path.join(app.getPath('userData'), 'letras-cache.json');
+  try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(letrasArchivo, 'utf8')))) letrasCache.set(k, v); } catch (e) {}
+  return letrasArchivo;
+}
+let tGuardarLetras = 0;
+function guardarLetras() {
+  clearTimeout(tGuardarLetras);
+  tGuardarLetras = setTimeout(() => { try { const o = Object.fromEntries([...letrasCache.entries()].slice(-800)); fs.writeFileSync(cacheLetras(), JSON.stringify(o)); } catch (e) {} }, 1500);
+}
+const limpiar = t => String(t || '').replace(/\s*[\(\[][^\)\]]*(remaster|live|en vivo|versi[oó]n|edit|mix|feat\.?|ft\.)[^\)\]]*[\)\]]/ig, '').replace(/\s+-\s+(remaster|live).*$/i, '').trim();
+ipcMain.handle('lyrics:get', async (e, q) => {
+  q = q || {}; cacheLetras();
+  const clave = [q.path || '', (q.artist || '').toLowerCase(), (q.title || '').toLowerCase()].join('|');
+  if (letrasCache.has(clave)) return letrasCache.get(clave);
+  let r = null;
+  if (q.path) {
+    const base = q.path.replace(/\.[^.\\/]+$/, '');
+    for (const ext of ['.lrc', '.LRC', '.txt']) { try { const t = fs.readFileSync(base + ext, 'utf8'); if (t.trim()) { r = { fuente: 'archivo', texto: t, sinc: /\[\d+:\d+/.test(t) }; break; } } catch (er) {} }
+    if (!r) {
+      try {
+        mm = mm || require('music-metadata');
+        const m = await mm.parseFile(q.path, { skipCovers: true, duration: false });
+        const l = (m.common && m.common.lyrics) || [];
+        const t = l.map(x => typeof x === 'string' ? x : (x && (x.text || (x.syncText || []).map(s => s.text).join('\n'))) || '').filter(Boolean).join('\n');
+        if (t.trim()) r = { fuente: 'archivo', texto: t, sinc: /\[\d+:\d+/.test(t) };
+      } catch (er) {}
+    }
+  }
+  if (!r && q.online && q.title) {
+    const artista = limpiar(q.artist), titulo = limpiar(q.title);
+    const pedir = async url => { try { const res = await net.fetch(url, { headers: { 'User-Agent': 'ReproductorXP/5 (https://github.com)' } }); return res.ok ? await res.json() : null; } catch (er) { return undefined; } };   // undefined = sin internet
+    let d = null;
+    if (artista) d = await pedir('https://lrclib.net/api/get?' + new URLSearchParams({ artist_name: artista, track_name: titulo, ...(q.dur ? { duration: String(Math.round(q.dur)) } : {}) }));
+    if (!d || (!d.syncedLyrics && !d.plainLyrics)) {
+      const lista = await pedir('https://lrclib.net/api/search?' + new URLSearchParams(artista ? { track_name: titulo, artist_name: artista } : { q: titulo }));
+      if (Array.isArray(lista)) d = lista.find(x => x.syncedLyrics) || lista.find(x => x.plainLyrics) || null;
+    }
+    if (d && (d.syncedLyrics || d.plainLyrics)) r = { fuente: 'LRCLIB', texto: d.syncedLyrics || d.plainLyrics, sinc: !!d.syncedLyrics, instrumental: !!d.instrumental };
+    if (!r && d === undefined) return { fuente: null, error: 'sin-red' };     // no se guarda: puede ser falta de internet
+  }
+  r = r || { fuente: null };
+  letrasCache.set(clave, r); guardarLetras();
+  return r;
 });

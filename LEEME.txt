@@ -132,3 +132,14 @@ VERSIÓN 5.3 (nuevo)
 - Al cambiar de canción, Claudengine se pausa: congela la imagen difuminada con una ruedita,
   deja que la canción arranque primero y vuelve con una entrada desde negro.
   Se puede apagar en Opciones › «Pausa suave del motor 3D al cambiar de canción».
+
+VERSIÓN 5.4 (nuevo)
+- Claudengine corre en todos los temas: cualquier pantalla del tema muestra la escena 3D,
+  aunque sea una franja (Winamp, Terminal, Switch...).
+- Mundo, clima y nave sólo aparecen en Opciones cuando la escena es «Pista de tubos».
+- Letras: busca un archivo .lrc o .txt con el mismo nombre de la canción, la letra guardada
+  dentro del archivo y, si lo permites, LRCLIB.net. Se ven como karaoke en el visualizador;
+  en Tubo GP salen en una pantallita del HUD, en las pantallas de los pórticos y en anuncios.
+- La portada de la canción (o la miniatura del video de YouTube) se ve difuminada detrás del
+  visualizador. Cuando suena un video, el tema muestra su título y su miniatura.
+- Mientras suena un video, el motor 3D baja a la mitad de cuadros para no competir con él.

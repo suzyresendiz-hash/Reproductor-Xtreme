@@ -687,6 +687,7 @@ SKINS.tubo = {
     </nav>
     <div class="tg-pages" data-slot="pages" data-pages="list,video,eq,opt">
       <div class="tg-now" data-page="now">
+        <div class="tg-letra" data-letra><span class="tg-lt">♪ LETRA</span><b data-show="letra"></b><i data-show="letra2"></i></div>
         <div class="tg-lap"><small>VUELTA</small><b data-tg="lap">1</b><i>/3</i></div>
         <div class="tg-map" title="Toca el circuito para ir a esa parte de la canción">${TG_MAPA}</div>
         <div class="tg-volbar" title="Volumen"><span class="tg-arrow"></span><input type="range" class="rng v" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span class="tg-flag"></span></div>
