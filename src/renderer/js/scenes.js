@@ -22,7 +22,7 @@ const CALIDAD = {
   alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 8, lente: true }
 };
 let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
-let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0;
+let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99;
 
 const NOMBRES = {
   ciudad: 'Ciudad neón', autopista: 'Autopista nocturna', cielo: 'Cielo con aviones',
@@ -433,9 +433,12 @@ window.Scenes = {
     // resolución interna: calidad elegida x ajuste automático según la fluidez
     const Q = CALIDAD[calidad], ahora = performance.now(), paso = ahora - ultimoT; ultimoT = ahora;
     if (paso < 1000) mediaMs = mediaMs * .9 + paso * .1;
+    // en "máximo" se toma como meta la frecuencia real del monitor (lo más rápido visto)
+    if (modoMax && paso > 2 && paso < 1000) { minPaso = Math.min(minPaso, paso); if (cuadros % 300 === 299) { objetivoMs = Math.max(6, minPaso); minPaso = 99; } }
     if (++cuadros % 45 === 0) {
-      if (mediaMs > 26 && escalaDin > .5) escalaDin = Math.max(.5, escalaDin - .1);
-      else if (mediaMs < 18 && escalaDin < 1) escalaDin = Math.min(1, escalaDin + .05);
+      // baja la resolución sólo si no se alcanza el límite de cuadros elegido
+      if (mediaMs > objetivoMs * 1.55 && escalaDin > .5) escalaDin = Math.max(.5, escalaDin - .1);
+      else if (mediaMs < objetivoMs * 1.15 && escalaDin < 1) escalaDin = Math.min(1, escalaDin + .05);
     }
     const k = Math.min(Q.escala * escalaDin, Q.max / w, (Q.max * .6) / h);
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
@@ -472,6 +475,7 @@ window.Scenes = {
   get calidad() { return calidad; },
   get escala() { return escalaDin; },
   get mundo() { return actual && actual.mundo; },
+  setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
   setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) cambiar(nombreActual); } },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
   setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(clave); } },
@@ -485,5 +489,5 @@ window.Scenes = {
     im.src = url;
   }
 };
-try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
+try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
 window.dispatchEvent(new Event('scenes-ready'));

@@ -185,9 +185,11 @@ const Vis = (() => {
   setInterval(rotarEscena, 1000);
 
   let last = 0;
+  // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
+  const intervalo = () => { const f = setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden || now - last < 24) return;
+    if (document.hidden || now - last < intervalo()) return;
     last = now;
     const mode = document.documentElement.dataset.mode;
     const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');
