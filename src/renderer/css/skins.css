@@ -1202,3 +1202,63 @@ button svg{pointer-events:none}
 .ps-lid{overflow:hidden}
 .ps-lid canvas{-webkit-mask:radial-gradient(circle closest-side,#000 84%,transparent 100%);mask:radial-gradient(circle closest-side,#000 84%,transparent 100%)}
 .w7-vis{-webkit-mask:radial-gradient(circle closest-side,#000 88%,transparent 100%);mask:radial-gradient(circle closest-side,#000 88%,transparent 100%)}
+
+/* ───────────── Tubo GP · cinemáticas de la carrera ───────────── */
+.cfx{position:absolute;inset:0;z-index:20;display:none;background:#000;opacity:0;font-family:"Segoe UI",Arial,sans-serif;color:#fff;overflow:hidden}
+.cfx.on{display:block;animation:cfxIn .9s ease forwards}
+.cfx.sale{animation:cfxOut .9s ease forwards}
+@keyframes cfxIn{to{opacity:1}}
+@keyframes cfxOut{from{opacity:1}to{opacity:0}}
+.cfx-panel{position:absolute;inset:4% 5%;display:flex;flex-direction:column;gap:10px;padding:14px 18px;background:linear-gradient(90deg,rgba(4,26,30,.96),rgba(6,36,42,.92)),repeating-linear-gradient(0deg,transparent 0 22px,rgba(95,212,232,.06) 22px 23px);border:1px solid rgba(95,212,232,.45);box-shadow:0 0 30px rgba(95,212,232,.15) inset;animation:cfxPanel .5s cubic-bezier(.2,1.2,.4,1)}
+@keyframes cfxPanel{from{transform:translateY(16px) scale(.98);opacity:0}}
+.cfx-h{display:flex;align-items:baseline;gap:14px;border-bottom:2px solid rgba(95,212,232,.35);padding-bottom:6px}
+.cfx-h b{font:300 26px "Segoe UI Light","Segoe UI",Arial;letter-spacing:5px;text-shadow:0 0 12px rgba(95,212,232,.7)}
+.cfx-h span{font:italic 700 12px Arial;color:#ffcf1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfx-res{flex:1;min-height:0;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:start}
+.cfx-lugar{display:flex;flex-direction:column;align-items:center;transform:skewX(-12deg);padding-top:6px}
+.cfx-lugar b{font:900 92px "Arial Black",Arial;line-height:.85;color:#ffcf1a;-webkit-text-stroke:2px #fff;text-shadow:5px 5px 0 #c81e28}
+.cfx-lugar i{font:900 34px "Arial Black",Arial;font-style:normal;color:#ffcf1a;margin-top:-6px}
+.cfx-lugar small{font:900 10px Arial;letter-spacing:2px;color:#9fdcff;margin-top:4px}
+.cfx-tabla{width:100%;border-collapse:collapse;font-size:12px}
+.cfx-tabla tr{animation:cfxFila .4s both}
+.cfx-tabla tr:nth-child(2){animation-delay:.06s}.cfx-tabla tr:nth-child(3){animation-delay:.12s}.cfx-tabla tr:nth-child(4){animation-delay:.18s}.cfx-tabla tr:nth-child(5){animation-delay:.24s}.cfx-tabla tr:nth-child(6){animation-delay:.3s}.cfx-tabla tr:nth-child(7){animation-delay:.36s}.cfx-tabla tr:nth-child(8){animation-delay:.42s}
+@keyframes cfxFila{from{opacity:0;transform:translateX(-14px)}}
+.cfx-tabla td{padding:3px 6px;border-bottom:1px solid rgba(95,212,232,.15);white-space:nowrap}
+.cfx-tabla .cp{font:italic 900 15px "Arial Black",Arial;color:#9fdcff;width:24px}
+.cfx-tabla .cn{width:100%;font-weight:600}
+.cfx-tabla .cn b{margin-left:6px;padding:0 6px;border-radius:2px;background:#c81e28;font:900 9px Arial}
+.cfx-tabla .ct{text-align:right;font:700 12px Consolas,monospace;color:#dfe8ee}
+.cfx-tabla tr.yo td{background:rgba(42,111,176,.55)}
+.cnum{display:inline-grid;place-items:center;min-width:26px;height:18px;border-radius:3px;background:var(--c);color:#fff;font:italic 900 10px "Arial Black",Arial;-webkit-text-stroke:.4px #000;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+.cfx-stats{list-style:none;margin:0;padding:8px 12px;min-width:190px;background:rgba(0,0,0,.35);border:1px solid rgba(95,212,232,.3);border-radius:2px 12px 2px 12px;display:flex;flex-direction:column;gap:3px}
+.cfx-stats li{display:flex;justify-content:space-between;gap:14px;font-size:11.5px;color:#9fb8c0}
+.cfx-stats li b{color:#fff;font:700 12px Consolas,monospace}
+.cfx-stats li.best b,.cfx-stats li.best span{color:#ffcf1a}
+.cfx-pie{display:flex;align-items:center;justify-content:flex-end;gap:14px}
+.cfx-btn{display:flex;align-items:center;gap:8px;padding:7px 22px 7px 10px;border:2px solid #fff;background:linear-gradient(#5a6068,#22262e);color:#fff;font:italic 900 14px "Arial Black",Arial;letter-spacing:1px;cursor:pointer;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);animation:cfxLatido 1.2s ease-in-out infinite}
+.cfx-btn.go{background:linear-gradient(135deg,#ff5a62,#c81e28 55%,#7a0a12)}
+.cfx-btn:hover{filter:brightness(1.25)}
+@keyframes cfxLatido{50%{box-shadow:0 0 16px rgba(255,255,255,.55)}}
+.cfx-a{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:#1fa04a;font:900 11px Arial;font-style:normal}
+.cfx-auto{font-size:10px;color:#8fb4bc}
+.cfx-mapas{flex:1;min-height:0;display:grid;align-content:start;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;overflow:auto;padding:2px}
+.cfx-mapa{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:4px 4px 6px;border:2px solid rgba(255,255,255,.25);border-radius:3px 12px 3px 12px;background:rgba(10,30,36,.9);color:#fff;cursor:pointer;text-align:left;transition:transform .15s,border-color .15s}
+.cfx-mapa:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.6)}
+.cfx-mapa.sel{border-color:#ffcf1a;box-shadow:0 0 14px rgba(255,207,26,.55);transform:scale(1.03)}
+.cfx-vista{position:relative;display:block;height:52px;border-radius:2px 9px 2px 9px;overflow:hidden;background:linear-gradient(var(--a),var(--h) 62%,var(--s) 63%)}
+.cfx-vista u{position:absolute;left:-10%;right:-10%;top:42%;height:9px;border-radius:50%;border:2px solid var(--l);border-left-color:transparent;border-right-color:transparent;transform:rotate(-8deg);box-shadow:0 0 6px var(--l)}
+.cfx-mapa b{font:700 11px "Segoe UI",Arial;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cfx-mapa small{font:900 8px Arial;letter-spacing:1.5px;color:#8fb4bc}
+.cfx-espera{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:14px;background:rgba(0,0,0,.62);backdrop-filter:blur(3px)}
+.cfx-espera b{font:italic 900 16px "Arial Black",Arial;letter-spacing:1px;animation:cfxParpadeo 1.4s ease-in-out infinite}
+@keyframes cfxParpadeo{50%{opacity:.45}}
+.cfx[data-f=espera].esperando .cfx-espera{display:grid}
+.cfx-rueda{width:40px;height:40px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#ffcf1a;animation:girar .8s linear infinite}
+/* título en neón */
+.cfx-neon{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;padding:0 6%}
+.cfx-neon small{font:900 11px Arial;letter-spacing:5px;color:#5fd4e8;text-shadow:0 0 8px #5fd4e8;animation:cfxSube .8s .1s both}
+.cfx-neon b{max-width:100%;font:italic 900 clamp(24px,6vw,58px) "Arial Black",Arial;color:#fff;letter-spacing:1px;text-shadow:0 0 6px #fff,0 0 16px #ff3aa0,0 0 34px #ff3aa0,0 0 60px #c81e7a;animation:cfxNeon 1.6s .2s both}
+.cfx-neon i{font:700 clamp(13px,2.6vw,24px) "Segoe UI",Arial;font-style:normal;color:#dffcff;text-shadow:0 0 6px #2affe0,0 0 18px #2affe0;letter-spacing:3px;animation:cfxSube .8s .9s both}
+@keyframes cfxSube{from{opacity:0;transform:translateY(12px)}}
+@keyframes cfxNeon{0%{opacity:0}10%{opacity:1}14%{opacity:.2}18%{opacity:1}24%{opacity:.4}30%,100%{opacity:1}}
+#full .cfx-panel{inset:5% 7%}

@@ -20,7 +20,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { tuboTex, sueloTex, sueloLuces, metal, bocanada, util } from './texturas.js';
 import { MUNDOS, ORDEN_MUNDOS, CONSTRUIR } from './mundos.js';
-import { crearNave, animarNave, DISENOS, toberasMundo } from './naves.js';
+import { crearNave, animarNave, DISENOS, toberasMundo, INFO } from './naves.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearClima } from './clima.js';
 
@@ -384,7 +384,7 @@ export function crearPista(ctx) {
     const rocaGeo = new THREE.IcosahedronGeometry(1, 1); { const p = rocaGeo.attributes.position; for (let i = 0; i < p.count; i++) { const k = .75 + r2(p.getX(i) * 3 + 5, p.getZ(i) * 3 + p.getY(i)) * .5; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .6, p.getZ(i) * k); } rocaGeo.computeVertexNormals(); }
     const caja = new THREE.BoxGeometry(1, 1, 1);
     const pal = { fabrica: [0x8a5a3a, 0x3a5a7a, 0xa8a090, 0x6a3a2a], ciudad: [0xb8c0cc, 0x8a96a6, 0xd8dce4, 0x6a7686], nocturna: [0x2a2a38, 0x3a3048, 0x1e2230, 0x4a3a50], futurista: [0xf0f4f6, 0xd8e4ea, 0xc0d0d8, 0xffffff], bosque: [0x6a7060, 0x5a6050, 0x7a8070, 0x4a5040] }[nombre] || [0x888888];
-    const urbano = nombre !== 'bosque';
+    const urbano = ['fabrica', 'ciudad', 'nocturna', 'futurista'].includes(nombre);
     if (urbano) {
       // manzanas bajas, contenedores y bodegas
       const sitios = K.lugares(Math.round(900 * D), 22, 1500, 9);
@@ -429,6 +429,45 @@ export function crearPista(ctx) {
     scene.add(m, marcoA); anuncios.push(m);
   }
   let anuncioCon;
+  /* ---------- Semáforos pequeños a la orilla de la pista, con parte de la letra (o el nombre de la canción) ---------- */
+  const SEM = [], semTex = [0, 1, 2].map(() => { const cv = util.lienzo(512, 128); return { cv, tx: util.tex(cv, { rep: false }) }; });
+  const NSEM = Math.round(18 * Math.max(.6, D));
+  for (let i = 0; i < NSEM; i++) SEM.push({ u: (i + .62) / NSEM, s: i % 2 ? 1 : -1 });
+  const semMat = new THREE.MeshStandardMaterial({ color: 0x2a2e36, metalness: .7, roughness: .4 });
+  const postes = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .09, 1.6, 8).translate(0, .8, 0), semMat, NSEM);
+  const cajas = new THREE.InstancedMesh(new THREE.BoxGeometry(.42, 1.05, .32).translate(0, 2.05, 0), semMat, NSEM);
+  const focos = ['#ff2a2a', '#ffc21a', '#2aff6a'].map((c, j) => new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 12, 8).translate(0, 2.4 - j * .33, .17), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), NSEM));
+  const letreros = semTex.map(t => new THREE.InstancedMesh(new THREE.PlaneGeometry(1.68, .42), new THREE.MeshBasicMaterial({ map: t.tx, toneMapped: false, side: THREE.DoubleSide }), Math.ceil(NSEM / 3)));
+  { const tmp3 = new THREE.Vector3(), m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), cnt = [0, 0, 0];
+    SEM.forEach((d, i) => {
+      const ang = d.s * (BANDA + .46); enPared(d.u, ang, R - .04, tmp); marco(d.u);
+      dm.position.copy(tmp); dm.up.copy(tmp2.copy(P).sub(tmp).normalize()); dm.lookAt(tmp2.copy(tmp).sub(Tg)); dm.scale.setScalar(1.7); dm.updateMatrix(); m0.copy(dm.matrix);
+      postes.setMatrixAt(i, m0); cajas.setMatrixAt(i, m0); focos.forEach(f => f.setMatrixAt(i, m0));
+      // el letrero va a lo largo del poste para que el texto se lea horizontal desde la nave
+      const g = i % 3; m1.makeRotationZ((tmp2.copy(P).sub(tmp).dot(tmp3.crossVectors(Tg, Nn).negate()) > 0 ? 1 : -1) * Math.PI / 2).setPosition(0, .92, .2); letreros[g].setMatrixAt(cnt[g]++, m2.multiplyMatrices(m0, m1));
+    });
+    letreros.forEach((l, g) => { l.count = cnt[g]; l.computeBoundingSphere(); });
+    [postes, cajas, ...focos].forEach(m => m.computeBoundingSphere());
+  }
+  scene.add(postes, cajas, ...focos, ...letreros);
+  let semVer = -1, semTitulo = '';
+  function pintarSemaforos(textos) {
+    semTex.forEach((t, j) => {
+      const x = t.cv.getContext('2d'), W = 512, H = 128, txt = textos[j] || '';
+      x.fillStyle = '#05070a'; x.fillRect(0, 0, W, H); x.strokeStyle = colLamp.getStyle(); x.lineWidth = 8; x.strokeRect(4, 4, W - 8, H - 8);
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      // frases largas en dos renglones (más legibles a toda velocidad)
+      let lineas = [txt];
+      if (txt.length > 18) { const m = txt.length / 2; let c = -1; for (let k = 0; k < txt.length; k++) if (txt[k] === ' ' && (c < 0 || Math.abs(k - m) < Math.abs(c - m))) c = k; if (c > 0) lineas = [txt.slice(0, c), txt.slice(c + 1)]; }
+      const maxF = lineas.length > 1 ? 50 : 62; let f = maxF; const ancho = () => Math.max(...lineas.map(l => x.measureText(l).width));
+      x.font = `900 ${f}px Arial`; while (ancho() > W - 36 && f > 24) { f -= 2; x.font = `900 ${f}px Arial`; }
+      x.fillStyle = '#fff6d0'; x.shadowColor = colLamp.getStyle(); x.shadowBlur = 16;
+      lineas.forEach((l, k) => x.fillText(l, W / 2, H / 2 + 2 + (k - (lineas.length - 1) / 2) * f * .98)); x.shadowBlur = 0;
+      t.tx.needsUpdate = true;
+    });
+  }
+  /* ---------- Video en los anuncios (YouTube o tus videos) ---------- */
+  let videoTex = null, videoVer = -1, videoOn = false;
   /* letra de la canción en las pantallas de los pórticos y en algunos anuncios */
   const letraCv = util.lienzo(1024, 272), letraTex = util.tex(letraCv, { rep: false }), letraAnCv = util.lienzo(512, 256), letraAnTex = util.tex(letraAnCv, { rep: false });
   let letraVer = -1, hayLetra = false;
@@ -453,7 +492,7 @@ export function crearPista(ctx) {
   /* ---------- Las naves ---------- */
   const TOTAL = Q.naves;
   const navesK = { sprite, brillo: ctx.brillo };
-  const miNave = (ctx.pref && DISENOS.includes(ctx.pref().nave)) ? ctx.pref().nave : 'flecha';
+  const miNave = (ctx.pref && DISENOS.includes(ctx.pref().nave)) ? ctx.pref().nave : DISENOS[0];
   const jugador = crearNave(miNave, 0, 7, navesK); scene.add(jugador);
   const otros = DISENOS.filter(d => d !== miNave);
   const rivales = [];
@@ -466,7 +505,14 @@ export function crearPista(ctx) {
 
   const cintaJ = crearCinta(0xff3040);
   /* ---------- La carrera: cada canción es una carrera ---------- */
-  const carrera = { pos: TOTAL, total: TOTAL, inicio: TOTAL };
+  const carrera = { pos: TOTAL, total: TOTAL, inicio: TOTAL, vel: 0, velMax: 0, turbos: 0, choques: 0, rebases: 0,
+    /* clasificación para la tabla de resultados: tu nave y las rivales con su diferencia en segundos */
+    clasificacion() {
+      const f = fUlt, lista = [{ nombre: INFO[miNave].nombre, num: INFO[miNave].num, color: jugador.userData.color, gap: 0, yo: true }];
+      rivales.forEach(rv => { const d = rv.nave.userData.diseno; lista.push({ nombre: INFO[d].nombre, num: INFO[d].num, color: rv.nave.userData.color, gap: -brecha(rv, f) / Math.max(40, vel) }); });
+      return lista.sort((a, b) => a.gap - b.gap);
+    }
+  };
   function nuevaCarrera(clave) {
     const r = azar(hash(clave || Math.random()));
     const inicio = 4 + Math.floor(r() * (TOTAL - 3));               // sales entre 4º y último
@@ -477,7 +523,7 @@ export function crearPista(ctx) {
       else { rv.gap0 = -(10 + (i - delante) * 13 + r() * 4); rv.cruce = 0; }                         // los que vienen detrás
       rv.ang0 = (r() - .5) * 1.2; rv.fase = r() * 6;
     });
-    carrera.inicio = inicio; carrera.pos = inicio;
+    carrera.inicio = inicio; carrera.pos = inicio; carrera.velMax = 0; carrera.turbos = 0; carrera.choques = 0;
   }
   nuevaCarrera('inicio');
   const brecha = (rv, f) => rv.cruce ? Math.max(-400, rv.gap0 * (1 - f / rv.cruce)) : rv.gap0;
@@ -567,6 +613,7 @@ export function crearPista(ctx) {
     }
     return Math.random() < .35 ? 'despejado' : M.climas[Math.floor(Math.random() * M.climas.length)];
   }
+  const niebla0 = new THREE.Color(), hemi0 = new THREE.Color(), colAgua = new THREE.Color(); let dens0 = .001, bajoAgua = null;
   function ponerMundo(nombre, climaPref) {
     mundo = nombre; M = MUNDOS[nombre];
     climaAct = elegirClima(M, climaPref);
@@ -582,6 +629,7 @@ export function crearPista(ctx) {
     sol.color.set(M.solCol); sol.intensity = M.luz * (1 - oscuro * .75);
     hemi.color.set(M.hemiA); hemi.groundColor.set(M.hemiB); hemi.intensity = M.hemi * (1 - oscuro * .3);
     scene.fog.color.set(M.niebla).lerp(gris, oscuro * .6); scene.fog.density = M.densidad * (cl === 'niebla' ? 4.5 : cl === 'nieve' ? 2.2 : 1 + oscuro * 1.4);
+    niebla0.copy(scene.fog.color); dens0 = scene.fog.density; hemi0.copy(hemi.color); bajoAgua = null; cielo.visible = true; scene.background = null;
     moldearTerreno(M, cl === 'nieve');
     const t = tuboTex(nombre, M.alambre, Q.tex || 1024), rep = L / 16;
     for (const k of ['map', 'normalMap', 'ormMap']) t[k].repeat.set(rep, 1);
@@ -589,7 +637,7 @@ export function crearPista(ctx) {
     tubeMat.roughness = mojado ? .5 : 1; tubeMat.color.setScalar(mojado ? .78 : 1); tubeMat.envMapIntensity = mojado ? 1.25 : .75; tubeMat.needsUpdate = true;
     tubeSombra.map = t.map; tubeSombra.needsUpdate = true;
     terrMat.roughness = mojado ? .45 : .95;
-    colLamp.set(M.lampara);
+    colLamp.set(M.lampara); if (typeof semVer !== 'undefined') semVer = -1;
     pool.forEach(l => l.color.set(M.lampara));
     clima.poner(cl);
     // reflejos: el cielo de este mundo y clima como mapa de entorno
@@ -626,7 +674,8 @@ export function crearPista(ctx) {
   return {
     scene, cam, tono: true, bloom: brilloBloom, lente, carrera,
     setColores(cs) { colTema.set(cs[0]); },
-    get expo() { return M.expo; }, get mundo() { return M.nombre; }, get clima() { return climaAct; },
+    get expo() { return M.expo; }, get mundoClave() { return mundo; }, _saltarSem(i, d = 30) { u = (SEM[i % SEM.length].u - d / L + 1) % 1; },
+    set _nivelAgua(n) { if (M.agua) { M.agua.nivel = n; bajoAgua = null; } }, get _agua() { return [Math.round(cam.position.y), bajoAgua, M.agua ? M.agua.nivel : null]; }, get mundo() { return M.nombre; }, get clima() { return climaAct; },
     turbo() { turboYa = true; },
     set vitrina(v) { vitrina = v; }, get vitrina() { return vitrina; },
     set toma(i) { toma = i; enToma = 0; },
@@ -655,7 +704,7 @@ export function crearPista(ctx) {
       enfriar -= dt;
       if (turboYa || (enfriar <= 0 && au.beat && au.bass > .42)) {
         turboYa = false;
-        turbo = 1; enfriar = 2.4 + Math.random() * 1.8; vel += 70; sacudida = Math.max(sacudida, .8); destello = Math.max(destello, .03);
+        turbo = 1; carrera.turbos++; enfriar = 2.4 + Math.random() * 1.8; vel += 70; sacudida = Math.max(sacudida, .8); destello = Math.max(destello, .03);
         const atras = Tg.clone().negate(), abajo = upJ.clone().negate();
         toberasMundo(jugador, tob).forEach(p => explotar(p, atras, abajo, .75));
       }
@@ -688,11 +737,11 @@ export function crearPista(ctx) {
         const dAng = Math.abs(a - angulo) * R;
         if (Math.abs(g) < 3.2 && dAng < 2.1 && (au.beat || Math.random() < dt * 2)) {
           tmp2.copy(J).lerp(rv.nave.position, .5);
-          chocar(tmp2.clone(), Tg.clone().multiplyScalar(-1), upJ.clone().negate());
+          chocar(tmp2.clone(), Tg.clone().multiplyScalar(-1), upJ.clone().negate()); carrera.choques++;
           rv.choque += (a >= angulo ? .25 : -.25); sacudida = Math.max(sacudida, .5); destello = Math.max(destello, .25);
         }
       });
-      carrera.pos = pos1;
+      carrera.rebases = Math.max(0, carrera.inicio - pos1); carrera.pos = pos1; carrera.vel = vel * 3.6; carrera.velMax = Math.max(carrera.velMax, vel * 3.6);
       // roce con la pared en los golpes fuertes
       if (au.beat && Math.abs(angulo) > .7) {
         const lado2 = Math.sign(angulo); enPared(u, angulo + lado2 * .18, R - .3, tmp2); marco(u);
@@ -753,6 +802,16 @@ export function crearPista(ctx) {
       lente.destello = rel * .5 + destello;
       lente.aberr = .0007 + empuje * .001 + turbo * .0006;
       cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
+      /* bajo el agua: niebla azul profunda y sin cielo; al salir a la superficie vuelve todo */
+      if (M.agua) {
+        const bajo = cam.position.y < M.agua.nivel;
+        if (bajo !== bajoAgua) {
+          bajoAgua = bajo; colAgua.set(M.agua.color);
+          if (bajo) { scene.fog.color.copy(colAgua); scene.fog.density = M.agua.densidad; cielo.visible = false; scene.background = colAgua; hemi.color.set('#7ad8ff'); }
+          else { scene.fog.color.copy(niebla0); scene.fog.density = dens0; cielo.visible = true; scene.background = null; hemi.color.copy(hemi0); }
+        }
+        if (bajo) lente.vineta = .5;
+      }
       if (hechos[mundo].userData.tick) hechos[mundo].userData.tick(dt, au, t, climaAct);
       const lt = ctx.letra ? ctx.letra() : { v: 0, l: null };
       if (lt.v !== letraVer) {
@@ -760,8 +819,22 @@ export function crearPista(ctx) {
         if (hayLetra) pintarLetra(lt.l);
         if (antes !== hayLetra) { pantallas.material.map = hayLetra ? letraTex : flechaTex; pantallas.material.needsUpdate = true; anuncioCon = undefined; }
       }
+      // semáforos: cambian de luz con el ritmo y muestran la letra (o el nombre de la canción)
+      const fase = Math.floor(t * 1.2 + au.pulse * .5) % 3;
+      focos.forEach((f, j) => { f.material.color.set(['#ff2a2a', '#ffc21a', '#2aff6a'][j]).multiplyScalar(j === fase ? 2.2 + au.pulse * 1.5 : .12); });
+      const tit = ctx.titulo ? ctx.titulo() : '';
+      if (lt.v !== semVer || tit !== semTitulo) {
+        semVer = lt.v; semTitulo = tit;
+        const L = lt.l, partes = tit.split(' — ');
+        pintarSemaforos(L && L.txt ? [L.txt, L.sig || L.txt, L.sig2 || L.sig || L.txt] : [partes[0] || 'TUBO GP', partes[1] || '♪ ' + (partes[0] || ''), 'TUBO GP']);
+      }
+      // video en los anuncios: cuando suena uno, ocupa el lugar de la portada
+      const vf = ctx.video ? ctx.video() : null;
+      if (vf && vf.cv) { if (!videoTex) { videoTex = new THREE.CanvasTexture(vf.cv); videoTex.colorSpace = THREE.SRGBColorSpace; } if (vf.ver !== videoVer) { videoVer = vf.ver; videoTex.needsUpdate = true; } }
+      const vOn = !!(vf && vf.cv && vf.activo);
+      if (vOn !== videoOn) { videoOn = vOn; anuncioCon = undefined; }
       const p = portada();
-      if (p !== anuncioCon || anuncioCon === undefined) { anuncioCon = p; anuncios.forEach((a, i) => { const tx = (hayLetra && i % 3 === 1) ? letraAnTex : (p && i % 2 === 0) ? p : a.userData.base; a.material.map = tx; a.material.emissiveMap = tx; a.material.needsUpdate = true; }); }
+      if (p !== anuncioCon || anuncioCon === undefined) { anuncioCon = p; anuncios.forEach((a, i) => { const tx = (videoOn && i % 2 === 0) ? videoTex : (hayLetra && i % 3 === 1) ? letraAnTex : (p && i % 2 === 0) ? p : a.userData.base; a.material.map = tx; a.material.emissiveMap = tx; a.material.needsUpdate = true; }); }
     }
   };
 }

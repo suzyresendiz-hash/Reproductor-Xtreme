@@ -225,6 +225,7 @@ function refresh() {
     if (window.Scenes) window.Scenes.setCover(n.art);
   }
   if (n.title) Vis.cambioCancion(n.index + '|' + n.title);
+  if (window.Scenes && Scenes.setTitulo) Scenes.setTitulo(line);
   if (XP) { const k = n.playing + '|' + line; if (k !== refresh.sent) { refresh.sent = k; XP.state({ playing: n.playing, title: line }); } }
 }
 App.on('change', refresh);
@@ -410,7 +411,7 @@ function buildOptions() {
   bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
-  bind('letras', 'letras', 'checked'); bind('letrasWeb', 'letrasWeb', 'checked'); bind('visCover', 'visCover', 'checked');
+  bind('letras', 'letras', 'checked'); bind('cinematica', 'cinematica', 'checked'); bind('letrasWeb', 'letrasWeb', 'checked'); bind('visCover', 'visCover', 'checked');
   const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; };
   $('scene').addEventListener('change', opcionesTubo); App.on('escena', opcionesTubo); opcionesTubo();
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });

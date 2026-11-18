@@ -356,6 +356,7 @@ const Vis = (() => {
     x.restore();
   }
   function dibujar3D(lista, mode) {
+    if (window.CarreraFx && CarreraFx.tapa) return;        // la pantalla de resultados/mapas tapa todo: no gastar GPU
     let W = 0, H = 0;
     const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
     const tope = 1920, k = Math.min(1, tope / W, (tope * .6) / H);

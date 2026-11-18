@@ -65,7 +65,8 @@ const Letras = window.Letras = (() => {
     ahora() {
       if (!lineas.length || actual < 0) return lineas.length ? { txt: '', sig: lineas[0].txt, k: 0, sinc } : null;
       const l = lineas[actual], s = lineas[actual + 1], fin = s ? s.t : Math.min(l.t + 6, dur || l.t + 6);
-      return { txt: l.txt, sig: s ? s.txt : '', k: Math.max(0, Math.min(1, (pos - l.t) / Math.max(.4, fin - l.t))), sinc, i: actual };
+      const s2 = lineas[actual + 2];
+      return { txt: l.txt, sig: s ? s.txt : '', sig2: s2 ? s2.txt : '', k: Math.max(0, Math.min(1, (pos - l.t) / Math.max(.4, fin - l.t))), sinc, i: actual };
     },
     get estado() { return estado; }, get fuente() { return fuente; }, get sincronizada() { return sinc; },
     texto() { return lineas.map(l => l.txt).join('\n'); }

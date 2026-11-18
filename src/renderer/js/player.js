@@ -227,7 +227,9 @@ const Player = (() => {
   /* ---------------- Eventos del motor ---------------- */
   const el = Engine.el;
   ['play', 'pause'].forEach(ev => el.addEventListener(ev, changed));
-  el.addEventListener('ended', () => next(true));
+  // al terminar una canción, la cinemática de Tubo GP puede pedir un momento antes de pasar a la siguiente
+  let alTerminar = null;
+  el.addEventListener('ended', () => { if (alTerminar && alTerminar()) return; next(true); });
   el.addEventListener('loadedmetadata', () => {
     const t = curTrack();
     if (t && Engine.duration && Math.abs((t.dur || 0) - Engine.duration) > 1) { t.dur = Engine.duration; render(); save(); }
@@ -306,6 +308,7 @@ const Player = (() => {
   return {
     restore, add, render, wireList, toggle, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
     setVolume, setMuted, onSpotify, useSpotify, goLocal, now, urlDe: xpmUrl,
+    set alTerminar(fn) { alTerminar = fn; }, siguienteAuto: () => next(true),
     get source() { return source; }, get sp() { return sp; }, get count() { return list.length; },
     visState() {
       if (source === 'spotify') return { mode: sp.found ? 'spotify' : 'idle', playing: sp.status === 'Playing', posMs: spPos() };

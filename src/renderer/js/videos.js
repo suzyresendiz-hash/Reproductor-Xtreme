@@ -14,7 +14,7 @@ const Videos = window.Videos = (() => {
 
   function crearHost() {
     host = document.createElement('div'); host.id = 'vHost';
-    vid = document.createElement('video'); vid.id = 'vLocal'; vid.controls = true; vid.hidden = true; vid.setAttribute('playsinline', '');
+    vid = document.createElement('video'); vid.crossOrigin = 'anonymous'; vid.id = 'vLocal'; vid.controls = true; vid.hidden = true; vid.setAttribute('playsinline', '');
     host.append(vid); document.body.append(host);
     vid.addEventListener('play', () => { if (Player.now().playing) Player.pause(); });
   }
@@ -113,6 +113,19 @@ const Videos = window.Videos = (() => {
     } catch (e) { est = { playing: false }; }
   }
   setInterval(sondear, 600);
+  /* cuadro del video para los anuncios de la pista (tu video, o capturas del de YouTube) */
+  const pant = document.createElement('canvas'); pant.width = 320; pant.height = 180;
+  let pantVer = 0, capturando = false;
+  setInterval(async () => {
+    if (!est.playing || !window.Scenes || setting('scene') !== 'tubo') return;
+    const x = pant.getContext('2d');
+    if (est.local && vid.readyState >= 2) { x.drawImage(vid, 0, 0, 320, 180); pantVer++; return; }
+    if (yt && !capturando && yt.capturePage) {
+      capturando = true;
+      try { const im = await yt.capturePage(); const url = im && im.resize ? im.resize({ width: 320 }).toDataURL() : null; if (url) { const i = new Image(); i.onload = () => { x.drawImage(i, 0, 0, 320, 180); pantVer++; }; i.src = url; } } catch (e) {}
+      capturando = false;
+    } else if (est.thumb && pantVer === 0) { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { x.drawImage(i, 0, 0, 320, 180); pantVer++; }; i.src = est.thumb; }
+  }, 140);
 
   function init() {
     crearHost();
@@ -130,5 +143,5 @@ const Videos = window.Videos = (() => {
     verModo(setting('vidTab') === 'loc' ? 'loc' : 'yt', false);   // YouTube se carga hasta abrir la pestaña
     seguir();
   }
-  return { init, abrirLocal, pausar: pausarVideos, estado: () => est };
+  return { init, abrirLocal, pausar: pausarVideos, estado: () => est, pantalla: () => ({ cv: pant, ver: pantVer, activo: est.playing && pantVer > 0 }) };
 })();

@@ -735,7 +735,10 @@ SKINS.tubo = {
       let aviso = '', tipo = '';
       const lapN = Math.min(3, Math.floor(f * 3) + 1);
       if (n.dur > 12 && n.playing) {
-        if (pos < .7) aviso = '3'; else if (pos < 1.4) aviso = '2'; else if (pos < 2.1) aviso = '1'; else if (pos < 3) { aviso = '¡YA!'; tipo = 'go'; }
+        // la cuenta regresiva empieza cuando termina la cinemática (o al inicio de la canción si no hubo)
+        const c0 = window.CarreraFx ? CarreraFx.inicio(n.index) : 0, pc = pos - c0, enCine = window.CarreraFx && CarreraFx.activa;
+        if (enCine) aviso = '';
+        else if (pc >= 0 && pc < .7) aviso = '3'; else if (pc >= 0 && pc < 1.4) aviso = '2'; else if (pc >= 0 && pc < 2.1) aviso = '1'; else if (pc >= 0 && pc < 3) { aviso = '¡YA!'; tipo = 'go'; }
         else if (n.dur - pos < 3.5) { aviso = 'META'; tipo = 'meta'; }
         else if (lapN > 1 && (f * 3 - (lapN - 1)) * n.dur / 3 < 2.2) { aviso = lapN === 3 ? '¡ÚLTIMA VUELTA!' : 'VUELTA ' + lapN; tipo = 'vuelta'; }
         else if (SKINS.tubo._aviso && performance.now() - SKINS.tubo._aviso.t < 1800) { aviso = SKINS.tubo._aviso.txt; tipo = aviso.startsWith('¡') ? 'go' : 'vuelta'; }

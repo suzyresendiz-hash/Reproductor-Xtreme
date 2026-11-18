@@ -6,6 +6,7 @@
    para que el horizonte nunca quede vacío, aunque mires de reojo.
 ============================================================================= */
 import * as THREE from '../vendor/three.module.min.js';
+import { MUNDOS2, CONSTRUIR2 } from './mundos2.js';
 import {
   fachadaFabrica, fachadaCiudad, fachadaNoche, fachadaFutura, letrero, holograma, corteza, follaje, rayoLuz,
   planetaTex, anillosTex, roca, util
@@ -55,6 +56,7 @@ export const MUNDOS = {
     climas: ['despejado', 'meteoros']
   }
 };
+Object.assign(MUNDOS, MUNDOS2);
 export const ORDEN_MUNDOS = Object.keys(MUNDOS);
 
 /* ======================= Constructores ======================= */
@@ -319,3 +321,4 @@ function ciudadGenerica(K, o) {
   };
   return g;
 }
+Object.assign(CONSTRUIR, CONSTRUIR2);

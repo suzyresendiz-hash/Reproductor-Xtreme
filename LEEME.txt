@@ -144,7 +144,7 @@ VERSIÓN 5.4 (nuevo)
   visualizador. Cuando suena un video, el tema muestra su título y su miniatura.
 - Mientras suena un video, el motor 3D baja a la mitad de cuadros para no competir con él.
 
-VERSIÓN 5.5 (nuevo)
+VERSIÓN 5.5
 - La letra se ve en un recuadro con los colores y la letra del tema; en pantallas redondas
   se acomoda dentro del círculo. Windows 7 la muestra en un recuadro de vidrio sobre el disco
   y Mac OS 9 en su pantalla LCD.
@@ -154,3 +154,24 @@ VERSIÓN 5.5 (nuevo)
 - Al abrir Tubo GP, cambiar de escena o de calidad, el motor muestra una ruedita de carga,
   arma la escena detrás de un velo y entra con un fundido, sin trabar el resto del programa.
   Cambiar de tema ya no reconstruye la pista.
+
+VERSIÓN 5.6 (nuevo)
+- Cambiar de mundo, clima o nave en Tubo GP muestra la ruedita de carga en vez de un
+  cambio brusco.
+- Cinemática de fin de carrera (sólo Tubo GP, se puede apagar en Opciones > "Cinemática
+  entre carreras"): fundido a negro, tabla de resultados con posiciones, tiempo por vuelta,
+  velocidad máxima, turbos, remontada y choques, botón CONTINUAR, y luego "ELIGE EL CIRCUITO".
+  Si la siguiente canción tarda en cargar aparece "En unos instantes comenzará la carrera…".
+  Cuando la canción ya suena, pantalla negra con el título y el artista en neón y arranca
+  la carrera. Teclas: Enter/Espacio para seguir, flechas para elegir circuito.
+  Funciona también en pantalla completa (el panel se agranda solo).
+- Los anuncios de la pista muestran la portada de la canción, o el video de YouTube/local
+  cuando hay uno sonando.
+- Semáforos a los lados de la pista con la letra (o el nombre de la canción si no hay letra),
+  con los colores del mapa; las luces cambian con el ritmo.
+- 5 circuitos nuevos: Frutiger Aero, Frutiger Night, Evil Frutiger Aero, Bajo el agua
+  (la pista baja al mar con peces, corales, medusas, tortugas, mantarrayas y una ballena,
+  y sube a la superficie con islas y gaviotas) y La montaña (pico nevado, pinos, cabañas,
+  águilas).
+- Mientras la tabla y la selección de circuito tapan la pantalla, el motor 3D se pausa
+  para no gastar GPU.

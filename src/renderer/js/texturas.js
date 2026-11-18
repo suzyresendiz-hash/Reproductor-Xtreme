@@ -162,7 +162,7 @@ export function sueloTex(mundo) {
   return una('suelo-' + mundo, () => {
     const S = 512, cv = lienzo(S, S), x = cv.getContext('2d'), im = x.createImageData(S, S), d = im.data;
     const n = fbm(4, 6, mundo.length * 5), m = fbm(16, 3, 9);
-    const pal = { fabrica: [[120, 84, 60], [70, 52, 44], [150, 110, 78]], ciudad: [[140, 146, 156], [124, 130, 140], [158, 164, 174]], bosque: [[58, 82, 40], [40, 54, 28], [92, 110, 52]] }[mundo];
+    const pal = { fabrica: [[120, 84, 60], [70, 52, 44], [150, 110, 78]], ciudad: [[140, 146, 156], [124, 130, 140], [158, 164, 174]], bosque: [[58, 82, 40], [40, 54, 28], [92, 110, 52]], aero: [[96, 196, 70], [70, 170, 56], [140, 220, 96]], aeronoche: [[14, 58, 64], [8, 40, 48], [24, 80, 90]], evil: [[74, 68, 64], [52, 44, 42], [96, 70, 60]], marino: [[216, 192, 138], [190, 168, 116], [236, 216, 170]], montana: [[74, 106, 58], [96, 96, 90], [120, 130, 80]] }[mundo] || [[120, 120, 120], [100, 100, 100], [140, 140, 140]];
     const alt = new Float32Array(S * S);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const a = n(i / S, j / S), b = m(i / S, j / S), o = (j * S + i) * 4, k = a * .8 + b * .2;

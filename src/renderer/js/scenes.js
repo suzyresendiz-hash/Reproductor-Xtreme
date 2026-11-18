@@ -351,7 +351,7 @@ const ESCENAS = {
 
   /* ---------- Pista de tubos: motor propio en pista.js ---------- */
   tubo(c) {
-    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), pref: () => pista });
+    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), titulo: () => tituloAct, video: () => window.Videos && window.Videos.pantalla ? window.Videos.pantalla() : null, pref: () => pista });
   },
 
   /* ---------- Ecualizador 3D: cuadrícula de barras con la historia del sonido ---------- */
@@ -422,7 +422,13 @@ function cambiar(nombre) {
   actual = ESCENAS[nombre](colores); nombreActual = nombre; reloj = new THREE.Clock();
   if (vitPend && 'vitrina' in actual) actual.vitrina = vitPend;
 }
-let vitPend = null;
+let vitPend = null, pendiente = null, tituloAct = '', proximoMundo = null;
+function aplicarPendiente() {
+  const p = pendiente; pendiente = null;
+  if (!p || !actual || !actual.irMundo) return;
+  if (p === 'nave') { cambiar(nombreActual); return; }
+  actual.irMundo(pista.mundo !== 'auto' ? pista.mundo : '', pista.clima !== 'auto' ? pista.clima : '');
+}
 
 window.Scenes = {
   NOMBRES, ORDEN,
@@ -467,26 +473,33 @@ window.Scenes = {
   _turbo() { if (actual && actual.turbo) actual.turbo(); },
   _vitrina(v) { vitPend = v; if (actual) actual.vitrina = v; },
   _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
-  _info() { const i = renderer.info.render; return { llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
+  _agua(n) { if (actual) actual._nivelAgua = n; },
+  _sem(i, d) { if (actual && actual._saltarSem) actual._saltarSem(i, d); },
+  _info() { const i = renderer.info.render; return { agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
   _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
   get clima() { return actual && actual.clima; },
   get carrera() { return actual && actual.carrera ? actual.carrera : null; },
-  setPista(p) {
+  /* mundo, clima o nave nuevos: no se aplican al instante, se cargan detrás del velo con la ruedita */
+  setPista(p, inmediato) {
     const antes = pista.nave; pista = Object.assign({}, pista, p);
     if (!actual || !actual.irMundo) return;
-    if (pista.nave !== antes) { cambiar(nombreActual); return; }
-    if (p.mundo || p.clima) actual.irMundo(pista.mundo !== 'auto' ? pista.mundo : '', pista.clima !== 'auto' ? pista.clima : '');
+    if (pista.nave !== antes) pendiente = 'nave';
+    else if (p.mundo || p.clima) pendiente = pendiente || 'mundo';
+    if (inmediato) aplicarPendiente();
   },
   /* Calidad gráfica: baja, media o alta */
   get calidad() { return calidad; },
   get escala() { return escalaDin; },
   get mundo() { return actual && actual.mundo; },
+  MUNDOS_INFO: Object.fromEntries(Object.entries(MUNDOS).map(([k, v]) => [k, { nombre: v.nombre, arriba: v.arriba, horizonte: v.horizonte, suelo: v.baseSuelo, noche: !!v.noche, lampara: v.lampara }])),
+  get mundoClave() { return actual && actual.mundoClave; },
   setResDin(on) { resDin = !!on; if (!resDin) escalaDin = 1; },
   setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
   setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); actual = null; } } },
   /* ¿dibujar esta escena obliga a construirla? (para mostrar la ruedita antes) */
   necesita(nombre, cols) {
     if (!renderer || !actual || nombre !== nombreActual) return true;
+    if (pendiente && nombre === 'tubo') return true;
     return !!(cols && cols.join() !== colores.join() && !actual.setColores);
   },
   /* construye la escena y compila sus materiales de una vez (se llama detrás del velo de carga) */
@@ -494,12 +507,15 @@ window.Scenes = {
     const r = asegurarRenderer(); if (!r) return;
     if (cols) colores = cols.slice();
     if (nombre !== nombreActual || !actual) cambiar(nombre); else if (cols && actual.setColores) actual.setColores(colores);
+    if (nombre === 'tubo') aplicarPendiente();
     try { r.compile(actual.scene, actual.cam); } catch (e) {}
   },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
-  setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(clave); } },
+  setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; const m = proximoMundo; proximoMundo = null; actual.onTrack(m || clave); } },
   /* La portada de la canción se pinta en el sol de la ciudad */
-  setLetra(l) { const t = l ? l.txt + '|' + l.sig : ''; if (t === (letraAct ? letraAct.txt + '|' + letraAct.sig : '')) return; letraAct = l; letraVer++; },
+  setTitulo(t) { tituloAct = t || ''; },
+  elegirProximo(n) { proximoMundo = n; },
+  setLetra(l) { const t = l ? l.txt + '|' + l.sig + '|' + (l.sig2 || '') : ''; if (t === (letraAct ? letraAct.txt + '|' + letraAct.sig + '|' + (letraAct.sig2 || '') : '')) return; letraAct = l; letraVer++; },
   setCover(url) {
     if (url === portadaUrl) return;
     portadaUrl = url;
