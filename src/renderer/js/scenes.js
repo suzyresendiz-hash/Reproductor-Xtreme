@@ -9,14 +9,19 @@ import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { crearPista } from './pista.js';
+import { LenteShader } from './efectos.js';
+import { MUNDOS } from './mundos.js';
+import { CLIMAS } from './clima.js';
 
 /* Calidad gráfica: cuánto se dibuja y con qué detalle */
 const CALIDAD = {
-  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5, seg: 900,  radial: 20, terreno: 96 },
-  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .8, seg: 1300, radial: 28, terreno: 160 },
-  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1,  seg: 1800, radial: 36, terreno: 220 }
+  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 110, sombras: 0,    luces: 0, lluvia: 1500, naves: 6, lente: false },
+  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1600, radial: 36, terreno: 200, sombras: 1024, luces: 4, lluvia: 3500, naves: 8, lente: true },
+  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 8, lente: true }
 };
+let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0;
 
 const NOMBRES = {
@@ -346,7 +351,7 @@ const ESCENAS = {
 
   /* ---------- Pista de tubos: motor propio en pista.js ---------- */
   tubo(c) {
-    return crearPista({ c, Q: CALIDAD[calidad], sprite, chispas, estallido, moverChispas, renderer, brillo, portada: () => portadaSq });
+    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, pref: () => pista });
   },
 
   /* ---------- Ecualizador 3D: cuadrícula de barras con la historia del sonido ---------- */
@@ -389,6 +394,7 @@ function asegurarRenderer() {
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = !!CALIDAD[calidad].sombras; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   armarComposer();
   return renderer;
 }
@@ -400,7 +406,9 @@ function armarComposer() {
   composer = new EffectComposer(renderer, rt);
   pasoRender = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   pasoBloom = new UnrealBloomPass(new THREE.Vector2(16, 16), .5, .5, .85);
-  composer.addPass(pasoRender); composer.addPass(pasoBloom); composer.addPass(new OutputPass());
+  composer.addPass(pasoRender); composer.addPass(pasoBloom);
+  pasoLente = Q.lente ? new ShaderPass(LenteShader) : null; if (pasoLente) composer.addPass(pasoLente);
+  composer.addPass(new OutputPass());
 }
 function liberar(obj) {
   obj.traverse(o => {
@@ -441,20 +449,32 @@ window.Scenes = {
       const b = actual.bloom || { fuerza: .35, radio: .4, umbral: .88 };
       pasoBloom.strength = b.fuerza; pasoBloom.radius = b.radio; pasoBloom.threshold = b.umbral;
       pasoRender.scene = actual.scene; pasoRender.camera = actual.cam;
+      if (pasoLente) {
+        const L = actual.lente || { vel: 0, gotas: 0, destello: 0, aberr: 0, vineta: 0 }, U = pasoLente.uniforms;
+        U.t.value = reloj.elapsedTime; U.vel.value = L.vel; U.gotas.value = L.gotas; U.destello.value = L.destello; U.aberr.value = L.aberr; U.vineta.value = L.vineta; U.grano.value = actual.lente ? .03 : 0; U.aspecto.value = w / h;
+      }
       composer.render(dt);
     } else r.render(actual.scene, actual.cam);
     return r.domElement;
   },
-  _toma(i) { if (actual) actual.toma = i; },
+  _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
   _info() { const i = renderer.info.render; return { llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
-  _mundo(n) { if (actual && actual.onTrack) actual.onTrack(n); },
+  _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
+  get clima() { return actual && actual.clima; },
+  get carrera() { return actual && actual.carrera ? actual.carrera : null; },
+  setPista(p) {
+    const antes = pista.nave; pista = Object.assign({}, pista, p);
+    if (!actual || !actual.irMundo) return;
+    if (pista.nave !== antes) { cambiar(nombreActual); return; }
+    if (p.mundo || p.clima) actual.irMundo(pista.mundo !== 'auto' ? pista.mundo : '', pista.clima !== 'auto' ? pista.clima : '');
+  },
   /* Calidad gráfica: baja, media o alta */
   get calidad() { return calidad; },
   get escala() { return escalaDin; },
   get mundo() { return actual && actual.mundo; },
-  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { armarComposer(); if (actual) cambiar(nombreActual); } },
+  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) cambiar(nombreActual); } },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
-  setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(); } },
+  setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(clave); } },
   /* La portada de la canción se pinta en el sol de la ciudad */
   setCover(url) {
     if (url === portadaUrl) return;
@@ -465,5 +485,5 @@ window.Scenes = {
     im.src = url;
   }
 };
-try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; } catch (e) { /* sin ajustes */ }
+try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'flecha' }; } catch (e) { /* sin ajustes */ }
 window.dispatchEvent(new Event('scenes-ready'));

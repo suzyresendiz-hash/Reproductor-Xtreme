@@ -86,3 +86,17 @@ MOTOR GRÁFICO DE LA PISTA (nuevo)
 - En el tema Tubo GP: cuenta regresiva 3-2-1-¡YA!, avisos de vuelta y META.
 - Opciones > Calidad gráfica: Baja, Media (recomendada) o Alta. Además se ajusta solo
   si el equipo se pone lento.
+
+MOTOR GRÁFICO 3 (nuevo)
+- Carrera de 8 naves por canción: tu nave sale entre 4º y último lugar y va
+  rebasando hasta llegar 1º antes de la META. Tu posición se ve en el HUD.
+- 8 diseños de nave con pintura que refleja, turbinas que giran y número propio.
+  Opciones > Tu nave: elige la tuya.
+- Chispas cuando rozas otra nave o la pared, sombras reales del sol (la malla del
+  tubo proyecta su sombra en el piso), luces de la pista que iluminan alrededor.
+- 6 mundos: Fábrica al atardecer, Megaciudad, Ciudad nocturna, Ciudad futurista,
+  Bosque gigante y Espacio. Opciones > Mundo de la pista (o uno distinto por canción).
+- 7 climas: despejado, nublado, lluvia, tormenta con relámpagos, niebla, nieve y
+  lluvia de meteoros (en el espacio). Con lluvia el piso se moja y caen gotas en la cámara.
+- Tomas de cámara: dentro del tubo, de frente, persecución por fuera y pasada aérea.
+- Calidad Baja / Media / Alta: Alta usa sombras más finas, más luces y más detalle.

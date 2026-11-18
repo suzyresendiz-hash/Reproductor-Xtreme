@@ -153,6 +153,7 @@ const Vis = (() => {
   function rasgos(now) {
     const b = bands(32);
     for (let i = 0; i < 32; i++) audio.bands[i] = audio.bands[i] * .5 + b[i] * .5;
+    const pn = Player.now(); audio.prog = pn.dur ? Math.min(1, pn.pos / pn.dur) : 0; audio.playing = pn.playing; audio.clave = pn.index + '|' + pn.title;
     audio.bass = prom(audio.bands, 0, 4); audio.mid = prom(audio.bands, 8, 18); audio.treble = prom(audio.bands, 20, 31); audio.level = prom(audio.bands, 0, 31);
     const golpe = b[0] * .5 + b[1] * .3 + b[2] * .2;
     media = media * .94 + golpe * .06;

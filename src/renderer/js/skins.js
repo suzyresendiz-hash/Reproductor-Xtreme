@@ -727,7 +727,7 @@ SKINS.tubo = {
       </div>
     </div>
     <div class="tg-banner" aria-hidden="true"><b></b></div>
-    <div class="tg-ord" data-tg="ord"><b>1</b><i>º</i></div>
+    <div class="tg-ord" data-tg="ord"><b>1</b><i>º</i><small></small></div>
     <div class="tg-legend"><span class="tg-ga">A</span>ELEGIR ${T('go:now', 'B', 'tg-gb', 'Volver a la carrera')}VOLVER</div>
   </div>
   <footer class="tg-deck">
@@ -771,8 +771,16 @@ SKINS.tubo = {
         lap: String(Math.min(3, Math.floor(f * 3) + 1)), speed: String(Math.round(vel))
       };
       document.querySelectorAll('[data-tg]').forEach(x => { const k = x.dataset.tg; if (txt[k] != null && x.textContent !== txt[k]) x.textContent = txt[k]; });
-      const ord = el.querySelector('[data-tg=ord]'), num = n.index >= 0 ? n.index + 1 : 1;
-      if (ord.firstChild.textContent !== String(num) || ord.dataset.c == null) { ord.firstChild.textContent = num; ord.dataset.c = (num - 1) % 4; }
+      // posición en la carrera (si la pista 3D está corriendo) o número de canción
+      const car = window.Scenes && window.Scenes.carrera && setting('scene') !== 'ninguna' ? window.Scenes.carrera : null;
+      const ord = el.querySelector('[data-tg=ord]'), num = car ? car.pos : (n.index >= 0 ? n.index + 1 : 1), tot = car ? '/' + car.total : '';
+      if (ord.firstChild.textContent !== String(num) || ord.dataset.c == null) {
+        const mejoro = car && SKINS.tubo._pos && num < SKINS.tubo._pos && SKINS.tubo._idx === n.index;
+        ord.firstChild.textContent = num; ord.dataset.c = car ? (num === 1 ? 2 : num <= 3 ? 1 : 0) : (num - 1) % 4;
+        ord.classList.remove('sube'); if (mejoro) { void ord.offsetWidth; ord.classList.add('sube'); SKINS.tubo._aviso = { t: performance.now(), txt: num === 1 ? '¡PRIMER LUGAR!' : 'POSICIÓN ' + num + 'º' }; }
+      }
+      SKINS.tubo._pos = num; SKINS.tubo._idx = n.index;
+      if (ord.lastChild.textContent !== tot) ord.lastChild.textContent = tot;
       const lvl = Math.min(1, a.level * 1.6 + a.pulse * .25);
       document.querySelectorAll('.tg-seg>i').forEach(x => x.style.width = Math.round(lvl * 100) + '%');
       el.querySelector('.tg-gauge').classList.toggle('max', a.pulse > .6);
@@ -783,6 +791,7 @@ SKINS.tubo = {
         if (pos < .7) aviso = '3'; else if (pos < 1.4) aviso = '2'; else if (pos < 2.1) aviso = '1'; else if (pos < 3) { aviso = '¡YA!'; tipo = 'go'; }
         else if (n.dur - pos < 3.5) { aviso = 'META'; tipo = 'meta'; }
         else if (lapN > 1 && (f * 3 - (lapN - 1)) * n.dur / 3 < 2.2) { aviso = lapN === 3 ? '¡ÚLTIMA VUELTA!' : 'VUELTA ' + lapN; tipo = 'vuelta'; }
+        else if (SKINS.tubo._aviso && performance.now() - SKINS.tubo._aviso.t < 1800) { aviso = SKINS.tubo._aviso.txt; tipo = aviso.startsWith('¡') ? 'go' : 'vuelta'; }
       }
       const ban = el.querySelector('.tg-banner');
       if (ban.dataset.t !== aviso) { ban.dataset.t = aviso; ban.dataset.k = tipo; ban.firstChild.textContent = aviso; ban.classList.remove('on'); if (aviso) { void ban.offsetWidth; ban.classList.add('on'); } }

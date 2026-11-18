@@ -257,4 +257,107 @@ export function metal() {
   });
 }
 
+/* ======================= Ciudad de noche ======================= */
+export function fachadaNoche(estilo) {
+  return una('noche' + estilo, () => {
+    const W = 256, H = 512, c = lienzo(W, H), x = c.getContext('2d'), e = lienzo(W, H), ex = e.getContext('2d'), r = lienzo(W, H), rx = r.getContext('2d');
+    x.fillStyle = estilo ? '#14161c' : '#1c1a20'; x.fillRect(0, 0, W, H); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H); rx.fillStyle = 'rgb(0,60,200)'; rx.fillRect(0, 0, W, H);
+    const cols = estilo ? 10 : 7, filas = estilo ? 26 : 20, cw = W / cols, fh = H / filas;
+    for (let j = 0; j < filas; j++) {
+      const pisoApagado = Math.random() < .2;
+      for (let i = 0; i < cols; i++) {
+        const on = !pisoApagado && Math.random() < .55, tono = Math.random();
+        const col = tono < .6 ? '#ffd890' : tono < .85 ? '#a8d8ff' : '#ff9ad0';
+        x.fillStyle = on ? col : '#0c1018'; x.fillRect(i * cw + 3, j * fh + 3, cw - 6, fh - 5);
+        if (on) { ex.globalAlpha = .55 + Math.random() * .45; ex.fillStyle = col; ex.fillRect(i * cw + 3, j * fh + 3, cw - 6, fh - 5); ex.globalAlpha = 1; }
+      }
+    }
+    if (estilo) { ex.fillStyle = '#ff2a7a'; ex.fillRect(0, 0, W, 6); ex.fillStyle = '#2affd8'; ex.fillRect(0, H - 6, W, 6); }
+    return { map: tex(c), emissiveMap: tex(e), ormMap: tex(r, { color: false }) };
+  });
+}
+/* letrero de neón */
+export function letrero(texto, color) {
+  return una('neon' + texto + color, () => {
+    const W = 128, H = 512, c = lienzo(W, H), x = c.getContext('2d');
+    x.fillStyle = '#05060a'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = color; x.lineWidth = 6; x.shadowColor = color; x.shadowBlur = 18; x.strokeRect(8, 8, W - 16, H - 16);
+    x.fillStyle = '#fff'; x.font = '900 64px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const letras = [...texto]; letras.forEach((l, i) => { x.shadowColor = color; x.shadowBlur = 24; x.fillStyle = color; x.fillText(l, W / 2, 50 + i * (H - 100) / Math.max(1, letras.length - 1)); x.shadowBlur = 0; x.fillStyle = '#fff'; x.fillText(l, W / 2, 50 + i * (H - 100) / Math.max(1, letras.length - 1)); });
+    return tex(c, { rep: false });
+  });
+}
+/* ======================= Ciudad futurista ======================= */
+export function fachadaFutura() {
+  return una('futura', () => {
+    const W = 256, H = 512, c = lienzo(W, H), x = c.getContext('2d'), e = lienzo(W, H), ex = e.getContext('2d');
+    const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, '#dfe8ee'); g.addColorStop(.5, '#ffffff'); g.addColorStop(1, '#cfd8e0'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H);
+    for (let j = 0; j < H; j += 64) {
+      x.fillStyle = '#9fb0bc'; x.fillRect(0, j, W, 2);
+      x.fillStyle = '#1a3a4a'; x.fillRect(0, j + 20, W, 12); ex.fillStyle = '#2affe0'; ex.fillRect(0, j + 24, W, 4);
+      for (let i = 0; i < W; i += 32) { x.fillStyle = '#20323e'; x.fillRect(i + 4, j + 36, 24, 20); if (Math.random() < .3) { ex.fillStyle = '#9ff6ff'; ex.fillRect(i + 4, j + 36, 24, 20); } }
+    }
+    return { map: tex(c), emissiveMap: tex(e) };
+  });
+}
+export function holograma(color) {
+  return una('holo' + color, () => {
+    const S = 256, c = lienzo(S, S), x = c.getContext('2d');
+    for (let y = 0; y < S; y += 4) { x.fillStyle = color; x.globalAlpha = .12 + (y % 16 === 0 ? .3 : 0); x.fillRect(0, y, S, 2); }
+    x.globalAlpha = .9; x.strokeStyle = color; x.lineWidth = 4; x.strokeRect(10, 10, S - 20, S - 20);
+    x.beginPath(); x.arc(S / 2, S / 2, 70, 0, 7); x.stroke(); x.beginPath(); x.moveTo(S / 2 - 90, S / 2); x.lineTo(S / 2 + 90, S / 2); x.moveTo(S / 2, S / 2 - 90); x.lineTo(S / 2, S / 2 + 90); x.stroke();
+    x.font = '900 34px Arial'; x.textAlign = 'center'; x.fillStyle = color; x.fillText('XP·2099', S / 2, S - 30);
+    return tex(c, { rep: false });
+  });
+}
+/* suelo de noche y futurista: calles y líneas que brillan */
+export function sueloLuces(mundo) {
+  return una('sueloL' + mundo, () => {
+    const S = 512, c = lienzo(S, S), x = c.getContext('2d'), e = lienzo(S, S), ex = e.getContext('2d');
+    ex.fillStyle = '#000'; ex.fillRect(0, 0, S, S);
+    if (mundo === 'noche') {
+      x.fillStyle = '#16181e'; x.fillRect(0, 0, S, S);
+      for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${40 + Math.random() * 30},${40 + Math.random() * 30},${50 + Math.random() * 30},.6)`; x.fillRect(Math.random() * S, Math.random() * S, 30 + Math.random() * 60, 30 + Math.random() * 60); }
+      x.fillStyle = '#0a0b0e'; x.fillRect(0, 230, S, 52); x.fillRect(230, 0, 52, S);
+      for (let i = 0; i < S; i += 32) { ex.fillStyle = '#ffcf7a'; ex.fillRect(i, 226, 8, 4); ex.fillRect(i, 282, 8, 4); ex.fillRect(226, i, 4, 8); ex.fillRect(282, i, 4, 8); }
+      for (let i = 0; i < S; i += 24) { ex.fillStyle = 'rgba(255,60,60,.7)'; ex.fillRect(i + 6, 242, 6, 3); ex.fillStyle = 'rgba(255,250,230,.7)'; ex.fillRect(i, 266, 6, 3); }
+    } else {
+      x.fillStyle = '#e4ecf0'; x.fillRect(0, 0, S, S);
+      x.strokeStyle = '#b8c6ce'; x.lineWidth = 2; for (let i = 0; i <= S; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); }
+      ex.strokeStyle = '#2affe0'; ex.lineWidth = 3; ex.beginPath(); ex.moveTo(0, 256); ex.lineTo(S, 256); ex.moveTo(256, 0); ex.lineTo(256, S); ex.stroke();
+      ex.beginPath(); ex.arc(256, 256, 120, 0, 7); ex.stroke();
+    }
+    return { map: tex(c), emissiveMap: tex(e) };
+  });
+}
+/* ======================= Espacio ======================= */
+export function planetaTex() {
+  return una('planeta', () => {
+    const W = 1024, H = 512, c = lienzo(W, H), x = c.getContext('2d'), im = x.createImageData(W, H), d = im.data, n = fbm(4, 5, 77);
+    const pal = [[214, 170, 120], [180, 120, 80], [240, 220, 190], [150, 90, 70], [200, 150, 110]];
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const v = j / H, w = n(i / W, v) * .35, b = (Math.sin((v + w * .3) * 38) * .5 + .5), k = Math.floor((v * 9 + w * 4)) % pal.length, p = pal[k], q = pal[(k + 1) % pal.length];
+      const o = (j * W + i) * 4; d[o] = p[0] + (q[0] - p[0]) * b; d[o + 1] = p[1] + (q[1] - p[1]) * b; d[o + 2] = p[2] + (q[2] - p[2]) * b; d[o + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    x.fillStyle = 'rgba(160,60,40,.75)'; x.beginPath(); x.ellipse(W * .62, H * .62, 50, 26, 0, 0, 7); x.fill();
+    return tex(c);
+  });
+}
+export function anillosTex() {
+  return una('anillos', () => {
+    const W = 512, H = 8, c = lienzo(W, H), x = c.getContext('2d');
+    for (let i = 0; i < W; i++) { const a = (Math.sin(i * .21) * .5 + .5) * (Math.sin(i * .047) * .5 + .5) * (i < 30 || i > 490 ? 0 : 1); x.fillStyle = `rgba(${220 - i * .1},${200 - i * .15},${170 - i * .1},${a})`; x.fillRect(i, 0, 1, H); }
+    return tex(c, { rep: false });
+  });
+}
+export function roca() {
+  return una('roca', () => {
+    const S = 256, c = lienzo(S, S), x = c.getContext('2d'), im = x.createImageData(S, S), d = im.data, alt = new Float32Array(S * S), n = fbm(4, 6, 91);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const k = n(i / S, j / S), o = (j * S + i) * 4, v = 60 + k * 110; d[o] = v; d[o + 1] = v * .92; d[o + 2] = v * .85; d[o + 3] = 255; alt[j * S + i] = k; }
+    x.putImageData(im, 0, 0); return { map: tex(c), normalMap: normalDe(alt, S, S, 8) };
+  });
+}
+
 export const util = { fbm, ruido, lienzo, tex };
