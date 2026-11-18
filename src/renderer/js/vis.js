@@ -212,11 +212,15 @@ const Vis = (() => {
       const drew = (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv));
       m.idle = !live && !drew && !portadaBlur && !Letras.ahora();
       }
-      subtitulo(x, w, h, colors(cv), mode);
+      subtitulo(x, w, h, colors(cv), mode, cv);
     }
     if (en3D.length) ultimos3D = en3D;
     // mientras suena un video, el motor 3D va a la mitad de cuadros para dejarle la tarjeta de video al reproductor
     const conVideo = window.Videos && Videos.estado().playing; medioCuadro = !medioCuadro;
+    if (en3D.length && !pausa3D) {
+      const nom = (mode !== 'full' && en3D[0].dataset.scene) || setting('scene'), cs = colors({ dataset: {} });
+      if (window.Scenes.necesita(nom, cs)) { cargarEscena(nom, cs); return; }
+    }
     if (en3D.length && !pausa3D && !(conVideo && medioCuadro)) { dibujar3D(en3D, mode); if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
   }
 
@@ -236,6 +240,24 @@ const Vis = (() => {
     ultimos3D.forEach(cv => cv.classList.toggle('c3d-blur', !!on));
   }
   function quitarNegro() { clearTimeout(tNegro); document.querySelectorAll('.c3d.negro').forEach(v => v.classList.add('sale')); tNegro = setTimeout(() => document.querySelectorAll('.c3d').forEach(v => v.classList.remove('negro', 'sale')), 950); }
+  /* cargar una escena (abrir Tubo GP, cambiar de escena o de calidad) sin trabar la interfaz:
+     ruedita sobre la última imagen, se construye detrás de un velo negro y entra con un fundido */
+  function cargarEscena(nom, cs) {
+    const g = ++genP; pausa3D = { carga: true }; entradaCuadros = 0;
+    const vacio = !ultimos3D.some(cv => cv.dataset.d3);
+    capas(true, vacio);
+    setTimeout(() => {                       // dos cuadros para que se vean el velo y la ruedita
+      if (g !== genP) return;
+      capas(true, true);
+      setTimeout(() => {
+        if (g !== genP) return;
+        window.Scenes.preparar(nom, cs);
+        ultimos3D.forEach(cv => { cv.dataset.d3 = '1'; });
+        capas(false, true); pausa3D = null; entradaCuadros = 4;
+        setTimeout(() => { if (g === genP && entradaCuadros > 0) { entradaCuadros = 0; quitarNegro(); } }, 3000);
+      }, 60);
+    }, vacio ? 60 : 220);
+  }
   function cambioCancion(clave) {
     if (clave === ultClave) return;
     const primera = ultClave === null; ultClave = clave;
@@ -279,23 +301,58 @@ const Vis = (() => {
   /* ---------- Letra de la canción como subtítulo (estilo karaoke) ---------- */
   let fuenteTema = 'Segoe UI, Arial, sans-serif';
   function ajustar(x, txt, px, maxW, fam) { let f = px; x.font = `700 ${f}px ${fam}`; const m = x.measureText(txt).width; if (m > maxW) { f = Math.max(9, f * maxW / m); x.font = `700 ${f}px ${fam}`; } return f; }
-  function subtitulo(x, w, h, cols, mode) {
-    if (setting('letras') === false || w < 150 || h < 40) return;
+  const formaCache = new WeakMap();
+  function forma(cv) {          // 'redonda' si la pantalla del tema es un círculo
+    let f = formaCache.get(cv);
+    if (f === undefined) {
+      const el = cv.closest('[class]') && cv.parentElement, r1 = parseFloat(getComputedStyle(cv).borderRadius) || 0, r2 = el ? parseFloat(getComputedStyle(el).borderRadius) || 0 : 0;
+      const pct = /%/.test(getComputedStyle(cv).borderRadius + (el ? getComputedStyle(el).borderRadius : ''));
+      f = (pct && (r1 || r2) >= 40) || Math.max(r1, r2) >= Math.min(cv.clientWidth, cv.clientHeight) * .4 ? 'redonda' : 'normal';
+      formaCache.set(cv, f);
+    }
+    return f;
+  }
+  function partir(x, txt, maxW) {   // en dos líneas si no cabe
+    if (x.measureText(txt).width <= maxW) return [txt];
+    const p = txt.split(' '); if (p.length < 2) return [txt];
+    let mejor = 1, dif = 1e9;
+    for (let i = 1; i < p.length; i++) { const a = x.measureText(p.slice(0, i).join(' ')).width, b = x.measureText(p.slice(i).join(' ')).width, d = Math.max(a, b); if (d < dif) { dif = d; mejor = i; } }
+    return [p.slice(0, mejor).join(' '), p.slice(mejor).join(' ')];
+  }
+  function caja(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
+  /* letra en un recuadro con la letra y los colores del tema; en pantallas redondas se ajusta al círculo */
+  function subtitulo(x, w, h, cols, mode, cv) {
+    if (setting('letras') === false || w < 110 || h < 34) return;
+    if (mode !== 'full' && $('skin').querySelector('[data-letra]')) return;      // el tema tiene su propia pantallita de letras
     const L = Letras.ahora(); if (!L || (!L.txt && !L.sig)) return;
-    const fam = fuenteTema, chica = h < 110, base = Math.max(11, Math.min(mode === 'full' ? 40 : 28, h * (chica ? .32 : .075)));
-    x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-    const y = chica ? h * .5 : h * (mode === 'full' ? .82 : .8), cx = w / 2;
-    if (L.txt) {
-      const f = ajustar(x, L.txt, base, w * .92, fam), tw = x.measureText(L.txt).width;
-      x.lineWidth = f * .22; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(L.txt, cx, y);
-      x.fillStyle = 'rgba(255,255,255,.62)'; x.fillText(L.txt, cx, y);
-      if (L.sinc) { x.save(); x.beginPath(); x.rect(cx - tw / 2, y - f, tw * L.k, f * 2); x.clip(); x.fillStyle = cols[2] && cols[2] !== '#ffffff' ? cols[2] : cols[0]; x.fillText(L.txt, cx, y); x.restore(); }
-      else { x.fillStyle = '#fff'; x.fillText(L.txt, cx, y); }
-    }
-    if (L.sig && !chica) {
-      const f = ajustar(x, L.sig, base * .68, w * .86, fam);
-      x.globalAlpha = .6; x.lineWidth = f * .2; x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeText(L.sig, cx, y + base * 1.15); x.fillStyle = '#fff'; x.fillText(L.sig, cx, y + base * 1.15);
-    }
+    const fam = fuenteTema, redonda = cv && forma(cv) === 'redonda', chica = h < 110;
+    const base = Math.max(10, Math.min(mode === 'full' ? 38 : 24, h * (chica ? .34 : redonda ? .06 : .07)));
+    const cy = chica ? h * .5 : h * (redonda ? .72 : mode === 'full' ? .83 : .8);
+    // ancho disponible: en un círculo, la cuerda a esa altura
+    const maxW = redonda ? 2 * Math.sqrt(Math.max(0, (w / 2) ** 2 - (cy - h / 2) ** 2)) * .78 : w * .86;
+    x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `700 ${base}px ${fam}`;
+    let lineas = L.txt ? partir(x, L.txt, maxW) : [];
+    let f = base; const ancho = () => Math.max(...lineas.map(t => x.measureText(t).width), 1);
+    if (lineas.length && ancho() > maxW) { f = Math.max(9, base * maxW / ancho()); x.font = `700 ${f}px ${fam}`; }
+    const sig = (!chica && !redonda && L.sig) ? L.sig : '', fs = f * .7;
+    const altoTxt = lineas.length * f * 1.18 + (sig ? fs * 1.3 : 0), padX = f * .7, padY = f * .4;
+    let anchoCaja = Math.min(maxW / .78 * .96, Math.max(ancho(), sig ? (x.font = `600 ${fs}px ${fam}`, x.measureText(sig).width) : 0) + padX * 2);
+    x.font = `700 ${f}px ${fam}`;
+    const top = cy - altoTxt / 2 - padY, left = w / 2 - anchoCaja / 2;
+    // recuadro: vidrio oscuro con el color del tema
+    caja(x, left, top, anchoCaja, altoTxt + padY * 2, Math.min(f * .6, 12));
+    x.fillStyle = 'rgba(0,0,0,.52)'; x.fill(); x.lineWidth = Math.max(1, f * .07); x.strokeStyle = cols[0]; x.globalAlpha = .7; x.stroke(); x.globalAlpha = 1;
+    let y = top + padY + f * .6;
+    lineas.forEach((t, n) => {
+      const tw = x.measureText(t).width;
+      x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText(t, w / 2, y);
+      // karaoke: se colorea lo que ya se cantó (por línea si son dos)
+      const k = L.sinc ? Math.max(0, Math.min(1, L.k * lineas.length - n)) : 1;
+      if (k > 0) { x.save(); x.beginPath(); x.rect(w / 2 - tw / 2, y - f, tw * k, f * 2); x.clip(); x.fillStyle = L.sinc ? (cols[2] && cols[2].toLowerCase() !== '#ffffff' ? cols[2] : cols[1] || '#fff') : '#fff'; x.fillText(t, w / 2, y); x.restore(); }
+      y += f * 1.18;
+    });
+    if (sig) { x.font = `600 ${fs}px ${fam}`; x.globalAlpha = .62; x.fillStyle = '#fff'; x.fillText(sig.length > 70 ? sig.slice(0, 68) + '…' : sig, w / 2, y + fs * .15); }
     x.restore();
   }
   function dibujar3D(lista, mode) {
@@ -307,11 +364,11 @@ const Vis = (() => {
     lista.forEach((cv, i) => {
       const [w, h, d] = tam[i], x = cv.getContext('2d');
       const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
-      x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); cv.dataset.d3 = '1';
       // en la pantalla del tema, el visualizador elegido queda como una franja suave abajo
       const tipo = setting('vt');
       if (mode !== 'full' && h >= 90 && cv.dataset.over !== 'no' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
-      if (!(setting('scene') === 'tubo' && root.dataset.theme === 'tubo' && mode !== 'full')) subtitulo(x, w, h, colors(cv), mode);
+      subtitulo(x, w, h, colors(cv), mode, cv);
     });
   }
   return {

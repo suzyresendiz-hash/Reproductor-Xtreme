@@ -143,3 +143,14 @@ VERSIÓN 5.4 (nuevo)
 - La portada de la canción (o la miniatura del video de YouTube) se ve difuminada detrás del
   visualizador. Cuando suena un video, el tema muestra su título y su miniatura.
 - Mientras suena un video, el motor 3D baja a la mitad de cuadros para no competir con él.
+
+VERSIÓN 5.5 (nuevo)
+- La letra se ve en un recuadro con los colores y la letra del tema; en pantallas redondas
+  se acomoda dentro del círculo. Windows 7 la muestra en un recuadro de vidrio sobre el disco
+  y Mac OS 9 en su pantalla LCD.
+- Windows 10: el visualizador ya cabe completo. PlayStation y GameCube: bordes redondos suaves.
+- GameCube: minidisco que gira con la música, con media etiqueta como un disco original.
+- Se quitó el tema Nave.
+- Al abrir Tubo GP, cambiar de escena o de calidad, el motor muestra una ruedita de carga,
+  arma la escena detrás de un velo y entra con un fundido, sin trabar el resto del programa.
+  Cambiar de tema ya no reconstruye la pista.

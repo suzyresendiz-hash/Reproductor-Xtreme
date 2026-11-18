@@ -625,6 +625,7 @@ export function crearPista(ctx) {
 
   return {
     scene, cam, tono: true, bloom: brilloBloom, lente, carrera,
+    setColores(cs) { colTema.set(cs[0]); },
     get expo() { return M.expo; }, get mundo() { return M.nombre; }, get clima() { return climaAct; },
     turbo() { turboYa = true; },
     set vitrina(v) { vitrina = v; }, get vitrina() { return vitrina; },

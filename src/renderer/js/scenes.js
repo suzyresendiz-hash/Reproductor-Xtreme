@@ -430,7 +430,7 @@ window.Scenes = {
   /* Dibuja un cuadro de la escena y devuelve el lienzo */
   render(nombre, audio, w, h, cols) {
     const r = asegurarRenderer(); if (!r) return null;
-    if (cols && cols.join() !== colores.join()) { colores = cols.slice(); if (actual) cambiar(nombreActual); }
+    if (cols && cols.join() !== colores.join()) { colores = cols.slice(); if (actual && actual.setColores) actual.setColores(colores); else if (actual) cambiar(nombreActual); }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
     // resolución interna: calidad elegida x ajuste automático según la fluidez
     const Q = CALIDAD[calidad], ahora = performance.now(), paso = ahora - ultimoT; ultimoT = ahora;
@@ -483,7 +483,19 @@ window.Scenes = {
   get mundo() { return actual && actual.mundo; },
   setResDin(on) { resDin = !!on; if (!resDin) escalaDin = 1; },
   setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
-  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) cambiar(nombreActual); } },
+  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); actual = null; } } },
+  /* ¿dibujar esta escena obliga a construirla? (para mostrar la ruedita antes) */
+  necesita(nombre, cols) {
+    if (!renderer || !actual || nombre !== nombreActual) return true;
+    return !!(cols && cols.join() !== colores.join() && !actual.setColores);
+  },
+  /* construye la escena y compila sus materiales de una vez (se llama detrás del velo de carga) */
+  preparar(nombre, cols) {
+    const r = asegurarRenderer(); if (!r) return;
+    if (cols) colores = cols.slice();
+    if (nombre !== nombreActual || !actual) cambiar(nombre); else if (cols && actual.setColores) actual.setColores(colores);
+    try { r.compile(actual.scene, actual.cam); } catch (e) {}
+  },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
   setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; actual.onTrack(clave); } },
   /* La portada de la canción se pinta en el sol de la ciudad */

@@ -146,6 +146,7 @@ SKINS.win7 = {
     <canvas class="w7-vis" data-vis data-vis-type="circulo" data-vis-r=".33" data-vis-l=".15" data-vis-n="90"></canvas>
     <div class="w7-disc scr cover"><div class="blur"></div><img data-art alt=""><div class="w7-note">${ic('note')}</div></div>
     <div class="w7-title" data-marquee><span></span></div>
+    <div class="w7-letra" data-letra><b data-show="letra"></b><i data-show="letra2"></i></div>
     <div class="w7-time"><span data-show="time"></span> / <span data-show="dur"></span></div>
     <input type="range" class="rng w7-seek" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso">
     ${B('play', 'play', 'w7-b w7-play', 'Reproducir')}
@@ -303,6 +304,7 @@ SKINS.mac9 = {
       <div class="m9-r1"><span class="m9-trk"><small>Pista</small><b data-show="track"></b></span><span class="m9-tm"><small>Tiempo</small><b data-show="time2"></b></span>
         <span class="m9-modes"><i data-led="local">NORMAL</i><i data-led="shuf">ALEATORIO</i><i data-led="rep">REPETIR</i><i data-led="sp">SPOTIFY</i></span></div>
       <div class="m9-title" data-marquee><span></span></div>
+      <div class="m9-letra" data-letra>♪ <b data-show="letra"></b></div>
       <div class="m9-bar" data-bar="seek" data-act="seekclick"><i></i></div>
     </div>
     <div class="m9-grid">
@@ -416,7 +418,7 @@ SKINS.gamecube = {
   <div class="gc-cube" data-grab>
     <div class="gc-lid">
       <canvas data-vis data-vis-type="circulo" data-vis-r=".36" data-vis-l=".13" data-vis-n="64"></canvas>
-      <div class="gc-disc scr cover"><div class="blur"></div><img data-art alt=""><i class="gc-hole"></i></div>
+      <div class="gc-disc"><div class="gc-label scr cover"><div class="blur"></div><img data-art alt=""></div><i class="gc-ring"></i><i class="gc-hole"></i></div><i class="gc-gloss"></i>
       ${B('open', 'eject', 'gc-open', 'Abrir archivos')}
     </div>
     <div class="gc-lcd"><span data-marquee><span></span></span><b data-show="time2"></b></div>
@@ -634,33 +636,6 @@ SKINS.cromo = {
 };
 
 /* ───────────────────────────── Nave: cápsula futurista con ojo de cristal y luces de neón ───────────────────────────── */
-SKINS.nave = {
-  name: 'Nave', drawer: 'right', card: 'radial-gradient(ellipse at 60% 50%,#0af 0 14%,#1b2330 15% 30%,#cfd6e0 31% 62%,#7d8796 63%)',
-  html: `
-<div class="nv">
-  <div class="nv-shell" data-grab>
-    <div class="nv-fin">
-      ${B('close', 'x', 'nv-f', 'Cerrar')}${B('min', 'minus', 'nv-f', 'Minimizar')}${B('mini', 'mini', 'nv-f', 'Miniatura')}
-      <span class="nv-lcd" data-show="time2"></span>
-      ${B('go:list', 'list', 'nv-f', 'Lista')}${B('go:eq', 'eq', 'nv-f', 'Ecualizador')}${B('go:sp', 'spotify', 'nv-f', 'Spotify')}${B('go:opt', 'gear', 'nv-f', 'Opciones')}
-    </div>
-    <div class="nv-core">
-      <div class="nv-eye">
-        <canvas data-vis data-vis-type="circulo" data-vis-r=".3" data-vis-l=".18" data-vis-n="56"></canvas>
-        <div class="nv-iris scr cover"><div class="blur"></div><img data-art alt=""></div>
-      </div>
-      <div class="nv-title" data-marquee><span></span></div>
-      <div class="nv-arc"><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"></div>
-      <div class="nv-ctl">${B('prev', 'prev', 'nv-b', 'Anterior')}${B('play', 'play', 'nv-play', 'Reproducir')}${B('next', 'next', 'nv-b', 'Siguiente')}</div>
-      <div class="nv-low">${B('stop', 'stop', 'nv-s', 'Detener')}${B('shuffle', 'shuf', 'nv-s', 'Aleatorio')}${B('repeat', 'rep', 'nv-s', 'Repetir')}${B('open', 'eject', 'nv-s', 'Abrir')}</div>
-    </div>
-    <div class="nv-volbar vol-wheel"><input type="range" class="rng v" data-ctl="vol" min="0" max="100" aria-label="Volumen"><small>VOL</small></div>
-  </div>
-</div>`,
-  mini: `
-<div class="nvm" data-grab><div class="nv-eye nvm-eye"><canvas data-vis data-vis-type="circulo" data-vis-r=".3" data-vis-l=".18" data-vis-n="40"></canvas><div class="nv-iris scr cover nvm-iris"><img data-art alt=""></div></div><div class="nvm-r"><div class="nv-title" data-marquee><span></span></div><div class="nv-ctl">${B('prev', 'prev', 'nv-b', 'Anterior')}${B('play', 'play', 'nv-play nvm-play', 'Reproducir')}${B('next', 'next', 'nv-b', 'Siguiente')}${B('normal', 'restore', 'nv-s', 'Volver')}</div></div></div>`
-};
-
 /* ───────────────────────────── Tubo GP: HUD de carrera futurista dentro de un tubo ───────────────────────────── */
 const TG_PISTA = 'M50 130 L50 104 C50 92 30 92 26 80 C22 66 40 60 36 46 C32 32 14 34 16 20 C18 8 38 6 46 14 C54 22 60 32 72 28 C84 24 92 36 86 48 C78 62 62 58 62 72 C62 86 82 86 82 102 C82 120 64 116 62 130 C60 138 50 138 50 130 Z';
 const TG_MAPA = `<svg viewBox="0 0 100 140" aria-hidden="true"><path class="tg-road" d="${TG_PISTA}"/><path class="tg-done" d="${TG_PISTA}"/><rect class="tg-goal" x="44" y="118" width="12" height="4"/><circle class="tg-rv r1" r="3.4"/><circle class="tg-rv r2" r="3.4"/><circle class="tg-rv r3" r="3.4"/><circle class="tg-me" r="5"/></svg>`;
