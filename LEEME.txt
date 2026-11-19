@@ -155,7 +155,7 @@ VERSIÓN 5.5
   arma la escena detrás de un velo y entra con un fundido, sin trabar el resto del programa.
   Cambiar de tema ya no reconstruye la pista.
 
-VERSIÓN 5.6 (nuevo)
+VERSIÓN 5.6
 - Cambiar de mundo, clima o nave en Tubo GP muestra la ruedita de carga en vez de un
   cambio brusco.
 - Cinemática de fin de carrera (sólo Tubo GP, se puede apagar en Opciones > "Cinemática
@@ -175,3 +175,19 @@ VERSIÓN 5.6 (nuevo)
   águilas).
 - Mientras la tabla y la selección de circuito tapan la pantalla, el motor 3D se pausa
   para no gastar GPU.
+
+VERSIÓN 5.7 (nuevo)
+- Se quitó YouTube. La pestaña Videos ahora es sólo para tus videos (MP4, WebM, MKV, MOV),
+  con la lista de recientes. Al abrir el programa se borran los datos que guardaba YouTube.
+  (Las menciones a YouTube en las versiones anteriores de este archivo ya no aplican.)
+- Las naves ya no atraviesan la pista: cada una se mide y vuela a su propia altura según su
+  tamaño (Neon Mantis, Orbital Zero y Silver Gale eran las que se hundían), sin pasar de las
+  barreras, y los rivales ya no se enciman con tu nave cuando van lado a lado.
+- Nada del paisaje cruza el tubo: después de armar cada mundo se revisa cada objeto con su
+  tamaño real y se quita lo que lo tocaría. Lo que se mueve (autos voladores, peces, medusas,
+  tortugas, la ballena, gaviotas, burbujas, algas, asteroides, nubes) tiene rutas que nunca
+  pasan por la pista. Los semáforos ya no quedan encima de las flechas de las curvas.
+- Claudengine más ligero: la estructura del tubo se dibuja por tramos (sólo lo que se ve) y
+  de lejos con menos detalle; menos triángulos en burbujas, árboles y torres; las sombras sólo
+  dibujan lo cercano; medusas y molinos en una sola pieza. Sólo se guardan en memoria el mundo
+  actual y el anterior. En promedio ~40% menos trabajo para la tarjeta de video.

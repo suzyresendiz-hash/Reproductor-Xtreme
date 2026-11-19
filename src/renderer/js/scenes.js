@@ -18,7 +18,7 @@ import { CLIMAS } from './clima.js';
 /* Calidad gráfica: cuánto se dibuja y con qué detalle */
 const CALIDAD = {
   baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 110, sombras: 0,    luces: 0, lluvia: 1500, naves: 6, lente: false, tex: 512 },
-  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1600, radial: 36, terreno: 200, sombras: 1024, luces: 4, lluvia: 3500, naves: 8, lente: true, tex: 1024 },
+  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1300, radial: 36, terreno: 160, sombras: 1024, luces: 4, lluvia: 3500, naves: 8, lente: true, tex: 1024 },
   alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 8, lente: true, tex: 2048 }
 };
 let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
@@ -473,9 +473,12 @@ window.Scenes = {
   _turbo() { if (actual && actual.turbo) actual.turbo(); },
   _vitrina(v) { vitPend = v; if (actual) actual.vitrina = v; },
   _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
+  _escena() { return actual && actual._escena && actual._escena(); },
+  _perfil() { return actual && actual._perfil && actual._perfil(); },
+  _prueba() { return actual && actual._prueba && actual._prueba(); },
   _agua(n) { if (actual) actual._nivelAgua = n; },
   _sem(i, d) { if (actual && actual._saltarSem) actual._saltarSem(i, d); },
-  _info() { const i = renderer.info.render; return { agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
+  _info() { const i = renderer.info.render; return { despejados: actual && actual._despejados, medidas: actual && actual._medidas, agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
   _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
   get clima() { return actual && actual.clima; },
   get carrera() { return actual && actual.carrera ? actual.carrera : null; },

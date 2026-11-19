@@ -101,16 +101,13 @@ function crearVentana() {
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: false,
-      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false, webviewTag: true
+      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false, webviewTag: false
     }
   });
   if (b && !visible(b)) win.center();
   win.setMenuBarVisibility(false);
-  // sólo se permite incrustar YouTube, sin acceso a nada del programa
-  win.webContents.on('will-attach-webview', (ev, prefs, params) => {
-    delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
-    if (!PERMITIDOS.test(params.src || '') || params.partition !== 'persist:youtube') ev.preventDefault();
-  });
+  // no se permite incrustar páginas web
+  win.webContents.on('will-attach-webview', ev => ev.preventDefault());
   win.once('ready-to-show', () => { win.show(); actualizarThumbar(); });
   win.on('closed', () => { win = null; pararSeguimiento(); });
   win.on('moved', guardarPosicion);
@@ -395,12 +392,10 @@ app.whenReady().then(async () => {
   } catch (e) { /* el visualizador usará la animación */ }
   const PERMISOS = ['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write'];
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(PERMISOS.includes(perm)));
-  // YouTube vive en su propia sesión (guarda tu inicio de sesión) con permisos mínimos
-  const yt = session.fromPartition('persist:youtube');
-  yt.setPermissionRequestHandler((wc, perm, cb) => cb(['fullscreen', 'clipboard-sanitized-write'].includes(perm)));
-  yt.setUserAgent(yt.getUserAgent().replace(/\s*Electron\/[\d.]+/, '').replace(/\s*ReproductorXP\/[\d.]+/i, ''));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => PERMISOS.includes(perm));
 
+  // limpiar los datos que guardaba la antigua pestaña de YouTube (versiones 5.0–5.6)
+  fs.rm(path.join(app.getPath('userData'), 'Partitions', 'youtube'), { recursive: true, force: true }, () => {});
   pendientes = archivosDeArgs(process.argv);
   uiUrl = await servidorInterfaz();
   crearVentana();
@@ -411,15 +406,9 @@ app.whenReady().then(async () => {
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} spotify.detener(); store.flush(); });
 app.on('window-all-closed', () => app.quit());
 
-/* ---------- Contenido web incrustado (pestaña Videos) ---------- */
-const PERMITIDOS = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com|google\.com|googleusercontent\.com|gstatic\.com|ytimg\.com|ggpht\.com|googlevideo\.com)(\/|$)/i;
+/* ---------- Nada de navegación dentro del programa: los enlaces se abren en tu navegador ---------- */
 app.on('web-contents-created', (e, wc) => {
-  if (wc.getType() !== 'webview') return;
-  wc.setWindowOpenHandler(({ url }) => {
-    if (PERMITIDOS.test(url)) wc.loadURL(url); else if (/^https:\/\//.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  wc.on('will-navigate', (ev, url) => { if (!PERMITIDOS.test(url)) { ev.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+  wc.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 });
 
 /* ---------- Letras de canciones ----------

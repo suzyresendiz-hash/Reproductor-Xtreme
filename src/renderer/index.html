@@ -2,7 +2,7 @@
 <html lang="es" data-theme="xp" data-mode="normal" data-src="local">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://www.youtube.com https://m.youtube.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'none'">
 <title>Reproductor XP</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/panels.css">
@@ -169,20 +169,7 @@
     </section>
 
     <section class="panel" id="pn-video" data-panel="video" data-title="Videos">
-      <div class="libtabs" role="tablist">
-        <button data-vid="yt" aria-selected="true"><svg><use href="#i-video"/></svg>YouTube</button>
-        <button data-vid="loc" aria-selected="false"><svg><use href="#i-folder"/></svg>Mis videos</button>
-        <i class="vcarga" id="vCarga" hidden></i>
-      </div>
-      <div class="prow tools vbar" id="vBarYt">
-        <button class="pbtn icon" id="vAtras" title="Atrás" disabled><svg><use href="#i-back"/></svg></button>
-        <button class="pbtn icon" id="vAdel" title="Adelante" disabled><svg><use href="#i-fwd"/></svg></button>
-        <button class="pbtn icon" id="vCasa" title="Inicio de YouTube"><svg><use href="#i-home"/></svg></button>
-        <button class="pbtn icon" id="vRecargar" title="Recargar"><svg><use href="#i-reload"/></svg></button>
-        <label class="psearch grow"><svg><use href="#i-search"/></svg><input id="vBuscar" placeholder="Buscar en YouTube o pegar un enlace…" autocomplete="off" spellcheck="false"></label>
-        <button class="pbtn" id="vIr"><span>Buscar</span></button>
-      </div>
-      <div class="prow tools vbar" id="vBarLoc" hidden>
+      <div class="prow tools vbar" id="vBarLoc">
         <button class="pbtn" id="vAbrir"><svg><use href="#i-open"/></svg><span>Abrir video</span></button>
         <span class="druta" id="vTitulo"></span>
         <button class="pbtn icon" id="vGrande" title="Pantalla completa"><svg><use href="#i-full"/></svg></button>
@@ -190,7 +177,7 @@
       <div class="vzona" id="vZona">
         <div class="vvacio" id="vVacio" hidden><svg><use href="#i-video"/></svg><p>Abre un video de tu computadora (MP4, WebM, MKV, MOV)<br>o búscalos en <b>Biblioteca › Carpetas</b>.</p><button class="pbtn" id="vAbrir2"><svg><use href="#i-open"/></svg><span>Abrir video</span></button></div>
       </div>
-      <ul class="plist vrec" id="vRec" hidden aria-label="Videos recientes"></ul>
+      <ul class="plist vrec" id="vRec" aria-label="Videos recientes"></ul>
     </section>
 
     <section class="panel" id="pn-eq" data-panel="eq" data-title="Ecualizador">

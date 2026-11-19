@@ -183,6 +183,27 @@ export function crearPista(ctx) {
     const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), Math.round(SEG * .6), ang === Math.PI ? .55 : .3, 8, true), matMetal);
     m.matrixAutoUpdate = false; m.castShadow = !!Q.sombras; scene.add(m);
   }
+  /* Un InstancedMesh que recorre toda la pista se dibuja completo aunque casi todo quede
+     detrás de la cámara (y otra vez para las sombras). Partirlo en trozos a lo largo del
+     circuito deja que el motor descarte lo que no se ve. */
+  // geoLejos: versión ligera que se dibuja en los trozos lejanos (más allá de "dist")
+  function trocear(im, largo = 8, geoLejos = null, dist = 220) {
+    const n = im.count; if (n <= largo * 1.5) return [im];
+    const out = [], m = new THREE.Matrix4(), c = new THREE.Color();
+    for (let a = 0; a < n; a += largo) {
+      const k = Math.min(largo, n - a), t = new THREE.InstancedMesh(im.geometry, im.material, k);
+      for (let i = 0; i < k; i++) { im.getMatrixAt(a + i, m); t.setMatrixAt(i, m); if (im.instanceColor) { im.getColorAt(a + i, c); t.setColorAt(i, c); } }
+      t.castShadow = im.castShadow; t.receiveShadow = im.receiveShadow; t.renderOrder = im.renderOrder; t.frustumCulled = im.frustumCulled; t.name = im.name;
+      t.computeBoundingSphere();
+      if (!geoLejos) { out.push(t); continue; }
+      const lod = new THREE.LOD(), c = t.boundingSphere.center.clone(), tl = new THREE.InstancedMesh(geoLejos, im.material, k);
+      for (let i = 0; i < k; i++) { t.getMatrixAt(i, m); tl.setMatrixAt(i, m); }
+      tl.castShadow = false; tl.computeBoundingSphere();
+      lod.position.copy(c); t.position.copy(c).negate(); tl.position.copy(c).negate();
+      lod.addLevel(t, 0); lod.addLevel(tl, dist); out.push(lod);
+    }
+    im.dispose(); return out;
+  }
   const NF = Math.floor(L / 32), q = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), uno = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4();
   const dm = new THREE.Object3D();
   /* marco de celosía: dos aros unidos por puntales en zigzag y rayos hacia la malla */
@@ -214,7 +235,9 @@ export function crearPista(ctx) {
     }
   }
   marcosM.castShadow = !!Q.sombras;
-  scene.add(marcosM, lucesM, lampM);
+  // de lejos el marco de celosía se ve sólo como sus dos aros, y el aro de luz con menos lados
+  const celosiaLejos = mergeGeometries([new THREE.TorusGeometry(R + .85, .2, 4, 18).toNonIndexed(), new THREE.TorusGeometry(R + 2.1, .26, 4, 18).toNonIndexed()]);
+  scene.add(...trocear(marcosM, 5, celosiaLejos, 230), ...trocear(lucesM, 6, new THREE.TorusGeometry(R + .2, .1, 3, 20), 230), ...trocear(lampM, 10));
 
   /* ---------- Relieve de la pista: bordillos, tachas, refuerzos, flechas en curvas y pórticos ---------- */
   const BANDA = (.66 - .5) * Math.PI * 2;                       // medio ancho del piso (en radianes)
@@ -250,7 +273,7 @@ export function crearPista(ctx) {
     const uu = i / (NT / 2); enPared(uu, s * BANDA / 3, R - .05, tmp); marco(uu);
     dm.position.copy(tmp); dm.up.copy(tmp2.copy(P).sub(tmp).normalize()); dm.lookAt(tmp2.copy(tmp).add(Tg)); dm.updateMatrix(); tachas.setMatrixAt(i * 2 + (s > 0 ? 0 : 1), dm.matrix);
   }
-  tachas.computeBoundingSphere(); scene.add(tachas);
+  tachas.computeBoundingSphere(); scene.add(...trocear(tachas, 40));
   // diagonales de refuerzo entre los rieles exteriores
   const rieles = [.9, 2.2, Math.PI, -2.2, -.9], NB = Math.floor(L / 8), braces = new THREE.InstancedMesh(new THREE.BoxGeometry(.16, .16, 1), matMetal, NB * 4);
   let nb = 0;
@@ -259,7 +282,7 @@ export function crearPista(ctx) {
     const p1 = enPared(u1, i % 2 ? a1 : a2, R + .9, new THREE.Vector3()), p2 = enPared(u2, i % 2 ? a2 : a1, R + .9, new THREE.Vector3());
     dm.up.set(0, 1, 0); dm.position.copy(p1).lerp(p2, .5); dm.lookAt(p2); dm.scale.set(1, 1, p1.distanceTo(p2)); dm.updateMatrix(); braces.setMatrixAt(nb++, dm.matrix);
   }
-  dm.scale.set(1, 1, 1); braces.count = nb; braces.computeBoundingSphere(); braces.castShadow = !!Q.sombras; scene.add(braces);
+  dm.scale.set(1, 1, 1); braces.count = nb; braces.computeBoundingSphere(); braces.castShadow = !!Q.sombras; scene.add(...trocear(braces, 30));
   // flechas amarillas en las paredes de las curvas
   const flechaTex = (() => {
     const cv = util.lienzo(256, 128), x = cv.getContext('2d'); x.fillStyle = '#16181c'; x.fillRect(0, 0, 256, 128);
@@ -279,7 +302,7 @@ export function crearPista(ctx) {
     const ang = d.lado * (BANDA + .55); enPared(d.uu, ang, R - .2, tmp); marco(d.uu);
     const centro = P.clone(); dm.position.copy(tmp); dm.up.copy(Tg).multiplyScalar(1); dm.lookAt(centro); dm.rotateZ(Math.PI / 2); dm.updateMatrix(); senalM.setMatrixAt(i, dm.matrix);
   });
-  senalM.count = senales.length; senalM.computeBoundingSphere(); scene.add(senalM);
+  senalM.count = senales.length; senalM.computeBoundingSphere(); scene.add(...trocear(senalM, 8));
   // pórticos con pantallas cada ~240 m
   const NG = Math.floor(L / 240), porticoGeo = (() => {
     const g = []; const viga = new THREE.BoxGeometry(2 * R + 4, .9, 1.2); viga.translate(0, R + 1.2, 0); g.push(viga.toNonIndexed());
@@ -343,10 +366,105 @@ export function crearPista(ctx) {
     ponerPilares();
   }
 
+  /* ---------- Pasillo libre alrededor del tubo ----------
+     Después de armar un mundo se revisa cada objeto con su tamaño y giro reales; lo que
+     cruzaría el tubo (o quedaría pegado a él) se quita. Así nada se ve atravesado. */
+  const PASILLO = R + 4.5, CELDA = 40, rejilla = new Map();
+  {
+    const n = Math.ceil(L / 3);
+    for (let i = 0; i < n; i++) {
+      const p = curva.getPointAt(i / n), k = Math.floor(p.x / CELDA) + ',' + Math.floor(p.y / CELDA) + ',' + Math.floor(p.z / CELDA);
+      let c = rejilla.get(k); if (!c) rejilla.set(k, c = []); c.push(p);
+    }
+  }
+  const _inv = new THREE.Matrix4(), _mw = new THREE.Matrix4(), _q = new THREE.Vector3(), _c = new THREE.Vector3(), _bb = new THREE.Box3(), _sph = new THREE.Sphere();
+  // ¿la caja local "caja" (con la matriz mundo "mw") pasa a menos de PASILLO del eje del tubo?
+  function tocaPista(caja, mw) {
+    _sph.copy(caja.getBoundingSphere(_sph)).applyMatrix4(mw);
+    const rr = _sph.radius + PASILLO, c = _sph.center;
+    _inv.copy(mw).invert();
+    const x0 = Math.floor((c.x - rr) / CELDA), x1 = Math.floor((c.x + rr) / CELDA), y0 = Math.floor((c.y - rr) / CELDA), y1 = Math.floor((c.y + rr) / CELDA), z0 = Math.floor((c.z - rr) / CELDA), z1 = Math.floor((c.z + rr) / CELDA);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 300000) return false;   // sólo el fondo enorme (cielo) no aplica
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+      const cel = rejilla.get(x + ',' + y + ',' + z); if (!cel) continue;
+      for (const p of cel) {
+        if (p.distanceToSquared(c) > rr * rr) continue;
+        // punto más cercano de la caja (en su espacio), de vuelta al mundo
+        _q.copy(p).applyMatrix4(_inv); caja.clampPoint(_q, _c); _c.applyMatrix4(mw);
+        if (_c.distanceToSquared(p) < PASILLO * PASILLO) return true;
+      }
+    }
+    return false;
+  }
+  const _cero = new THREE.Matrix4().makeScale(0, 0, 0);
+  function despejar(grupo) {
+    grupo.updateMatrixWorld(true);
+    let quitados = 0; const grandes = [];
+    const revisar = o => {
+      if (o.userData.libre) return;        // libre: se mueve sola (ya esquiva el tubo) o cruza el tubo a propósito (el mar)
+      o.children.forEach(revisar);
+      if (!o.isMesh || !o.geometry) return;
+      const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingBox || g.boundingBox.isEmpty()) return;
+      if (o.isInstancedMesh) {
+        let cambio = false;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, _mw); if (_mw.determinant() === 0) continue;
+          _mw.premultiply(o.matrixWorld);
+          if (tocaPista(g.boundingBox, _mw)) { o.setMatrixAt(i, _cero); cambio = true; quitados++; }
+        }
+        if (cambio) { o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); }
+      } else if (tocaPista(g.boundingBox, o.matrixWorld)) {
+        // un objeto suelto grande (montaña, isla) no se quita: se empuja lejos del tubo
+        const tam = g.boundingBox.getSize(_q).length() * o.matrixWorld.getMaxScaleOnAxis();
+        if (tam < 120) { o.visible = false; quitados++; } else grandes.push(o);
+      }
+    };
+    revisar(grupo);
+    for (const o of grandes) {
+      // alejarlo poco a poco desde el punto más cercano de la pista hasta que no toque
+      o.getWorldPosition(_c); let mejor = null, dm2 = Infinity;
+      for (const cel of rejilla.values()) for (const p of cel) { const d = (p.x - _c.x) ** 2 + (p.z - _c.z) ** 2; if (d < dm2) { dm2 = d; mejor = p; } }
+      const dir = new THREE.Vector3(_c.x - mejor.x, 0, _c.z - mejor.z); if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0); dir.normalize();
+      for (let k = 0; k < 30 && tocaPista(o.geometry.boundingBox, o.matrixWorld); k++) { o.position.addScaledVector(dir, 12); o.updateMatrixWorld(true); }
+      quitados++;
+    }
+    return quitados;
+  }
+
   /* ---------- Kit para construir mundos ---------- */
   const humoTex = bocanada();
+  // recursos compartidos con la pista: nunca se liberan al cambiar de mundo
+  const protegidos = new Set([matMetal, humoTex, ctx.brillo, sprite].filter(Boolean));
   const K = {
     D, rnd, sm, r2, cam, matMetal, brillo: ctx.brillo, sprite, alturaSuelo, lejosDePista,
+    /* parte un InstancedMesh grande por zonas del mapa: así la sombra y la cámara sólo
+       dibujan las zonas cercanas en vez de todo el bosque */
+    partir(im, celda = 450) {
+      const grupos = new Map(), m = new THREE.Matrix4(), c = new THREE.Color(), p = new THREE.Vector3();
+      for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); p.setFromMatrixPosition(m); const k = Math.floor(p.x / celda) + ',' + Math.floor(p.z / celda); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(i); }
+      const g = new THREE.Group();
+      for (const idx of grupos.values()) {
+        const t = new THREE.InstancedMesh(im.geometry, im.material, idx.length);
+        idx.forEach((i, j) => { im.getMatrixAt(i, m); t.setMatrixAt(j, m); if (im.instanceColor) { im.getColorAt(i, c); t.setColorAt(j, c); } });
+        t.castShadow = im.castShadow; t.receiveShadow = im.receiveShadow; t.computeBoundingSphere(); g.add(t);
+      }
+      im.dispose(); return g;
+    },
+    /* ¿una esfera de radio "rad" en (x,y,z) queda fuera del pasillo del tubo? */
+    libre(x, y, z, rad = 0) {
+      const rr = PASILLO + rad; _c.set(x, y, z);
+      const x0 = Math.floor((x - rr) / CELDA), x1 = Math.floor((x + rr) / CELDA), y0 = Math.floor((y - rr) / CELDA), y1 = Math.floor((y + rr) / CELDA), z0 = Math.floor((z - rr) / CELDA), z1 = Math.floor((z + rr) / CELDA);
+      for (let a = x0; a <= x1; a++) for (let b = y0; b <= y1; b++) for (let c = z0; c <= z1; c++) {
+        const cel = rejilla.get(a + ',' + b + ',' + c); if (cel) for (const p of cel) if (p.distanceToSquared(_c) < rr * rr) return false;
+      }
+      return true;
+    },
+    /* ¿una órbita (círculo de radio r a la altura y, con elipse ez en z) nunca toca el tubo? */
+    orbitaLibre(r, y, rad = 0, ez = 1) {
+      const n = Math.max(24, Math.ceil(r * 6.283 / (PASILLO + rad)));
+      for (let i = 0; i < n; i++) { const a = i / n * 6.283; if (!K.libre(Math.cos(a) * r, y, Math.sin(a) * r * ez, rad)) return false; }
+      return true;
+    },
     lugares(n, min, rmax, sep = 0, rmin = 0) {
       const out = [];
       for (let t = 0; t < n * 20 && out.length < n; t++) {
@@ -432,7 +550,12 @@ export function crearPista(ctx) {
   /* ---------- Semáforos pequeños a la orilla de la pista, con parte de la letra (o el nombre de la canción) ---------- */
   const SEM = [], semTex = [0, 1, 2].map(() => { const cv = util.lienzo(512, 128); return { cv, tx: util.tex(cv, { rep: false }) }; });
   const NSEM = Math.round(18 * Math.max(.6, D));
-  for (let i = 0; i < NSEM; i++) SEM.push({ u: (i + .62) / NSEM, s: i % 2 ? 1 : -1 });
+  for (let i = 0; i < NSEM; i++) {
+    // que el semáforo no quede encima de una flecha de curva de la misma pared
+    let uu = (i + .62) / NSEM; const s0 = i % 2 ? 1 : -1;
+    for (let k = 0; k < 20 && senales.some(d => d.lado === s0 && Math.abs(((d.uu - uu + 1.5) % 1) - .5) * L < 6); k++) uu = (uu + 7 / L) % 1;
+    SEM.push({ u: uu, s: s0 });
+  }
   const semMat = new THREE.MeshStandardMaterial({ color: 0x2a2e36, metalness: .7, roughness: .4 });
   const postes = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .09, 1.6, 8).translate(0, .8, 0), semMat, NSEM);
   const cajas = new THREE.InstancedMesh(new THREE.BoxGeometry(.42, 1.05, .32).translate(0, 2.05, 0), semMat, NSEM);
@@ -449,7 +572,7 @@ export function crearPista(ctx) {
     letreros.forEach((l, g) => { l.count = cnt[g]; l.computeBoundingSphere(); });
     [postes, cajas, ...focos].forEach(m => m.computeBoundingSphere());
   }
-  scene.add(postes, cajas, ...focos, ...letreros);
+  scene.add(...[postes, cajas, ...focos, ...letreros].flatMap(m => trocear(m, 3)));
   let semVer = -1, semTitulo = '';
   function pintarSemaforos(textos) {
     semTex.forEach((t, j) => {
@@ -466,7 +589,7 @@ export function crearPista(ctx) {
       t.tx.needsUpdate = true;
     });
   }
-  /* ---------- Video en los anuncios (YouTube o tus videos) ---------- */
+  /* ---------- Video en los anuncios (tus videos) ---------- */
   let videoTex = null, videoVer = -1, videoOn = false;
   /* letra de la canción en las pantallas de los pórticos y en algunos anuncios */
   const letraCv = util.lienzo(1024, 272), letraTex = util.tex(letraCv, { rep: false }), letraAnCv = util.lienzo(512, 256), letraAnTex = util.tex(letraAnCv, { rep: false });
@@ -502,6 +625,23 @@ export function crearPista(ctx) {
     scene.add(n); rivales.push({ nave: n, gap0: 0, cruce: 0, ang0: 0, empuje: 0, choque: 0, turbo: 0, enfr: rnd(2, 6), cinta: null });
   }
   jugador.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+  /* Medidas reales de cada nave (sin el fuego ni la estela) para que nunca atraviese el piso
+     curvo del tubo ni las barreras: medio ancho, cuánto baja bajo su centro y su largo. */
+  function medir(n) {
+    n.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(n.matrixWorld).invert(), b = new THREE.Box3(), bb = new THREE.Box3(), mm = new THREE.Matrix4();
+    n.userData.cuerpo.traverse(o => {
+      if (!o.isMesh || !o.geometry || o.material.blending === THREE.AdditiveBlending) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      b.union(bb.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld)));
+    });
+    const d = n.userData;
+    d.hw = Math.max(.8, -b.min.x, b.max.x); d.hb = Math.max(0, -b.min.y); d.largo = Math.max(2, b.max.z - b.min.z);
+    d.angMax = BANDA - (d.hw + .45) / R;                               // carril útil sin tocar la barrera
+  }
+  medir(jugador); rivales.forEach(rv => medir(rv.nave));
+  /* altura sobre el piso: lo que baja la nave + el piso que sube hacia las orillas + lo que baja el ala al inclinarse */
+  const alturaNave = (n, giro = 0) => { const d = n.userData; return d.hb + .22 + d.hw * d.hw / (2 * R) + d.hw * Math.abs(Math.sin(giro)) + .06; };
 
   const cintaJ = crearCinta(0xff3040);
   /* ---------- La carrera: cada canción es una carrera ---------- */
@@ -614,7 +754,26 @@ export function crearPista(ctx) {
     return Math.random() < .35 ? 'despejado' : M.climas[Math.floor(Math.random() * M.climas.length)];
   }
   const niebla0 = new THREE.Color(), hemi0 = new THREE.Color(), colAgua = new THREE.Color(); let dens0 = .001, bajoAgua = null;
+  /* Sólo se guardan en memoria el mundo actual y el anterior; los demás se liberan de la
+     tarjeta de video (se vuelven a construir si se eligen otra vez). */
+  function liberarMundo(k) {
+    const g = hechos[k]; if (!g) return;
+    scene.remove(g); delete hechos[k];
+    const vistos = new Set();
+    g.traverse(o => {
+      if (o.geometry && !vistos.has(o.geometry)) { vistos.add(o.geometry); o.geometry.dispose(); }
+      if (o.isInstancedMesh) o.dispose();
+      for (const m of [].concat(o.material || [])) {
+        if (vistos.has(m) || protegidos.has(m)) continue; vistos.add(m);
+        for (const v of Object.values(m)) if (v && v.isTexture && !protegidos.has(v) && !vistos.has(v)) { vistos.add(v); v.dispose(); }
+        if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture && !protegidos.has(u.value)) u.value.dispose();
+        m.dispose();
+      }
+    });
+  }
+  let mundoAnterior = '';
   function ponerMundo(nombre, climaPref) {
+    if (mundo && mundo !== nombre) mundoAnterior = mundo;
     mundo = nombre; M = MUNDOS[nombre];
     climaAct = elegirClima(M, climaPref);
     const cl = climaAct, nub = cl === 'nublado' ? 1 : cl === 'lluvia' ? 1.3 : cl === 'tormenta' ? 1.6 : cl === 'nieve' ? 1.2 : cl === 'niebla' ? .9 : 0;
@@ -644,8 +803,8 @@ export function crearPista(ctx) {
     const sk = new THREE.Scene(), cc = cielo.clone(); cc.material = cielo.material; cc.position.set(0, 0, 0); sk.add(cc);
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(sk, 0, .1, 3000); scene.environment = envRT.texture;
-    if (!hechos[nombre]) { hechos[nombre] = CONSTRUIR[nombre](K); if (M.terreno) hechos[nombre].add(relleno(nombre)); scene.add(hechos[nombre]); }
-    for (const k in hechos) hechos[k].visible = k === nombre;
+    if (!hechos[nombre]) { hechos[nombre] = CONSTRUIR[nombre](K); if (M.terreno) hechos[nombre].add(relleno(nombre)); scene.add(hechos[nombre]); hechos[nombre].userData.despejados = despejar(hechos[nombre]); }
+    for (const k in hechos) { if (k !== nombre && k !== mundoAnterior) liberarMundo(k); else hechos[k].visible = k === nombre; }
   }
   function siguienteMundo() {
     const p = ctx.pref ? ctx.pref() : {};
@@ -674,6 +833,42 @@ export function crearPista(ctx) {
   return {
     scene, cam, tono: true, bloom: brilloBloom, lente, carrera,
     setColores(cs) { colTema.set(cs[0]); },
+    get _medidas() { return [jugador, ...rivales.map(r => r.nave)].map(n => [n.userData.diseno, +n.userData.hw.toFixed(2), +n.userData.hb.toFixed(2), +n.userData.largo.toFixed(2), +n.userData.angMax.toFixed(2), +alturaNave(n).toFixed(2)].join(" ")); },
+    _escena() { let m = 0, v = 0; scene.traverse(o => { if (o.isMesh) m++; }); scene.traverseVisible(o => { if (o.isMesh) v++; }); return { hijos: scene.children.length, mallas: m, visibles: v, hechos: Object.keys(hechos), tipos: scene.children.slice(-6).map(o => o.type + ':' + (o.name || '') + ':' + (o.children ? o.children.length : 0)) }; },
+    _perfil() {
+      // triángulos por objeto visible (con instancias), para saber dónde se va el GPU
+      const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), out = {}, sph = new THREE.Sphere();
+      scene.traverseVisible(o => {
+        if (!(o.isMesh || o.isPoints || o.isLine) || !o.geometry) return;
+        const g = o.geometry, tri = (g.index ? g.index.count : g.attributes.position.count) / 3, n = o.isInstancedMesh ? o.count : 1;
+        let enVista = true; if (o.frustumCulled && g.boundingSphere) { sph.copy(o.isInstancedMesh && o.boundingSphere ? o.boundingSphere : g.boundingSphere).applyMatrix4(o.matrixWorld); enVista = fr.intersectsSphere(sph); }
+        let k = o.name || ''; for (let p = o; !k && p; p = p.parent) if (p.userData && p.userData.diseno) k = 'nave:' + p.userData.diseno;
+        if (!k) k = (o.isInstancedMesh ? 'inst:' : '') + g.type + ':' + (o.material && o.material.type || '');
+        const e = out[k] || (out[k] = { tri: 0, calls: 0, sombra: 0 }); if (enVista) { e.tri += Math.round(tri * n); e.calls++; } if (o.castShadow) e.sombra += Math.round(tri * n);
+      });
+      return Object.entries(out).sort((a, b) => b[1].tri - a[1].tri).slice(0, 22).map(([k, v]) => k + ' tri=' + v.tri + ' calls=' + v.calls + ' sombra=' + v.sombra);
+    },
+    _prueba() {
+      const p = curva.getPointAt(.3), b = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+      const r = { libreEnPista: K.libre(p.x, p.y, p.z), cajaEnPista: tocaPista(b, new THREE.Matrix4().makeTranslation(p.x, p.y + 5, p.z)), cajaLejos: tocaPista(b, new THREE.Matrix4().makeTranslation(p.x, p.y + 60, p.z)) };
+      // ¿el tubo se cruza consigo mismo? (distancia mínima entre tramos que no son vecinos)
+      const n = 600, pts = []; for (let i = 0; i < n; i++) pts.push(curva.getPointAt(i / n));
+      let dmin = 1e9, par = null;
+      for (let i = 0; i < n; i++) for (let j = i + 40; j < n; j++) { if (n - (j - i) < 40) continue; const d = pts[i].distanceTo(pts[j]); if (d < dmin) { dmin = d; par = [i, j]; } }
+      r.cruceMin = +dmin.toFixed(1); r.par = par; r.L = Math.round(L);
+      // pilares que atraviesan otro tramo del tubo
+      let pil = 0; const m = new THREE.Matrix4(), bb = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
+      for (let i = 0; i < NP; i++) { pilares.getMatrixAt(i, m); if (tocaPista(bb, m)) pil++; }
+      r.pilaresTocan = pil; r.NP = NP;
+      let otros = 0;
+      for (let i = 0; i < NP; i++) { marco(i / NP); const x = P.x, z = P.z, top = P.y - R, piso = alturaSuelo(x, z), ui = i / NP;
+        for (let j = 0; j < n; j++) { const du = Math.abs(j / n - ui), d2 = Math.min(du, 1 - du); if (d2 * L < 30) continue; const q = pts[j]; if ((q.x - x) ** 2 + (q.z - z) ** 2 < (R + 3) ** 2 && q.y < top && q.y + R > piso) { otros++; break; } } }
+      r.pilaresCruzanOtroTramo = otros;
+      let suelo = 0, peor = -1e9; for (const q of pts) { const h = alturaSuelo(q.x, q.z) - (q.y - R - 1); if (h > 0) suelo++; peor = Math.max(peor, h); }
+      r.sueloSobreTubo = suelo; r.peorSuelo = +peor.toFixed(1); r.mundo = mundo;
+      return r;
+    },
+    get _despejados() { return hechos[mundo] && hechos[mundo].userData.despejados; },
     get expo() { return M.expo; }, get mundoClave() { return mundo; }, _saltarSem(i, d = 30) { u = (SEM[i % SEM.length].u - d / L + 1) % 1; },
     set _nivelAgua(n) { if (M.agua) { M.agua.nivel = n; bajoAgua = null; } }, get _agua() { return [Math.round(cam.position.y), bajoAgua, M.agua ? M.agua.nivel : null]; }, get mundo() { return M.nombre; }, get clima() { return climaAct; },
     turbo() { turboYa = true; },
@@ -693,9 +888,11 @@ export function crearPista(ctx) {
       const objetivo = 75 + au.level * 120 + au.pulse * 80;
       vel += (objetivo - vel) * Math.min(1, dt * 2.5);
       u = (u + vel * dt / L) % 1;
-      angulo = Math.sin(t * .45) * .55 + Math.sin(t * 1.3) * au.mid * .4;
-      colocar(jugador, u, angulo, .8);
-      jugador.rotateZ(Math.sin(t * 1.3) * -.25);
+      const am = jugador.userData.angMax;
+      angulo = Math.max(-am, Math.min(am, Math.sin(t * .45) * .55 + Math.sin(t * 1.3) * au.mid * .4));
+      const giro = Math.sin(t * 1.3) * -.25;
+      colocar(jugador, u, angulo, alturaNave(jugador, giro));
+      jugador.rotateZ(giro);
       const empuje = Math.min(1.4, au.bass * .9 + au.pulse * .7);
       animarNave(jugador, dt, empuje, t, turbo);
       J.copy(jugador.position); marco(u);
@@ -722,7 +919,15 @@ export function crearPista(ctx) {
         let a = rv.ang0 + Math.sin(t * (.5 + i * .13) + rv.fase) * .45;
         if (Math.abs(g) < 7) a += (angulo + (rv.ang0 >= 0 ? .55 : -.55) - a) * sm(7, 2, Math.abs(g));   // duelo lado a lado
         a += rv.choque; rv.choque *= .92;
-        colocar(rv.nave, u + g / L, a, .8);
+        // sin encimarse con el jugador cuando van lado a lado
+        const dRv = rv.nave.userData, dJ = jugador.userData;
+        if (Math.abs(g) < (dRv.largo + dJ.largo) * .5 + .5) {
+          const sep = (dRv.hw + dJ.hw + .35) / R, da = a - angulo;
+          if (Math.abs(da) < sep) a = angulo + (da >= 0 ? sep : -sep);
+          if (Math.abs(a) > dRv.angMax) a = angulo + (a > 0 ? -sep : sep);     // si no cabe de ese lado, pasa por el otro
+        }
+        a = Math.max(-dRv.angMax, Math.min(dRv.angMax, a));
+        colocar(rv.nave, u + g / L, a, alturaNave(rv.nave));
         rv.enfr -= dt;
         if (rv.enfr < 0 && au.beat && Math.abs(g) < 90) {
           rv.turbo = 1; rv.enfr = rnd(4, 10);

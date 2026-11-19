@@ -1,6 +1,6 @@
 'use strict';
 /* =============================================================================
-   Letras de la canción que suena (tu música, Spotify o un video de YouTube).
+   Letras de la canción que suena (tu música, Spotify o uno de tus videos).
    Busca primero en tus archivos (.lrc o la letra guardada en la canción) y,
    si lo permites, en LRCLIB. Las letras sincronizadas siguen la canción línea
    por línea; las que no traen tiempos se reparten a lo largo de la canción.

@@ -175,7 +175,9 @@ export const CONSTRUIR = {
     g.add(K.instancia(new THREE.TorusGeometry(1, .05, 10, 48, Math.PI), matA, arcos, (d, o) => { o.position.set(d.x, d.y, d.z); o.rotation.y = rnd(0, 3); o.scale.setScalar(rnd(60, 110)); }));
     // vehículos voladores (cápsulas) que circulan
     const NV = Math.round(70 * D), vehM = new THREE.InstancedMesh(new THREE.CapsuleGeometry(1.2, 4, 4, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: .7, roughness: .2, emissive: 0x2affe0, emissiveIntensity: .4 }), NV);
-    const veh = []; for (let i = 0; i < NV; i++) veh.push({ r: rnd(450, 1300), a: rnd(0, 6.28), y: rnd(-60, 140), v: rnd(.03, .07) * (i % 2 ? 1 : -1) });
+    // tráfico aéreo: cada vehículo en una órbita que nunca cruza el tubo
+    const veh = []; for (let i = 0, t = 0; veh.length < NV && t < NV * 30; t++, i++) { const v = { r: rnd(450, 1300), a: rnd(0, 6.28), y: rnd(-60, 140), v: rnd(.03, .07) * (i % 2 ? 1 : -1) }; if (K.orbitaLibre(v.r, v.y, 6, .85)) veh.push(v); }
+    vehM.count = veh.length; vehM.userData.libre = true;
     vehM.frustumCulled = false; g.add(vehM);
     const luces = K.puntosLuz(NV, 7); veh.forEach((v, i) => luces.color(i, i % 2 ? '#2affe0' : '#ff7ad8', 1.6)); g.add(luces.pts);
     // cinturón lejano
@@ -213,7 +215,7 @@ export const CONSTRUIR = {
     const copas = []; arboles.forEach(d => { for (let k = 0; k < 8; k++) { const a = rnd(0, 6.28), rr = rnd(0, d.r * 4); copas.push({ x: d.x + Math.cos(a) * rr, z: d.z + Math.sin(a) * rr, y: d.y + d.h * rnd(.72, 1.0), s: d.r * rnd(3.5, 6) }); } });
     const copasM = K.instancia(copaGeo, matC, copas, (d, o) => { o.position.set(d.x, d.y, d.z); o.rotation.y = rnd(0, 6); o.scale.setScalar(d.s); });
     const kc = new THREE.Color(); copas.forEach((d, i) => { kc.setHSL(.24 + rnd(-.04, .05), rnd(.35, .6), rnd(.32, .5)); copasM.setColorAt(i, kc); });
-    copasM.castShadow = true; g.add(copasM);
+    copasM.castShadow = true; g.add(K.partir(copasM));
     // helechos y arbustos al pie de los árboles
     const arbustos = K.lugares(Math.round(260 * D), 20, 1400, 0);
     const arbM = K.instancia(new THREE.IcosahedronGeometry(1, 1), matC, arbustos, (d, o) => { o.position.set(d.x, d.y + 4, d.z); o.scale.set(rnd(8, 18), rnd(5, 10), rnd(8, 18)); });
@@ -268,7 +270,7 @@ export const CONSTRUIR = {
     const matR = new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, normalScale: new THREE.Vector2(2, 2), roughness: .95, flatShading: false });
     const geos = [1, 2].map(det => { const gg = new THREE.IcosahedronGeometry(1, det + 1), p = gg.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = .7 + K.r2(v.x * 2 + det * 9, v.y * 2 + v.z * 3) * .6; p.setXYZ(i, v.x * k, v.y * k * .8, v.z * k); } gg.computeVertexNormals(); return gg; });
     const asteroides = new THREE.Group(), datos = [];
-    for (let i = 0; i < Math.round(420 * D); i++) { const a = rnd(0, 6.28), rr = rnd(250, 1600); const d = { x: Math.cos(a) * rr, z: Math.sin(a) * rr * .8, y: rnd(-260, 200), s: Math.pow(Math.random(), 3) * 40 + 3 }; if (K.lejosDePista(d.x, d.z, 20 + d.s) || Math.abs(d.y) > 80) datos.push(d); }
+    for (let i = 0; i < Math.round(420 * D); i++) { const a = rnd(0, 6.28), rr = rnd(250, 1600); const d = { x: Math.cos(a) * rr, z: Math.sin(a) * rr * .8, y: rnd(-260, 200), s: Math.pow(Math.random(), 3) * 40 + 3 }; if (K.orbitaLibre(Math.hypot(d.x, d.z), d.y, d.s * 1.3 + 2)) datos.push(d); }   // el cinturón gira: toda su órbita debe quedar libre
     geos.forEach((gg, k) => { asteroides.add(K.instancia(gg, matR, datos.filter((_, i) => i % 2 === k), (d, o) => { o.position.set(d.x, d.y, d.z); o.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); o.scale.setScalar(d.s); })); });
     g.add(asteroides);
     // estación espacial que gira

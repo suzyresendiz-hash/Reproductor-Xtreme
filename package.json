@@ -1,6 +1,6 @@
 {
   "name": "reproductor-xp",
-  "version": "5.6.0",
+  "version": "5.7.0",
   "description": "Reproductor de música retro con temas de Windows XP, Mac, consolas y más, con Spotify",
   "author": "Reproductor XP",
   "main": "src/main/main.js",

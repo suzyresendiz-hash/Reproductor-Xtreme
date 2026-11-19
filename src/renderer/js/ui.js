@@ -173,9 +173,9 @@ function marquee(box, text) {
 }
 function refresh() {
   let n = Player.now(); const mode = root.dataset.mode;
-  // si suena un video (YouTube o tuyo) y la música está en pausa, el tema muestra el video
+  // si suena un video tuyo y la música está en pausa, el tema muestra el video
   const ve = window.Videos ? Videos.estado() : null;
-  if (ve && ve.playing && !n.playing) n = Object.assign({}, n, { title: ve.cancion || ve.title || 'Video', artist: ve.artista || (ve.local ? 'Mis videos' : 'YouTube'), album: '', playing: true, status: 'Viendo video', pos: ve.pos, dur: ve.dur, canSeek: false, art: ve.thumb || n.art, index: -2, video: true });
+  if (ve && ve.playing && !n.playing) n = Object.assign({}, n, { title: ve.cancion || ve.title || 'Video', artist: ve.artista || 'Mis videos', album: '', playing: true, status: 'Viendo video', pos: ve.pos, dur: ve.dur, canSeek: false, art: ve.thumb || n.art, index: -2, video: true });
   const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');
   { const to = $('tuboOpts'); if (to) { const h = setting('scene') !== 'tubo'; if (to.hidden !== h) to.hidden = h; } }
   root.dataset.src = n.source; root.dataset.playing = n.playing ? '1' : '0';
