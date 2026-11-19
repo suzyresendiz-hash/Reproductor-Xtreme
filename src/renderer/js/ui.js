@@ -1,4 +1,5 @@
 'use strict';
+const ESCENAS_OK = ['tubo', 'paseo'];
 /* =============================================================================
    Motor de temas.
    Cada tema (skins.js) es una plantilla HTML con su propia forma. Los botones
@@ -245,7 +246,7 @@ function act(a, el, e) {
   if (a.startsWith('go:')) return go(a.slice(3));
   if (a.startsWith('theme:')) {
     const id = a.slice(6);
-    if (SKINS[id] && SKINS[id].scene && setting('scene') !== 'ninguna') { setting('scene', SKINS[id].scene); const sel = $('scene'); if (sel) sel.value = SKINS[id].scene; }
+    if (SKINS[id] && ESCENAS_OK.includes(SKINS[id].scene) && setting('scene') !== 'ninguna') { setting('scene', SKINS[id].scene); const sel = $('scene'); if (sel) sel.value = SKINS[id].scene; }
     return renderSkin(id);
   }
   switch (a) {
@@ -408,11 +409,18 @@ function buildOptions() {
     if (el.classList.contains('rng')) paintRange(el);
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
+  // visualizadores que quedan: el espectro (2D), la pista de tubos y el paseo Frutiger Aero
+  if (!['ninguna', ...ESCENAS_OK].includes(setting('scene'))) setting('scene', 'ninguna');
+  if (setting('vt') !== 'espectro') setting('vt', 'espectro');
+  if (!['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].includes(setting('pNave'))) setting('pNave', 'delta');   // la flota ahora son tus 7 modelos
   bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
+  const paseoCambio = () => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }, true); };
+  bind('aMapa', 'aMapa', 'value', paseoCambio); bind('aClima', 'aClima', 'value', paseoCambio); bind('aHora', 'aHora', 'value', paseoCambio);
+  setTimeout(() => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }); }, 500);
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
   bind('letras', 'letras', 'checked'); bind('cinematica', 'cinematica', 'checked'); bind('letrasWeb', 'letrasWeb', 'checked'); bind('visCover', 'visCover', 'checked');
-  const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; };
+  const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; const po = $('paseoOpts'); if (po) po.hidden = setting('scene') !== 'paseo'; };
   $('scene').addEventListener('change', opcionesTubo); App.on('escena', opcionesTubo); opcionesTubo();
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
   root.dataset.beatfx = setting('beatFx') ? 'on' : 'off';

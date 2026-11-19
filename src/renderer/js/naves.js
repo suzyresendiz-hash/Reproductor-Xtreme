@@ -12,36 +12,51 @@
 ============================================================================= */
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { util } from './texturas.js';
 
 /* Las 8 máquinas del hangar (conceptos de la usuaria, modelados en 3D) */
-export const DISENOS = ['aurora', 'kurogane', 'pixie', 'viper', 'mantis', 'orbital', 'bulldog', 'silver'];
+/* la flota: los 7 modelos 3D completos del usuario (las 8 del hangar modeladas por código quedan
+   como respaldo y como base para el fuego y las toberas) */
+export const DISENOS = ['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'];
 export const INFO = {
   aurora:   { nombre: 'Aurora Vex',   num: '01', clase: 'Equilibrada',  equipo: 'Helix Dynamics',        vmax: 1120 },
-  kurogane: { nombre: 'Kurogane 7',   num: '07', clase: 'Pesada',       equipo: 'Tetsuo Heavy Ind.',     vmax: 1240 },
+  delta:    { nombre: 'Delta 07',     num: '07', clase: 'Velocidad',    equipo: 'Future Racing Craft',   vmax: 1290 },
   pixie:    { nombre: 'Pixie Drift',  num: '03', clase: 'Ligera',       equipo: 'Lumen Soda Racing',     vmax: 1010 },
   viper:    { nombre: 'Red Viper GX', num: '04', clase: 'Velocidad',    equipo: 'Scarlet Motorsport',    vmax: 1310 },
   mantis:   { nombre: 'Neon Mantis',  num: '05', clase: 'Técnica',      equipo: 'Cyberia Labs',          vmax: 1150 },
   orbital:  { nombre: 'Orbital Zero', num: '06', clase: 'Experimental', equipo: 'Stellar Frontier Co.',  vmax: 1280 },
   bulldog:  { nombre: 'Bulldog Rex',  num: '08', clase: 'Pesada',       equipo: 'Grind Works',           vmax: 1180 },
-  silver:   { nombre: 'Silver Gale',  num: '02', clase: 'Velocidad',    equipo: 'Aeris Wing Corp.',      vmax: 1260 }
+  silver:   { nombre: 'Silver Gale',  num: '02', clase: 'Velocidad',    equipo: 'Aeris Wing Corp.',      vmax: 1260 },
+  turbogx:  { nombre: 'Turbo GX',     num: '03', clase: 'Equilibrada',  equipo: 'Verde Rojo Racing',     vmax: 1230 },
+  xeno:     { nombre: 'Xeno Vortex',  num: '13', clase: 'Experimental', equipo: 'Nebula Collective',     vmax: 1270 },
+  bastion:  { nombre: 'Bastión 44',   num: '44', clase: 'Pesada',       equipo: 'Ironclad Works',        vmax: 1160 },
+  aracnia:  { nombre: 'Aracnia',      num: '08', clase: 'Técnica',      equipo: 'Silk Venom Labs',       vmax: 1210 },
+  zumbon:   { nombre: 'Zumbón',       num: '21', clase: 'Ligera',       equipo: 'Hive Speed',            vmax: 1110 },
+  cobalto:  { nombre: 'Cobalto Zero', num: '00', clase: 'Velocidad',    equipo: 'Azure Dynamics',        vmax: 1300 }
 };
 /* segundas decoraciones: con 12 naves en la pista, cuatro equipos corren una versión alterna */
 export const VARIANTES = {
-  aurora:   { nombre: 'Aurora Vex Noir',    num: '11', colores: ['#1c2230', '#3a4a66', '#0e1218', '#ff4ad8'] },
-  kurogane: { nombre: 'Kurogane 7 Shiro',   num: '17', colores: ['#e8e2d6', '#b03a2e', '#2a2420', '#ffd84a'] },
-  pixie:    { nombre: 'Pixie Drift Aqua',   num: '13', colores: ['#4ad8f0', '#7a4af2', '#2a2840', '#ff7ae0'] },
-  viper:    { nombre: 'Viper GX Black',     num: '14', colores: ['#18181c', '#c8141e', '#0a0a0e', '#ff2a2a'] },
-  mantis:   { nombre: 'Neon Mantis Desert', num: '15', colores: ['#f0e8d0', '#c87a1a', '#3a3020', '#ffb03a'] },
-  orbital:  { nombre: 'Orbital Zero R',     num: '16', colores: ['#1a1a1e', '#e8e8f0', '#d82a3a', '#ff4a5a'] },
-  bulldog:  { nombre: 'Bulldog Rex Azul',   num: '18', colores: ['#2a6ad8', '#f0f0f0', '#141a2a', '#3ad8ff'] },
-  silver:   { nombre: 'Silver Gale Oro',    num: '12', colores: ['#e8b818', '#20242c', '#2a2420', '#ffe04a'] }
+  /* versiones en otros colores: el mismo modelo con la pintura girada de tono (tono en grados) */
+  delta:   { nombre: 'Delta 17 Azul',      num: '17', tono: 215, sat: 1.1,  colores: ['#1a5ad8', '#eceef2', '#2a2d34', '#ff7a3a'] },
+  turbogx: { nombre: 'Turbo GX Ártico',    num: '33', tono: 180, sat: 1.0,  colores: ['#2ab8e8', '#e8f0f4', '#20242c', '#ffd23a'] },
+  xeno:    { nombre: 'Xeno Vortex Ámbar',  num: '31', tono: 140, sat: 1.15, colores: ['#e8a01a', '#3a2a10', '#141014', '#ffd23a'] },
+  bastion: { nombre: 'Bastión 45 Arena',   num: '45', tono: 35,  sat: 1.6,  colores: ['#c8a060', '#6a5434', '#24201a', '#ffb03a'] },
+  aracnia: { nombre: 'Aracnia Carmesí',    num: '18', tono: 230, sat: 1.2,  colores: ['#d02a3a', '#1a1014', '#0e0a0c', '#ff4a5a'] },
+  zumbon:  { nombre: 'Zumbón Menta',       num: '12', tono: 95,  sat: 1.0,  colores: ['#3ae8a8', '#0e2a20', '#101418', '#3affd0'] },
+  cobalto: { nombre: 'Cobalto Rubí',       num: '01', tono: 145, sat: 1.1,  colores: ['#d81a4a', '#c8ccd4', '#202228', '#ff4a7a'] }
 };
 export const NOMBRES_NAVES = Object.fromEntries(DISENOS.map(d => [d, INFO[d].nombre]));
 /* pintura principal, secundaria, metal oscuro, acento/neón */
 const COLORES = {
   aurora:   ['#e8eef6', '#9aa8b8', '#40454c', '#2ad8ff'],
-  kurogane: ['#3c3e46', '#2a2628', '#1a1616', '#ff7a1a'],
+  delta:    ['#d0121c', '#eceef2', '#2a2d34', '#3aa8ff'],
+  turbogx:  ['#d01a1a', '#5ad83a', '#1a1c20', '#7aff5a'],
+  xeno:     ['#7a2ad8', '#2a1440', '#100a18', '#b07aff'],
+  bastion:  ['#5a5e66', '#2e3036', '#16181c', '#ffb03a'],
+  aracnia:  ['#1e2420', '#3ae870', '#0c0e0c', '#5aff8a'],
+  zumbon:   ['#f0e018', '#18181c', '#0c0c10', '#7aff3a'],
+  cobalto:  ['#1a4ad8', '#9aa2b0', '#1c1e24', '#3ad8ff'],
   pixie:    ['#f070b0', '#f2c018', '#453839', '#ffe04a'],
   viper:    ['#c8141e', '#eef0f2', '#1e202e', '#ff4aa0'],
   mantis:   ['#1f9a46', '#2d3230', '#2d3230', '#b6ff3b'],
@@ -104,6 +119,13 @@ function texturas() {
   dx.translate(64, 64); for (let i = 0; i < 11; i++) { dx.rotate(Math.PI * 2 / 11); dx.fillStyle = 'rgba(30,20,20,.75)'; dx.beginPath(); dx.moveTo(6, -3); dx.quadraticCurveTo(40, -14, 60, -2); dx.lineTo(60, 6); dx.quadraticCurveTo(36, 2, 6, 4); dx.fill(); }
   dx.setTransform(1, 0, 0, 1, 0, 0); dx.fillStyle = '#2a2a30'; dx.beginPath(); dx.arc(64, 64, 9, 0, 7); dx.fill();
   const disco = util.tex(dc, { rep: false }); disco.center.set(.5, .5);
+  // la misma turbina con brasa azul (motores de plasma)
+  const dc2 = util.lienzo(128, 128), d2 = dc2.getContext('2d'), rg2 = d2.createRadialGradient(64, 64, 4, 64, 64, 64);
+  rg2.addColorStop(0, '#f4fbff'); rg2.addColorStop(.35, '#8ad4ff'); rg2.addColorStop(.75, '#2a78ff'); rg2.addColorStop(1, '#0a1860');
+  d2.fillStyle = rg2; d2.fillRect(0, 0, 128, 128);
+  d2.translate(64, 64); for (let i = 0; i < 11; i++) { d2.rotate(Math.PI * 2 / 11); d2.fillStyle = 'rgba(10,20,50,.6)'; d2.beginPath(); d2.moveTo(6, -3); d2.quadraticCurveTo(40, -14, 60, -2); d2.lineTo(60, 6); d2.quadraticCurveTo(36, 2, 6, 4); d2.fill(); }
+  d2.setTransform(1, 0, 0, 1, 0, 0); d2.fillStyle = '#1a2040'; d2.beginPath(); d2.arc(64, 64, 9, 0, 7); d2.fill();
+  const discoAzul = util.tex(dc2, { rep: false }); discoAzul.center.set(.5, .5);
   // franjas de peligro
   const hc = util.lienzo(128, 128), hx = hc.getContext('2d'); hx.fillStyle = '#f2c018'; hx.fillRect(0, 0, 128, 128); hx.fillStyle = '#141414';
   for (let i = -128; i < 256; i += 48) { hx.beginPath(); hx.moveTo(i, 0); hx.lineTo(i + 24, 0); hx.lineTo(i + 24 - 128, 128); hx.lineTo(i - 128, 128); hx.fill(); }
@@ -116,7 +138,7 @@ function texturas() {
   const qc = util.lienzo(128, 128), qx = qc.getContext('2d'); qx.fillStyle = '#f2c018'; qx.fillRect(0, 0, 128, 128); qx.fillStyle = '#111';
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if ((i + j) % 2) qx.fillRect(i * 32, j * 32, 32, 32);
   const cuadros = util.tex(qc);
-  TX = { pin, nrm, rgh, met, tob, disco, rayas, estela, cuadros };
+  TX = { pin, nrm, rgh, met, tob, disco, discoAzul, rayas, estela, cuadros };
   return TX;
 }
 function normalDesde(cv, fuerza) {
@@ -137,6 +159,25 @@ function calca(num, c1, c2) {
   x.fillStyle = '#f4f4f0'; x.font = 'italic 900 24px Arial Black, Arial'; x.textAlign = 'left'; x.fillText('TUBO GP', 132, 66);
   const t = util.tex(cv, { rep: false }); return t;
 }
+
+/* calcas de Delta 07 (fondo transparente, se pegan sobre la carrocería) */
+const DECALES = {
+  num07() { const cv = util.lienzo(256, 128), x = cv.getContext('2d'); x.font = 'italic 900 104px Arial Black, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 10; x.strokeStyle = 'rgba(90,0,6,.55)'; x.strokeText('07', 128, 68); x.fillStyle = '#f6f6f2'; x.fillText('07', 128, 68); return cv; },
+  delta() { const cv = util.lienzo(128, 128), x = cv.getContext('2d'); x.strokeStyle = '#f6f6f2'; x.lineWidth = 13; x.lineJoin = 'miter';
+    x.beginPath(); x.moveTo(64, 12); x.lineTo(116, 112); x.lineTo(12, 112); x.closePath(); x.stroke();
+    x.fillStyle = '#f6f6f2'; x.beginPath(); x.moveTo(64, 52); x.lineTo(86, 96); x.lineTo(42, 96); x.closePath(); x.fill(); return cv; },
+  chevron() { const cv = util.lienzo(256, 64), x = cv.getContext('2d'); x.fillStyle = '#f6f6f2';
+    for (let i = 0; i < 3; i++) { const o = 20 + i * 64; x.beginPath(); x.moveTo(o, 6); x.lineTo(o + 26, 6); x.lineTo(o + 52, 32); x.lineTo(o + 26, 58); x.lineTo(o, 58); x.lineTo(o + 26, 32); x.closePath(); x.fill(); } return cv; },
+  glifo() { const cv = util.lienzo(128, 128), x = cv.getContext('2d'); x.strokeStyle = '#f6f6f2'; x.lineWidth = 12; x.lineCap = 'square';
+    x.beginPath(); x.moveTo(30, 18); x.lineTo(84, 18); x.lineTo(44, 64); x.lineTo(98, 64); x.lineTo(58, 112); x.stroke();
+    x.lineWidth = 6; x.beginPath(); x.moveTo(98, 18); x.lineTo(110, 18); x.moveTo(18, 112); x.lineTo(34, 112); x.stroke(); return cv; },
+  rombo() { const cv = util.lienzo(128, 128), x = cv.getContext('2d'); x.strokeStyle = 'rgba(40,0,4,.75)'; x.lineWidth = 9;
+    x.beginPath(); x.moveTo(64, 10); x.lineTo(118, 64); x.lineTo(64, 118); x.lineTo(10, 64); x.closePath(); x.stroke();
+    x.beginPath(); x.moveTo(64, 36); x.lineTo(92, 64); x.lineTo(64, 92); x.lineTo(36, 64); x.closePath(); x.stroke(); return cv; },
+  franja() { const cv = util.lienzo(64, 128), x = cv.getContext('2d'); x.fillStyle = '#f6f6f2'; x.fillRect(4, 4, 56, 120);
+    x.fillStyle = '#1a1c22'; x.fillRect(16, 20, 10, 40); x.fillRect(36, 20, 10, 40); x.fillRect(16, 72, 30, 8); return cv; }
+};
 
 /* ======================= Kit de modelado ======================= */
 const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -174,7 +215,7 @@ function espejoGeo(geo) {
 function kit(ctx) {
   const partes = {};
   const motores = [];
-  const calcas = [];
+  const calcas = [], decas = [];
   const add = (mat, g) => { (partes[mat] ||= []).push(sinIndice(g)); };
   const K = {
     caja(mat, w, h, d, x, y, z, o = {}) { const g = cajaGeo(w, h, d, o.b ?? .07); colocarGeo(g, x, y, z, o.rx || 0, o.ry || 0, o.rz || 0); add(mat, g); },
@@ -201,9 +242,33 @@ function kit(ctx) {
       motores.push({ x, y, z: z + largo / 2, r });
     },
     calca(x, y, z, ry, s = .5) { calcas.push({ x, y, z, ry, s }); },
+    /* casco por secciones: cada sección es media silueta (x >= 0) de abajo al centro hacia arriba;
+       cada arista entre dos puntos lleva su propio material (franjas de color del casco) */
+    casco(secciones, mats) {
+      const n = secciones[0].pts.length;
+      for (let e = 0; e < n - 1; e++) {
+        const pos = [], uv = [];
+        const arco = sec => { let a = 0; for (let k = 0; k < e; k++) a += Math.hypot(sec.pts[k + 1][0] - sec.pts[k][0], sec.pts[k + 1][1] - sec.pts[k][1]); return a; };
+        for (let i = 0; i < secciones.length - 1; i++) {
+          const A = secciones[i], B = secciones[i + 1], la = Math.hypot(A.pts[e + 1][0] - A.pts[e][0], A.pts[e + 1][1] - A.pts[e][1]), lb = Math.hypot(B.pts[e + 1][0] - B.pts[e][0], B.pts[e + 1][1] - B.pts[e][1]);
+          const ua = arco(A), ub = arco(B);
+          const P = [[A.pts[e], A.z, ua, A.z], [A.pts[e + 1], A.z, ua + la, A.z], [B.pts[e + 1], B.z, ub + lb, B.z], [B.pts[e], B.z, ub, B.z]];
+          for (const sg of [1, -1]) {
+            const orden = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+            for (const k of orden) { const [[x, y], z, u0, v0] = P[k]; pos.push(x * sg, y, z); uv.push(u0, v0); }
+          }
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+        add(mats[e], g);
+      }
+    },
+    /* disco octagonal (toma de aire o boca de tobera); hacia = 1 mira atrás, -1 adelante */
+    octa(mat, r, x, y, z, hacia = 1) { const g = new THREE.CircleGeometry(r, 8); g.rotateZ(Math.PI / 8); if (hacia < 0) g.rotateY(Math.PI); g.translate(x, y, z); add(mat, g); },
+    motor(x, y, z, r) { motores.push({ x, y, z, r }); },
+    deca(clave, x, y, z, rx, ry, rz, w, h) { decas.push({ clave, x, y, z, rx, ry, rz, w, h }); },
     geo(mat, g) { add(mat, g); }
   };
-  return { K, partes, motores, calcas };
+  return { K, partes, motores, calcas, decas };
 }
 
 /* ======================= Los diseños ======================= */
@@ -228,23 +293,80 @@ const FORMAS = {
     K.calca(.51, 0, -.4, Math.PI / 2, .34); K.calca(-.51, 0, -.4, -Math.PI / 2, .34);
     return { cab: [0, .4, -.9, .9] };
   },
-  /* #07 Kurogane 7: bloque pesado de metal oscuro, tres propulsores y cañones arriba */
-  kurogane(K) {
-    K.caja('p1', 2.6, .8, 3.4, 0, 0, .1, { b: .2 });
-    K.caja('p1', 1.9, .35, 2.4, 0, .52, .2, { b: .12 });
-    K.caja('p1', 2.0, .45, .9, 0, -.05, -2.0, { b: .18 });
+  /* #07 Delta 07 (diseño del usuario): casco en cuña roja y blanca con la nariz partida en dos
+     cuchillas, cabina negra, aleta trasera, dos pontones octagonales con el 07 y cuatro toberas
+     de plasma azul (dos grandes en los pontones y dos pequeñas al centro) */
+  delta(K) {
+    const sec = (z, w, yb, yt, cr = .03) => ({ z, pts: [[0, yb], [w * .55, yb], [w, yb + (yt - yb) * .28], [w * .98, yb + (yt - yb) * .52], [w * .82, yb + (yt - yb) * .8], [w * .42, yt], [w * .1, yt + cr * .8], [0, yt + cr]] });
+    // casco: panza oscura, faldón rojo, franja negra, costados blancos, lomo rojo con raya negra al centro
+    K.casco([sec(-3.05, .03, -.1, -.05, 0), sec(-2.6, .27, -.17, .08), sec(-1.9, .46, -.23, .2), sec(-1.1, .62, -.27, .32), sec(-.2, .7, -.3, .4), sec(.8, .68, -.3, .42), sec(1.7, .58, -.28, .38), sec(2.2, .5, -.26, .34)],
+      ['oscuro', 'p1', 'negro', 'p2', 'p2', 'p1', 'negro']);
+    // nariz partida: dos cuchillas blancas con filo rojo y una púa negra al centro
+    K.alas('p2', [[.15, 1.9], [.34, 2.0], [.41, 2.7], [.31, 3.48], [.24, 3.48], [.18, 2.7]], 0, -.07, 0, { grosor: .09 });
+    K.alas('p1', [[.19, 2.05], [.29, 2.1], [.33, 2.7], [.27, 3.28], [.23, 3.28], [.21, 2.7]], 0, -.01, 0, { grosor: .03, b: .01 });
+    K.ala('negro', [[-.07, 2.6], [.07, 2.6], [.02, 3.62], [-.02, 3.62]], 0, -.16, 0, { grosor: .07 });
+    // cuchillas negras bajo el casco
+    K.alas('negro', [[.18, -.6], [.44, -.25], [.5, 1.2], [.3, 2.65], [.2, 2.65]], 0, -.31, 0, { grosor: .05 });
+    // tomas de aire laterales y luces azules bajo la nariz
+    K.cajas('negro', .05, .1, .7, .69, -.02, -.2, { b: .015 });
+    K.cajas('neon', .03, .03, .5, .7, -.14, -.25, { b: .008 });
+    K.cajas('neon', .06, .025, .34, .2, -.2, -2.15, { b: .006 });
+    // cabina: cristal negro alargado dentro de un marco rojo, con filetes amarillos
+    K.esfera('p1', .32, 0, .33, -.62, 1.05, .5, 2.95);
+    K.esfera('vidrio', .3, 0, .36, -.66, 1, .62, 2.9);
+    K.cajas('amarillo', .035, .03, .62, .31, .4, -.5, { b: .01, ry: .06 });
+    // lomo detrás de la cabina con mecánica
+    K.caja('p2', .5, .2, 1.3, 0, .48, .75, { b: .06 });
+    K.caja('p1', .28, .12, 1.1, 0, .6, .8, { b: .04 });
+    K.caja('oscuro', .56, .14, .5, 0, .46, 1.55, { b: .04 }); K.rejilla('negro', .5, .3, 6, 0, .54, 1.55);
+    K.cajas('oscuro', .14, .14, .4, .3, .5, 1.1, { b: .03 });
+    K.cajas('amarillo', .06, .04, .04, .2, .58, .2, { b: .01 });
+    // aleta trasera roja con borde blanco
+    K.ala('p1', [[0, .6], [.32, .2], [.62, -1.0], [.58, -1.25], [.36, -1.25], [0, -.4]], 0, .5, .9, { grosor: .08, rz: Math.PI / 2 });
+    K.ala('p2', [[.02, .62], [.33, .22], [.4, -.05], [.08, .35]], 0, .5, .9, { grosor: .1, b: .02, rz: Math.PI / 2 });
+    // bloque trasero central, dos toberas pequeñas y la quilla de abajo
+    K.caja('oscuro', 1.0, .62, .55, 0, .02, 2.15, { b: .08 });
+    K.rejilla('negro', .8, .4, 5, 0, .36, 2.15);
+    const tobera = (x, y, z, r) => {
+      K.torno('tobera', [[r * .8, -.25], [r * .95, -.1], [r, .05], [r * 1.12, .22], [r, .22], [r * .78, .05]], x, y, z, { seg: 8, rz: Math.PI / 8 });
+      K.anillo('negro', r * 1.07, r * .09, x, y, z + .21, { seg: 8, rz: Math.PI / 8 });
+      K.anillo('neon', r * .86, r * .05, x, y, z + .12, { seg: 8, rz: Math.PI / 8 });
+      K.octa('brasa', r * .8, x, y, z + .02, 1);
+      K.motor(x, y, z + .22, r);
+    };
+    tobera(.27, -.04, 2.42, .19); tobera(-.27, -.04, 2.42, .19);
+    K.ala('negro', [[0, .5], [-.5, -.4], [-.54, -.66], [-.3, -.66], [0, -.1]], 0, -.28, 1.9, { grosor: .06, rz: Math.PI / 2 });
+    // pontones octagonales
+    const O = Math.PI / 8;
     for (const s of [1, -1]) {
-      K.caja('p3', .14, .1, 2.4, s * .96, .72, .2, { b: .03 });
-      K.caja('p3', .5, .12, .3, s * 1.0, .55, 1.7, { b: .03 });
-      K.caja('oscuro', .3, .6, 3.2, s * 1.35, -.1, .15, { b: .08 });
-      K.rejilla('oscuro', .25, .1, 3, s * 1.35, .22, -1.2, { ry: Math.PI / 2 });
-      K.cil('oscuro', .1, .12, 1.5, s * .42, .8, .0, { eje: 'z', seg: 14 });
-      K.cil('tobera', .07, .07, .1, s * .42, .8, -.78, { eje: 'z', seg: 12 });
+      const px = s * 1.12, py = -.02;
+      K.cil('oscuro', .44, .44, 2.6, px, py, .95, { eje: 'z', seg: 8, rz: O });
+      K.cil('p1', .5, .5, .34, px, py, -.18, { eje: 'z', seg: 8, rz: O });
+      K.anillo('negro', .41, .06, px, py, -.37, { seg: 8, rz: O });
+      K.octa('neon', .37, px, py, -.38, -1);                                         // toma de aire azul al frente
+      K.cil('p1', .54, .54, 1.25, px, py, .85, { eje: 'z', seg: 8, rz: O });             // blindaje octagonal con el 07
+      K.cil('p1', .5, .54, .12, px, py, .17, { eje: 'z', seg: 8, rz: O }); K.cil('p1', .54, .5, .12, px, py, 1.53, { eje: 'z', seg: 8, rz: O });
+      for (const z of [.45, 1.25]) K.cil('negro', .555, .555, .035, px, py, z, { eje: 'z', seg: 8, rz: O });
+      K.caja('p2', .04, .26, .22, px + s * .5, py + .06, 1.38, { b: .01 });
+      K.caja('p1', .44, .24, .85, px + s * .08, py + .55, .5, { b: .06, rx: .22 });    // cuerno superior
+      K.ala('p1', [[0, .3], [.44, -.1], [.47, -.38], [0, -.2]], px + s * .22, py + .62, .25, { grosor: .06, rz: Math.PI / 2 - s * .35 });
+      K.caja('amarillo', .12, .05, .05, px + s * .3, py + .45, -.12, { b: .01 });
+      for (const z of [1.72, 1.96, 2.2]) K.cil('negro', .47, .47, .07, px, py, z, { eje: 'z', seg: 8, rz: O });
+      K.caja('oscuro', .5, .3, 1.4, s * .75, -.06, 1.0, { b: .06 });                 // unión con el casco
+      K.caja('p2', .45, .08, .9, s * .75, .14, .8, { b: .03 });
+      tobera(px, py, 2.36, .4);
+      K.deca('num07', px + s * .504, py, .8, 0, s * Math.PI / 2, 0, .8, .4);
+      K.deca('franja', px + s * .523, py + .06, 1.38, 0, s * Math.PI / 2, 0, .12, .24);
+      K.deca('glifo', px, py + .505, 1.05, -Math.PI / 2, 0, 0, .48, .48);
+      K.deca('rombo', px, py - .505, .85, Math.PI / 2, 0, 0, .62, .62);
     }
-    for (const x of [-.8, 0, .8]) { K.anillo('oscuro', .42, .08, x, -.05, 1.85); K.propulsor(x, -.05, 2.05, .35, 1); }
-    K.pernos('cromo', [[1.31, .3, -.9, 'x'], [1.31, .3, -.3, 'x'], [1.31, .3, .3, 'x'], [1.31, .3, .9, 'x'], [-1.31, .3, -.9, 'x'], [-1.31, .3, -.3, 'x'], [-1.31, .3, .3, 'x'], [-1.31, .3, .9, 'x']]);
-    K.calca(1.51, 0, -.2, Math.PI / 2, .45); K.calca(-1.51, 0, -.2, -Math.PI / 2, .45);
-    return { cab: [0, .72, -.6, .85] };
+    // patines bajo los pontones
+    K.tubo('negro', [[1.02, -.44, 1.35], [1.02, -.62, 1.6], [1.02, -.66, 2.0]], .035);
+    K.cajas('negro', .07, .05, 1.0, 1.02, -.68, 1.75, { b: .02 });
+    // logo en la nariz y flechas en los costados
+    K.deca('delta', 0, .17, -2.15, -Math.PI / 2 - .17, 0, 0, .42, .42);
+    K.deca('chevron', .655, -.06, -1.05, 0, Math.PI / 2, 0, .5, .13); K.deca('chevron', -.655, -.06, -1.05, 0, -Math.PI / 2, 0, .5, .13);
+    return { cab: null };
   },
   /* #03 Pixie Drift: cápsula rosa redonda con un gran propulsor y aletas amarillas */
   pixie(K) {
@@ -338,6 +460,74 @@ const FORMAS = {
 };
 
 /* ======================= Crear una nave ======================= */
+FORMAS.delta.azul = true;   // motores de plasma azul
+
+/* ---------- Modelos 3D completos (.glb) hechos por el usuario ----------
+   Se cargan al abrir el programa. Mientras no estén listos (o si fallan) se usa la versión
+   modelada por código, que también da las posiciones de las toberas para el fuego y la estela. */
+export const MODELOS = {};
+const ARCHIVOS = Object.fromEntries(['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].map(k => [k, 'modelos/' + k + '.glb']));
+// largo real de cada nave en metros (las anchas un poco más cortas para que quepan en el tubo)
+const LARGO = { delta: 6.0, turbogx: 5.8, xeno: 5.2, bastion: 5.2, aracnia: 5.2, zumbon: 5.0, cobalto: 5.6 };
+export const modelosListos = Promise.all(Object.entries(ARCHIVOS).map(([k, url]) => new Promise(res => {
+  new GLTFLoader().load(url, gltf => {
+    const raiz = gltf.scene; raiz.updateMatrixWorld(true);
+    // orientar: el eje más largo es el de la nave; la nariz es la punta más delgada
+    const caja = new THREE.Box3().setFromObject(raiz), tam = caja.getSize(new THREE.Vector3()), cen = caja.getCenter(new THREE.Vector3());
+    const eje = tam.x >= tam.z ? 'x' : 'z', otro = eje === 'x' ? 'z' : 'x';
+    let ancho0 = 0, ancho1 = 0; const v = new THREE.Vector3();
+    raiz.traverse(o => { if (!o.isMesh) return; const pa = o.geometry.attributes.position;
+      for (let i = 0; i < pa.count; i += 7) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); const f = (v[eje] - caja.min[eje]) / tam[eje], a = Math.abs(v[otro] - cen[otro]) + Math.abs(v.y - cen.y);
+        if (f < .15) ancho0 = Math.max(ancho0, a); else if (f > .85) ancho1 = Math.max(ancho1, a); } });
+    const narizEnMin = ancho0 < ancho1;     // la nariz es el extremo angosto
+    const piv = new THREE.Group(), cont = new THREE.Group(); cont.add(raiz); piv.add(cont);
+    cont.position.set(-cen.x, -cen.y, -cen.z);
+    // girar para que la nariz quede hacia -z (adelante en el motor)
+    if (eje === 'x') piv.rotation.y = narizEnMin ? -Math.PI / 2 : Math.PI / 2; else if (!narizEnMin) piv.rotation.y = Math.PI;
+    const esc = (LARGO[k] || 6) / tam[eje]; piv.scale.setScalar(esc);
+    const fin = new THREE.Group(); fin.add(piv); fin.position.z = -.45;   // la parte de atrás coincide con las toberas
+    fin.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; if (m) { m.envMapIntensity = 1.15; m.side = THREE.FrontSide; } } });
+    fin.updateMatrixWorld(true);
+    // toberas: dos bocas en la parte de atrás (Delta 07 usa las suyas, ya medidas)
+    const bb = new THREE.Box3().setFromObject(fin), w = bb.max.x - bb.min.x, cy = (bb.min.y + bb.max.y) / 2;
+    fin.userData.motores = [-1, 1].map(sg => ({ x: sg * w * .2, y: cy, z: bb.max.z - .15, r: Math.min(.42, w * .09) }));
+    MODELOS[k] = fin; res(true);
+  }, undefined, e => { console.warn('No se pudo cargar el modelo', url, e && e.message); res(false); });
+})));
+
+/* recolorear la pintura de un modelo (versiones en otros colores): gira el tono de la textura */
+const RECOLOR = {};
+function modeloRecoloreado(diseno, v) {
+  const clave = diseno + ':' + v.tono; if (RECOLOR[clave]) return RECOLOR[clave];
+  const m = MODELOS[diseno].clone(true), hechos = new Map();
+  m.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    if (!hechos.has(o.material)) {
+      const mat = o.material.clone(), img = mat.map && mat.map.image;
+      if (img) {
+        const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+        const x = cv.getContext('2d'); x.filter = `hue-rotate(${v.tono}deg) saturate(${v.sat || 1})`; x.drawImage(img, 0, 0);
+        const t = new THREE.CanvasTexture(cv); t.flipY = mat.map.flipY; t.colorSpace = mat.map.colorSpace; t.wrapS = mat.map.wrapS; t.wrapT = mat.map.wrapT; t.anisotropy = 4;
+        mat.map = t;
+      }
+      hechos.set(o.material, mat);
+    }
+    o.material = hechos.get(o.material);
+  });
+  return (RECOLOR[clave] = m);
+}
+for (const k of ['turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto']) {
+  // si el modelo no carga, una cápsula sencilla en sus colores
+  FORMAS[k] = K => {
+    const M = MODELOS[k];
+    if (M) { M.userData.motores.forEach(m => K.motor(m.x, m.y, m.z, m.r)); return { cab: null }; }
+    K.casco([{ z: -2.6, pts: [[0, -.1], [.1, -.1], [.15, 0], [.1, .1], [0, .12]] }, { z: -.5, pts: [[0, -.35], [.6, -.35], [.8, 0], [.6, .35], [0, .45]] }, { z: 2, pts: [[0, -.35], [.7, -.35], [.9, 0], [.7, .35], [0, .4]] }], ['oscuro', 'p1', 'p1', 'p2']);
+    K.propulsor(0, 0, 2.1, .5); return { cab: null };
+  };
+  FORMAS[k].azul = k === 'cobalto' || k === 'zumbon';
+}
+FORMAS.turbogx.azul = false;
+
 export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
   if (!FORMAS[diseno]) diseno = DISENOS[0];
   const T = texturas(), C = paleta || COLORES[diseno];   // paleta: decoración alterna (otro equipo con la misma nave)
@@ -351,13 +541,20 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
     rayas: new THREE.MeshStandardMaterial({ map: T.rayas, metalness: .3, roughness: .55 }),
     vidrio: new THREE.MeshPhysicalMaterial({ color: 0x141c2a, metalness: .4, roughness: .08, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.6, flatShading: true }),
     neon: new THREE.MeshBasicMaterial({ color: new THREE.Color(C[3]).multiplyScalar(1.0), toneMapped: false }),
-    brasa: new THREE.MeshBasicMaterial({ map: T.disco.clone(), toneMapped: false })
+    brasa: new THREE.MeshBasicMaterial({ map: (FORMAS[diseno].azul ? T.discoAzul : T.disco).clone(), toneMapped: false }),
+    negro: new THREE.MeshStandardMaterial({ color: 0x121418, map: T.met, metalness: .7, roughness: .45 }),
+    amarillo: new THREE.MeshStandardMaterial({ color: 0xf2b818, emissive: 0xf2a010, emissiveIntensity: .7, roughness: .4 })
   };
   mats.brasa.map.center.set(.5, .5); mats.brasa.map.needsUpdate = true;
-  const { K, partes, motores, calcas } = kit(ctx);
+  const { K, partes, motores, calcas, decas } = kit(ctx);
   const info = FORMAS[diseno](K);
+  // con modelo .glb completo (y la decoración original): se usa el modelo en vez de las piezas por código
+  const variante = paleta && VARIANTES[diseno] && VARIANTES[diseno].colores === paleta ? VARIANTES[diseno] : null;
+  const modelo = MODELOS[diseno] ? (variante && variante.tono != null ? modeloRecoloreado(diseno, variante) : MODELOS[diseno]) : null;
+  if (modelo) { for (const k of Object.keys(partes)) delete partes[k]; decas.length = 0; calcas.length = 0; info.cab = null; }
   if (info.cab) { const [cx, cy, cz, cs] = info.cab; K.domo('vidrio', .42, cx, cy - .05, cz, cs, 1.0, 1.5 * cs); K.anillo('cromo', .42, .03, cx, cy - .05, cz, { rx: Math.PI / 2, seg: 40 }); }
   const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
+  if (modelo) cuerpo.add(modelo.clone());
   for (const [k, lista] of Object.entries(partes)) {
     const geo = mergeGeometries(lista, false); if (!geo) continue;
     geo.computeBoundingSphere();
@@ -369,14 +566,23 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
     const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: .3, roughness: .45, polygonOffset: true, polygonOffsetFactor: -2 }));
     cuerpo.add(m);
   }
+  // calcas propias del diseño (números, logos, franjas)
+  if (decas.length) {
+    const porClave = {}; for (const d of decas) (porClave[d.clave] ||= []).push(d);
+    for (const [k, lista] of Object.entries(porClave)) {
+      const tx = util.tex(DECALES[k](), { rep: false });
+      const geos = lista.map(d => { const p = new THREE.PlaneGeometry(d.w, d.h); colocarGeo(p, d.x, d.y, d.z, d.rx, d.ry, d.rz); return sinIndice(p); });
+      cuerpo.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: .3, roughness: .45, polygonOffset: true, polygonOffsetFactor: -2 })));
+    }
+  }
   // fuego de los propulsores: una sola nube de puntos
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(motores.flatMap(m => [m.x, m.y, m.z + m.r * .3])), 3));
-  const fuego = new THREE.Points(fg, new THREE.PointsMaterial({ map: ctx.brillo, color: 0xffa050, size: 1.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const fuego = new THREE.Points(fg, new THREE.PointsMaterial({ map: ctx.brillo, color: FORMAS[diseno].azul ? 0x8ad0ff : 0xffa050, size: 1.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   fuego.frustumCulled = false; cuerpo.add(fuego);
   // estela: planos cruzados por motor, fundidos en una malla que se estira hacia atrás
   const zMed = motores.reduce((a, m) => a + m.z, 0) / motores.length;
   const eg = motores.flatMap(m => { const a = new THREE.PlaneGeometry(m.r * 1.8, 1).rotateX(-Math.PI / 2).translate(m.x, m.y, .5), b = new THREE.PlaneGeometry(m.r * 1.8, 1).rotateX(-Math.PI / 2).rotateZ(Math.PI / 2).translate(m.x, m.y, .5); return [sinIndice(a), sinIndice(b)]; });
-  const estela = new THREE.Mesh(mergeGeometries(eg), new THREE.MeshBasicMaterial({ map: T.estela, color: 0xa080ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+  const estela = new THREE.Mesh(mergeGeometries(eg), new THREE.MeshBasicMaterial({ map: T.estela, color: FORMAS[diseno].azul ? 0x5aa8ff : 0xa080ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
   estela.position.z = zMed; estela.frustumCulled = false; cuerpo.add(estela);
   // abanico de rayos morados de turbo (como en las carreras de tubo): planos finos en cono hacia atrás
   {

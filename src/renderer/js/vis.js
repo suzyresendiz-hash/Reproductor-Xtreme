@@ -144,7 +144,8 @@ const Vis = (() => {
     for (let i = 0; i < n; i++) { const y = h - v[i] * h * .9 - s; x.fillRect(Math.floor(i * w / n), Math.floor(y), s, s); }
     return true;
   }
-  const STYLES = { barras, espectro, onda, circulo, puntos, matriz };
+  // sólo queda el espectro: los temas que pedían otro tipo (barras, onda, círculo...) usan el espectro
+  const STYLES = { espectro };
 
   /* ---------- Rasgos del sonido para las escenas 3D y los destellos ---------- */
   const audio = { bands: new Array(32).fill(0), bass: 0, mid: 0, treble: 0, level: 0, beat: false, pulse: 0 };
@@ -206,11 +207,11 @@ const Vis = (() => {
       const [w, h, d] = fit(cv), x = cv.getContext('2d');
       const m = memo.get(cv) || {}; memo.set(cv, m);
       const tipo = cv.dataset.visType || setting('vt');
-      if (!live && m.idle && tipo !== 'barras') continue;
+      if (!live && m.idle && tipo !== 'espectro') continue;
       x.clearRect(0, 0, w, h);
       fondoPortada(x, w, h);
       if (tipo !== 'ninguno') {
-      const drew = (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv));
+      const drew = (STYLES[tipo] || espectro)(cv, x, w, h, d, colors(cv));
       m.idle = !live && !drew && !portadaBlur && !Letras.ahora();
       }
       subtitulo(x, w, h, colors(cv), mode, cv);

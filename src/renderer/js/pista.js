@@ -30,7 +30,7 @@ const hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.ch
 const azar = sem => () => { sem = (sem * 1664525 + 1013904223) >>> 0; return sem / 4294967296; };
 
 /* ---------------- Cielo: degradado, sol o luna, nubes, estrellas, nebulosa y relámpagos ---------------- */
-function crearCielo() {
+export function crearCielo() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
@@ -86,7 +86,7 @@ const r1 = util.ruido(256, 3), r2 = util.ruido(256, 4);
 const fbmT = (x, z) => { let s = 0, a = 1, f = 1 / 260; for (let i = 0; i < 5; i++) { s += r1(x * f + 50, z * f + 50) * a; a *= .5; f *= 2.05; } return s / 1.94; };
 
 /* ---------------- Chispas: rayitas incandescentes con gravedad hacia el piso ---------------- */
-function crearChispas(n) {
+export function crearChispas(n) {
   const pos = new Float32Array(n * 6), col = new Float32Array(n * 6), vel = new Float32Array(n * 3), vida = new Float32Array(n), grav = new Float32Array(n * 3);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const lin = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
@@ -1226,7 +1226,7 @@ export function crearPista(ctx) {
       if (tapado > .25) { ponerToma('persecucion'); return camara(0, t, au, f); }
     }
     if (vitrina) {   // vista de exhibición: la cámara gira alrededor de una nave
-      const ang = vitrina === 'atras' ? Math.PI + .35 : t * .45;
+      const ang = typeof vitrina === 'number' ? vitrina : vitrina === 'atras' ? Math.PI + .35 : t * .45;
       enPared(u + Math.cos(ang) * (vitrina === 'atras' ? 6.5 : 5.5) / L, angulo + Math.sin(ang) * .75, R - (vitrina === 'atras' ? 2.9 : 2.4), pos); marco(u);
       cam.position.copy(pos); cam.up.copy(up); cam.lookAt(J); fov = 52; cerca = .2;
     }

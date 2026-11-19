@@ -239,3 +239,36 @@ VERSIÓN 5.8 (nuevo) — hecha a partir de la 5.6, con las correcciones de la 5.
   mientras está en pantalla, el visualizador, el HUD y el motor 3D se detienen por completo, y
   la turbina de la espera se dibuja en su propio hilo (no compite con los botones). El motor 3D
   ni siquiera se crea hasta que suena la primera canción.
+
+VERSIÓN 5.9 (nuevo)
+- Visualizadores: quedan el Espectro (el de siempre, por defecto) y dos escenas del motor
+  Claudengine 1.5: la Pista de tubos (Tubo GP) y el nuevo Paseo Frutiger Aero. Los temas no se
+  tocaron; si un tema pedía otro tipo de visualizador, ahora usa el espectro.
+- Paseo Frutiger Aero: Gotita, un personaje nuevo (una gotita de cristal con un brote de hoja),
+  camina con tu música por un camino sin fin. El paso, los brinquitos, el brillo de su corazón,
+  las burbujas y las luces se mueven con el ritmo, y la cámara cambia de toma con los golpes
+  (de lado, detrás, de frente, grúa que sube, plano lejano con zoom y primer plano).
+  · 5 mapas: Pueblo burbuja, Ciudad de cristal, Campos de energía (molinos y globos), Orilla del
+    lago (con barcos) y Parque del arcoíris. Uno distinto por canción o el que elijas.
+  · Clima: despejado, nublado, lluvia, nieve o arcoíris.
+  · Día y noche: amanecer, día, atardecer o noche, y la hora avanza poco a poco con la canción;
+    de noche se encienden las ventanas, las farolas y las luciérnagas.
+  · Casas ecológicas redondeadas, torres de cristal con terrazas verdes, árboles, flores,
+    burbujas iridiscentes, nubes, colinas y una ciudad de cristal a lo lejos.
+  Opciones > Escenas 3D > Escena: "Paseo Frutiger Aero" (mapa, clima y hora debajo).
+- Nave nueva: Delta 07 (tu diseño, equipo Future Racing Craft) reemplaza a Kurogane 7. Casco en
+  cuña rojo y blanco con la nariz partida en dos cuchillas y púa negra, cabina negra con marco
+  rojo, aleta trasera, pontones octagonales blindados con el 07 y el rayo blanco, tomas de aire
+  azules al frente, patines abajo y cuatro toberas de plasma azul (fuego y estela azules). Su
+  versión alterna es Delta 17 Noir (negra y roja). Elígela en Opciones > Tu nave.
+- Modelo 3D completo de tu nave (.glb hecho en Meshy) integrado en el lugar de Delta 07, con sus
+  texturas de color, metal/rugosidad y relieve (normal map). Se optimizó de 3.17 millones de
+  triángulos y 88 MB a 70 mil triángulos y 4 MB, sin perder la forma. El motor lo orienta y lo
+  escala solo (6 m de largo) y le pone el fuego, la estela azul, las cámaras a bordo y el Lock On.
+  Si el modelo no cargara, se usa la versión modelada por código. Archivo: modelos/delta07.glb.
+- La flota de Tubo GP ahora son tus 7 modelos 3D (hechos en Meshy, con sus texturas, optimizados
+  de 1.5–3.4 millones de triángulos a ~50 mil cada uno): Delta 07 (#07), Turbo GX (#03),
+  Xeno Vortex (#13), Bastión 44 (#44), Aracnia (#08), Zumbón (#21) y Cobalto Zero (#00).
+  Para completar las 12 naves corren versiones del mismo modelo en otros colores: Delta 17 Azul,
+  Turbo GX Ártico, Xeno Vortex Ámbar, Bastión 45 Arena, Aracnia Carmesí, Zumbón Menta y
+  Cobalto Rubí. Cualquiera de las 7 se elige en Opciones > Tu nave.
