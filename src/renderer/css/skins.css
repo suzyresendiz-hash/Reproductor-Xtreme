@@ -1262,3 +1262,93 @@ button svg{pointer-events:none}
 @keyframes cfxSube{from{opacity:0;transform:translateY(12px)}}
 @keyframes cfxNeon{0%{opacity:0}10%{opacity:1}14%{opacity:.2}18%{opacity:1}24%{opacity:.4}30%,100%{opacity:1}}
 #full .cfx-panel{inset:5% 7%}
+
+/* Tubo GP: cargas de booster y Lock On (5.8) */
+.tg-cargas{position:absolute;left:44px;top:-17px;display:flex;gap:4px}
+.tg-cargas>i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff,#a4aab4);border:1px solid #3a3e46;box-shadow:0 1px 2px #0008}
+.tg-cargas>i.on{background:radial-gradient(circle at 38% 32%,#ff8a8e,#b8121e);border-color:#fff;box-shadow:0 0 8px #ff3a40}
+.tg-gauge[data-lock=busca] .tg-seg{box-shadow:0 0 0 2px #ffd21a}
+.tg-gauge[data-lock=fija] .tg-seg{box-shadow:0 0 0 2px #2aff6a}
+.tg-gauge[data-lock=roba] .tg-seg,.tg-gauge[data-lock=reves] .tg-seg{box-shadow:0 0 0 2px #ff2a2a,0 0 12px #ff2a2a}
+.tg-gauge[data-lock=victima] .tg-seg{box-shadow:0 0 0 2px #ff2a2a;animation:tgVic .3s steps(2) infinite}
+@keyframes tgVic{50%{box-shadow:0 0 0 2px transparent}}
+/* Tubo GP: espera, pausa y game over (5.8) */
+.cfx-lob{display:flex;align-items:center;gap:8px}
+.cfx-lob .cfx-rueda{width:16px;height:16px;border-width:2px;flex:none}
+.cfx[data-f=pausa]{background:rgba(0,0,0,.5);backdrop-filter:blur(3px) saturate(.6)}
+.cfx[data-f=pausa].on{animation:cfxPausa .35s ease forwards}
+@keyframes cfxPausa{from{opacity:0}to{opacity:1}}
+.cfx-pausa{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px}
+.cfx-pausa b{font:italic 900 clamp(30px,7vw,64px) "Arial Black",Arial;letter-spacing:6px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #ffcf1a,0 0 40px #ff9a1a;animation:cfxLatido 1.2s ease-in-out infinite}
+.cfx-pausa small{font:700 12px Arial;letter-spacing:2px;color:#ffe9a8;text-transform:uppercase}
+@keyframes cfxLatido{50%{opacity:.55}}
+.cfx-go b{text-shadow:0 0 6px #fff,0 0 18px #ff2a2a,0 0 38px #ff2a2a,0 0 70px #a80c0c;letter-spacing:4px}
+.cfx-go i{color:#ff9a9a}
+/* ===== Tubo GP · espera: una página más de la interfaz (como Biblioteca u Opciones) ===== */
+/* fondo del menú detrás de las páginas: verde azulado con franjas que corren, como el menú de Tube Slider */
+.tg-tv:has(>.cfx[data-f=lobby]){background:radial-gradient(ellipse at 70% 40%,#0e4a4e 0,#06262a 45%,#020c0e 100%)}
+.tg-tv:has(>.cfx[data-f=lobby])::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(115deg,transparent 0 46px,rgba(95,212,232,.07) 46px 58px,transparent 58px 120px);animation:tgMenu 6s linear infinite}
+@keyframes tgMenu{to{background-position:240px 0}}
+.tg-tv:has(>.cfx[data-f=lobby]) .tg-scr{opacity:0}
+/* la espera ocupa el mismo lugar que las páginas, junto a los botones */
+.tg-tv>.cfx[data-f=lobby]{left:92px;right:12px;top:10px;bottom:10px;inset:10px 12px 10px 92px;background:none;z-index:4}
+.tg-tv>.cfx[data-f=lobby].on{animation:cfxPausa .35s ease forwards}
+.tg-tv>.cfx[data-f=lobby] .cfx-panel{inset:0;padding:44px 14px 40px;gap:8px;border:1px solid rgba(95,212,232,.35);box-shadow:none;
+  background:linear-gradient(90deg,rgba(4,26,30,.93),rgba(6,36,42,.88)),repeating-linear-gradient(0deg,transparent 0 22px,rgba(95,212,232,.06) 22px 23px)}
+.tg-tv>.cfx[data-f=lobby] .cfx-panel::after{content:"";position:absolute;right:-60px;top:-40px;width:260px;height:260px;border-radius:50%;border:18px solid rgba(95,212,232,.06);box-shadow:0 0 0 30px rgba(95,212,232,.03);pointer-events:none}
+.tg-tv>.cfx[data-f=lobby] .cfx-h{position:absolute;left:14px;right:14px;top:6px;border:0;padding:0}
+.tg-tv>.cfx[data-f=lobby] .cfx-h b{font:400 26px "Segoe UI Light","Segoe UI",Arial;letter-spacing:4px;text-shadow:0 0 10px rgba(95,212,232,.6)}
+.tg-tv>.cfx[data-f=lobby] .cfx-h span{font:700 11px Arial;letter-spacing:1px;color:#5fd4e8;font-style:normal;text-transform:uppercase}
+.tg-tv>.cfx[data-f=lobby] .cfx-mapas{position:relative;z-index:1}
+.tg-tv>.cfx[data-f=lobby] .cfx-mapa{border-radius:2px;border:1px solid rgba(95,212,232,.3);background:rgba(4,20,24,.85)}
+.tg-tv>.cfx[data-f=lobby] .cfx-mapa:hover{border-color:rgba(95,212,232,.8)}
+.tg-tv>.cfx[data-f=lobby] .cfx-mapa.sel{background:#2a6fb0;border-color:#9fe8ff;box-shadow:0 0 12px rgba(95,212,232,.55);transform:none}
+.tg-tv>.cfx[data-f=lobby] .cfx-mapa.sel small{color:#dff6ff}
+.tg-tv>.cfx[data-f=lobby] .cfx-vista{border-radius:1px}
+/* pie como la leyenda de las demás páginas: A ¡A CORRER! · ◀ ▶ CIRCUITO */
+.tg-tv>.cfx[data-f=lobby] .cfx-pie{position:absolute;left:14px;right:8px;bottom:8px;justify-content:space-between}
+.tg-tv>.cfx[data-f=lobby] .cfx-btn{order:2;padding:0;border:0;background:none;clip-path:none;animation:none;font:700 12px Arial;letter-spacing:1px}
+.tg-tv>.cfx[data-f=lobby] .cfx-btn:hover{filter:none;color:#9fe8ff}
+.tg-tv>.cfx[data-f=lobby] .cfx-auto{order:1;font:700 11px Arial;color:#8fd0dc;letter-spacing:.5px}
+.tg-tv>.cfx[data-f=lobby] .cfx-flechas{display:inline-flex;align-items:center;gap:4px;margin-left:14px;color:#fff}
+.tg-tv>.cfx[data-f=lobby] .cfx-flechas i{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:#3a4250;font:900 10px Arial;font-style:normal}
+/* mientras espera, los datos de carrera se atenúan igual que en las otras páginas */
+.tg-tv:has(>.cfx[data-f=lobby]) .tg-ord,.tg-tv:has(>.cfx[data-f=lobby]) .tg-total{opacity:.25}
+/* pausa y game over: dejan libre la columna de botones */
+.tg-tv>.cfx[data-f=pausa],.tg-tv>.cfx[data-f=gameover]{left:84px}
+/* con una lista o un panel abierto, la espera se hace a un lado para que puedas usarlo */
+[data-page]:not([data-page=now]) .tg-tv>.cfx[data-f=lobby],[data-page]:not([data-page=now]) .tg-tv>.cfx[data-f=pausa],[data-page]:not([data-page=now]) .tg-tv>.cfx[data-f=gameover]{display:none}
+[data-page]:not([data-page=now]) .tg-tv:has(>.cfx[data-f=lobby]) .tg-scr{opacity:1}
+.tg-tv:has(>.cfx[data-f=lobby]) .tg-now{visibility:hidden}
+[data-page]:not([data-page=now]) .tg-tv:has(>.cfx[data-f=lobby]) .tg-now{visibility:visible}
+.cfx-flechas{display:none}
+.tg-tv>.cfx[data-f=lobby] .cfx-flechas{display:inline-flex}
+
+/* espera con la turbina: la lista de circuitos a la izquierda, el motor girando a la derecha,
+   y sin la interfaz de la carrera (tiempo, posición, vuelta, booster) */
+.cfx-motor{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:block}
+.tg-tv:has(>.cfx[data-f=lobby]) .tg-ord,.tg-tv:has(>.cfx[data-f=lobby]) .tg-total{opacity:0}
+.tg-tv:has(>.cfx[data-f=lobby])::after{display:none}
+.cfx[data-f=lobby] .cfx-panel{z-index:1;right:46%;overflow:hidden;background:linear-gradient(90deg,rgba(4,26,30,.9),rgba(6,36,42,.74)),repeating-linear-gradient(0deg,transparent 0 22px,rgba(95,212,232,.06) 22px 23px)}
+.tg-tv>.cfx[data-f=lobby] .cfx-panel{inset:0 46% 0 0}
+.cfx[data-f=lobby] .cfx-mapas{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+.cfx[data-f=lobby] .cfx-pie{flex-wrap:wrap;row-gap:4px}
+.cfx[data-f=lobby] .cfx-lob{flex-basis:100%;order:3 !important;font-size:10px !important}
+.cfx[data-f=lobby] .cfx-h{flex-wrap:wrap;row-gap:2px}
+.tg-tv>.cfx[data-f=lobby] .cfx-panel{padding:62px 12px 58px}
+.tg-tv>.cfx[data-f=lobby] .cfx-h{flex-direction:column;align-items:flex-start;gap:0}
+.tg-tv>.cfx[data-f=lobby] .cfx-h b{font-size:24px}
+.tg-tv>.cfx[data-f=lobby] .cfx-pie{bottom:6px}
+#full .cfx[data-f=lobby] .cfx-panel{inset:5% 48% 5% 4%}
+#full .cfx[data-f=lobby] .cfx-mapas{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+/* pausa: el difuminado cubre toda la pantalla de la carrera, también debajo de los botones (que siguen encima y se pueden usar) */
+.tg-tv>.cfx[data-f=pausa],.tg-tv>.cfx[data-f=reanuda]{left:0;z-index:4}
+.cfx[data-f=reanuda]{background:rgba(0,0,0,.5);backdrop-filter:blur(3px) saturate(.6);transition:opacity .5s}
+.cfx[data-f=reanuda].on{animation:none;opacity:1}
+.cfx[data-f=reanuda].sale{opacity:0}
+.cfx-pausa .cfx-rueda{margin-bottom:4px}
+.cfx-pausa b.tarde{animation:cfxAparece .5s ease both,cfxLatido 1.2s .5s ease-in-out infinite}
+@keyframes cfxAparece{from{opacity:0;transform:scale(.9)}}
+
+.tg-rv{fill:#9aa6b4}.tg-rv:nth-of-type(n+4){stroke-width:.7;opacity:.85}

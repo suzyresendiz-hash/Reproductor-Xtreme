@@ -20,7 +20,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { tuboTex, sueloTex, sueloLuces, metal, bocanada, util } from './texturas.js';
 import { MUNDOS, ORDEN_MUNDOS, CONSTRUIR } from './mundos.js';
-import { crearNave, animarNave, DISENOS, toberasMundo, INFO } from './naves.js';
+import { crearNave, animarNave, DISENOS, toberasMundo, INFO, VARIANTES } from './naves.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearClima } from './clima.js';
 
@@ -612,21 +612,19 @@ export function crearPista(ctx) {
       letraAnTex.needsUpdate = true; }
   }
 
-  /* ---------- Las naves ---------- */
+  /* ---------- Las naves ----------
+     Cada nave es un cuerpo con su propia posición en el circuito (s, en metros recorridos),
+     velocidad, carril (ángulo sobre la pared del tubo) y velocidad lateral. Todo se mueve de
+     forma continua: nadie se teletransporta; los rebases salen de la física. */
   const TOTAL = Q.naves;
   const navesK = { sprite, brillo: ctx.brillo };
   const miNave = (ctx.pref && DISENOS.includes(ctx.pref().nave)) ? ctx.pref().nave : DISENOS[0];
-  const jugador = crearNave(miNave, 0, 7, navesK); scene.add(jugador);
-  const otros = DISENOS.filter(d => d !== miNave);
-  const rivales = [];
-  for (let i = 0; i < TOTAL - 1; i++) {
-    const n = crearNave(otros[i % otros.length], i + 1, [3, 12, 21, 5, 44, 9, 18, 31][i], navesK);
-    n.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
-    scene.add(n); rivales.push({ nave: n, gap0: 0, cruce: 0, ang0: 0, empuje: 0, choque: 0, turbo: 0, enfr: rnd(2, 6), cinta: null });
-  }
-  jugador.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
-  /* Medidas reales de cada nave (sin el fuego ni la estela) para que nunca atraviese el piso
-     curvo del tubo ni las barreras: medio ancho, cuánto baja bajo su centro y su largo. */
+  const NUMS = [3, 12, 21, 5, 44, 9, 18, 31, 27, 63, 77, 88];
+  const flota = [{ d: miNave, alt: null }];
+  DISENOS.filter(d => d !== miNave).forEach(d => flota.push({ d, alt: null }));
+  for (const d of DISENOS.slice().sort(() => Math.random() - .5)) { if (flota.length >= TOTAL) break; flota.push({ d, alt: VARIANTES[d] }); }
+  flota.length = Math.min(flota.length, TOTAL);
+  /* medidas reales de cada nave (sin fuego ni estela): medio ancho, cuánto baja bajo su centro y su largo */
   function medir(n) {
     n.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(n.matrixWorld).invert(), b = new THREE.Box3(), bb = new THREE.Box3(), mm = new THREE.Matrix4();
@@ -636,37 +634,67 @@ export function crearPista(ctx) {
       b.union(bb.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld)));
     });
     const d = n.userData;
-    d.hw = Math.max(.8, -b.min.x, b.max.x); d.hb = Math.max(0, -b.min.y); d.largo = Math.max(2, b.max.z - b.min.z);
+    d.hw = Math.max(.8, -b.min.x, b.max.x); d.hb = Math.max(0, -b.min.y); d.alto = Math.max(.5, b.max.y); d.largo = Math.max(2, b.max.z - b.min.z);
     d.angMax = BANDA - (d.hw + .45) / R;                               // carril útil sin tocar la barrera
   }
-  medir(jugador); rivales.forEach(rv => medir(rv.nave));
   /* altura sobre el piso: lo que baja la nave + el piso que sube hacia las orillas + lo que baja el ala al inclinarse */
   const alturaNave = (n, giro = 0) => { const d = n.userData; return d.hb + .22 + d.hw * d.hw / (2 * R) + d.hw * Math.abs(Math.sin(giro)) + .06; };
+  const naves = flota.map((f, i) => {
+    const n = crearNave(f.d, i, NUMS[i % NUMS.length], navesK, f.alt ? f.alt.colores : null);
+    n.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+    scene.add(n); medir(n);
+    const inf = INFO[f.d];
+    return {
+      nave: n, yo: i === 0, i, nombre: f.alt ? f.alt.nombre : inf.nombre, num: f.alt ? f.alt.num : inf.num, color: n.userData.color,
+      s: 0, v: 70, a: 0, va: 0, aObj: 0, giro: 0, deriva: 0, alcance: 0,
+      ritmo: 1, base: 1, fase: Math.random() * 6, carril: 0,
+      energia: Math.random() * .6, cargas: 0, turbo: 0, enfr: rnd(2, 6), lento: 0, rebase: 0, ladoRebase: 0,
+      choqueT: 0, cinta: null, lock: null
+    };
+  });
+  const yo = naves[0], jugador = yo.nave, rivales = naves.slice(1);
+  const cintaJ = crearCinta(0xff3040); yo.cinta = cintaJ;
 
-  const cintaJ = crearCinta(0xff3040);
+  /* curvatura lateral del circuito (para derrapes y para abrirse en las curvas) */
+  const NCURV = 1024, curvLat = new Float32Array(NCURV);
+  { const t1 = new THREE.Vector3();
+    for (let i = 0; i < NCURV; i++) { const uu = i / NCURV; marco(uu); t1.copy(Tg); const b = Bn.clone(); marco(uu + 8 / L); curvLat[i] = Tg.clone().sub(t1).dot(b) / (8 / 1); } }
+  const curvaEn = s0 => { const k = ((s0 / L) % 1 + 1) % 1 * NCURV; const i = Math.floor(k), f = k - i; return curvLat[i % NCURV] * (1 - f) + curvLat[(i + 1) % NCURV] * f; };
+  const uDe = s0 => ((s0 / L) % 1 + 1) % 1;
+
   /* ---------- La carrera: cada canción es una carrera ---------- */
-  const carrera = { pos: TOTAL, total: TOTAL, inicio: TOTAL, vel: 0, velMax: 0, turbos: 0, choques: 0, rebases: 0,
-    /* clasificación para la tabla de resultados: tu nave y las rivales con su diferencia en segundos */
+  const carrera = { pos: TOTAL, total: TOTAL, inicio: TOTAL, vel: 0, velMax: 0, turbos: 0, choques: 0, rebases: 0, robos: 0, robado: 0,
+    energia: 0, cargas: 0, aviso: null, mapa: [],
+    /* clasificación para la tabla de resultados: diferencia en segundos con quien va primero */
     clasificacion() {
-      const f = fUlt, lista = [{ nombre: INFO[miNave].nombre, num: INFO[miNave].num, color: jugador.userData.color, gap: 0, yo: true }];
-      rivales.forEach(rv => { const d = rv.nave.userData.diseno; lista.push({ nombre: INFO[d].nombre, num: INFO[d].num, color: rv.nave.userData.color, gap: -brecha(rv, f) / Math.max(40, vel) }); });
-      return lista.sort((a, b) => a.gap - b.gap);
+      const orden = naves.slice().sort((a, b) => b.s - a.s), v0 = Math.max(40, yo.v);
+      return orden.map(n => ({ nombre: n.nombre, num: n.num, color: n.color, gap: (orden[0].s - n.s) / v0, yo: n.yo }));
     }
   };
+  let director = { final: 1, inicio: TOTAL, r: Math.random };
   function nuevaCarrera(clave) {
     const r = azar(hash(clave || Math.random()));
-    const inicio = 4 + Math.floor(r() * (TOTAL - 3));               // sales entre 4º y último
-    const delante = inicio - 1;
+    const inicio = Math.min(TOTAL, 5 + Math.floor(r() * (TOTAL - 4)));       // sales entre 5º y último
+    const x = r(), final = x < .68 ? 1 : x < .9 ? 2 : 3;                      // casi siempre ganas... pero no siempre
+    director = { final, inicio, r };
+    // parrilla de salida en dos filas escalonadas, alrededor de donde estás ahora
     const orden = rivales.slice().sort(() => r() - .5);
-    orden.forEach((rv, i) => {
-      if (i < delante) { rv.gap0 = 9 + i * 13 + r() * 4; rv.cruce = .07 + (i + 1) / delante * .8; }   // los que te toca rebasar
-      else { rv.gap0 = -(10 + (i - delante) * 13 + r() * 4); rv.cruce = 0; }                         // los que vienen detrás
-      rv.ang0 = (r() - .5) * 1.2; rv.fase = r() * 6;
+    orden.splice(inicio - 1, 0, yo);
+    const s0 = yo.s + (inicio - 1) * 11;
+    orden.forEach((n, k) => {
+      n.s = s0 - k * 11; n.a = n.aObj = (k % 2 ? -.4 : .4) * Math.min(1, n.nave.userData.angMax / .5); n.va = 0; n.v = 70;
+      n.base = n.yo ? 1 : .975 + r() * .05; n.fase = r() * 6; n.carril = (r() - .5) * .7; n.nivel = 'puntera';
+      n.energia = r() * .5; n.cargas = 0; n.turbo = 0; n.lento = 0; n.rebase = 0; n.lock = null; n.choqueT = 0;
     });
-    carrera.inicio = inicio; carrera.pos = inicio; carrera.velMax = 0; carrera.turbos = 0; carrera.choques = 0;
+    // no todas son igual de rápidas: unas pelean contigo, otras se van quedando y terminan regadas por el circuito
+    const porNivel = rivales.slice().sort(() => r() - .5), nL = Math.round(rivales.length / 4), nM = Math.round(rivales.length / 4);
+    porNivel.forEach((n, k) => {
+      if (k < nL) { n.nivel = 'lenta'; n.base = .84 + r() * .05; }
+      else if (k < nL + nM) { n.nivel = 'media'; n.base = .93 + r() * .035; }
+    });
+    carrera.inicio = inicio; carrera.pos = inicio; carrera.velMax = 0; carrera.turbos = 0; carrera.choques = 0; carrera.robos = 0; carrera.robado = 0;
+    locks.forEach(l => l.fin());
   }
-  nuevaCarrera('inicio');
-  const brecha = (rv, f) => rv.cruce ? Math.max(-400, rv.gap0 * (1 - f / rv.cruce)) : rv.gap0;
 
   /* chispas, clima */
   const chispas = crearChispas(Q.naves * 120); scene.add(chispas.obj);
@@ -741,6 +769,91 @@ export function crearPista(ctx) {
     };
   }
   const clima = crearClima(Q.lluvia); scene.add(clima.grupo);
+
+  /* ---------- Lock On: robar energía (como en Tube Slider) ----------
+     Si una nave va detrás de otra, le lanza un haz: AMARILLO mientras la busca, VERDE cuando
+     la fija (aparecen los anillos de aproximación alrededor del rival) y ROJO cuando le roba la
+     energía (la energía viaja por el haz hacia quien atacó). Si la víctima usa el turbo o el
+     booster mientras la están fijando, hace un "loopback": invierte el robo (anillos amarillos). */
+  const COL_LOCK = { busca: new THREE.Color('#ffd21a'), fija: new THREE.Color('#2aff6a'), roba: new THREE.Color('#ff2a2a'), reves: new THREE.Color('#ffb020') };
+  const anilloTex = (() => {
+    const S = 256, cv = util.lienzo(S, S), x = cv.getContext('2d'), c = S / 2;
+    for (const [r, w] of [[112, 10], [70, 7]]) {
+      x.lineWidth = w + 18; x.strokeStyle = 'rgba(255,255,255,.12)'; x.beginPath(); x.arc(c, c, r, 0, 6.29); x.stroke();
+      x.lineWidth = w + 6; x.strokeStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.arc(c, c, r, 0, 6.29); x.stroke();
+      x.lineWidth = w; x.strokeStyle = '#fff'; x.beginPath(); x.arc(c, c, r, 0, 6.29); x.stroke();
+    }
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(c + Math.cos(a) * 92 - 2, c + Math.sin(a) * 92 - 2, 4, 4); }
+    return util.tex(cv, { rep: false });
+  })();
+  const hazTex = (() => {
+    const cv = util.lienzo(128, 32), x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 32);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 32);
+    x.globalCompositeOperation = 'destination-out'; x.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 128; i += 32) x.fillRect(i + 20, 0, 12, 32);
+    const t = util.tex(cv); t.wrapS = THREE.RepeatWrapping; return t;
+  })();
+  const NH = 26, b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(), bq = new THREE.Vector3(), bt = new THREE.Vector3(), bs = new THREE.Vector3(), bv = new THREE.Vector3();
+  const bez = (t, out) => { const k = 1 - t; return out.copy(b0).multiplyScalar(k * k).addScaledVector(b1, 2 * k * t).addScaledVector(b2, t * t); };
+  function crearLock() {
+    const pos = new Float32Array(NH * 2 * 3), uv = new Float32Array(NH * 2 * 2), idx = [];
+    for (let i = 0; i < NH - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    for (let i = 0; i < NH; i++) { uv.set([i / (NH - 1) * 6, 0, i / (NH - 1) * 6, 1], i * 4); }
+    const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const mat = new THREE.MeshBasicMaterial({ map: hazTex.clone(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    mat.map.needsUpdate = true;
+    const haz = new THREE.Mesh(g, mat); haz.frustumCulled = false; haz.visible = false; scene.add(haz);
+    const anillo = new THREE.Sprite(new THREE.SpriteMaterial({ map: anilloTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    anillo.visible = false; scene.add(anillo);
+    const NPt = 36, pp = new Float32Array(NPt * 3), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ size: .9, map: ctx.brillo, color: 0xff3a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+    const L0 = {
+      activo: false, de: null, a: null, t: 0, fase: 'busca', fuerza: 0,
+      empezar(de, a) { L0.activo = true; L0.de = de; L0.a = a; L0.t = 0; L0.fase = 'busca'; L0.fuerza = 0; de.lock = L0; },
+      fin() { L0._congelar = false; if (L0.de && L0.de.lock === L0) L0.de.lock = null; L0.activo = false; L0.de = L0.a = null; haz.visible = anillo.visible = pts.visible = false; },
+      dibujar(dt, t) {
+        const A = L0.fase === 'reves' ? L0.a : L0.de, B = L0.fase === 'reves' ? L0.de : L0.a;     // en loopback el haz se invierte
+        const nA = A.nave, nB = B.nave, dA = nA.userData, dB = nB.userData;
+        L0.fuerza = Math.min(1, L0.fuerza + dt * 4);
+        // del morro del atacante a la cola del rival, arqueado hacia el centro del tubo
+        b0.set(0, .2, -dA.largo * .5).applyMatrix4(nA.matrixWorld); b2.set(0, .3, dB.largo * .45).applyMatrix4(nB.matrixWorld);
+        bv.set(0, 1, 0).applyQuaternion(nA.quaternion);
+        const dist = b0.distanceTo(b2);
+        b1.copy(b0).lerp(b2, .5).addScaledVector(bv, Math.min(8, dist * .38) + Math.sin(t * 7) * .4);
+        const c = COL_LOCK[L0.fase], ancho = (L0.fase === 'busca' ? .42 : L0.fase === 'fija' ? .7 : .95 + Math.sin(t * 30) * .2) * L0.fuerza;
+        for (let i = 0; i < NH; i++) {
+          const k = i / (NH - 1); bez(k, bq); bez(Math.min(1, k + .02), bt).sub(bq); bs.copy(cam.position).sub(bq); bs.crossVectors(bt, bs).normalize().multiplyScalar(ancho * (1 - k * .35));
+          pos.set([bq.x + bs.x, bq.y + bs.y, bq.z + bs.z, bq.x - bs.x, bq.y - bs.y, bq.z - bs.z], i * 6);
+        }
+        g.attributes.position.needsUpdate = true;
+        mat.color.copy(c).multiplyScalar(L0.fase === 'busca' ? (.7 + Math.random() * .5) : 1.4);
+        mat.map.offset.x = -t * (L0.fase === 'roba' || L0.fase === 'reves' ? -3 : 2.4);       // la energía corre hacia el atacante
+        haz.visible = true;
+        // anillos de aproximación alrededor del rival (verde: se cierran; rojo/amarillo: laten)
+        const objetivo = L0.fase === 'reves' ? A : B;
+        if (L0.fase === 'busca') anillo.visible = false;
+        else {
+          anillo.visible = true; anillo.position.copy(objetivo.nave.position).addScaledVector(bv, .5);
+          const tam = Math.max(objetivo.nave.userData.hw * 3.6, 6);
+          const k = L0.fase === 'fija' ? 1 - ((L0.t * 1.4) % 1) * .55 : .62 + Math.sin(t * 18) * .08;
+          anillo.scale.setScalar(tam * k * (L0.fase === 'fija' ? 1.5 : 1));
+          anillo.material.color.copy(L0.fase === 'fija' ? COL_LOCK.fija.clone().lerp(new THREE.Color(1, 1, 1), .35) : L0.fase === 'reves' ? COL_LOCK.reves : COL_LOCK.roba).multiplyScalar(1.6);
+          anillo.material.rotation = t * (L0.fase === 'fija' ? 1.5 : -4);
+          anillo.material.opacity = L0.fuerza * (L0.fase === 'fija' ? .55 + .45 * (1 - ((L0.t * 1.4) % 1)) : 1);
+        }
+        // partículas de energía viajando por el haz
+        pts.visible = L0.fase === 'roba' || L0.fase === 'reves';
+        if (pts.visible) {
+          for (let i = 0; i < NPt; i++) { const k = 1 - ((t * 1.7 + i / NPt) % 1); bez(k, bq); pp.set([bq.x + (Math.random() - .5) * .4, bq.y + (Math.random() - .5) * .4, bq.z + (Math.random() - .5) * .4], i * 3); }
+          pg.attributes.position.needsUpdate = true; pts.material.color.copy(L0.fase === 'reves' ? COL_LOCK.reves : COL_LOCK.roba).multiplyScalar(1.8);
+        }
+      }
+    };
+    return L0;
+  }
+  const locks = Array.from({ length: 4 }, crearLock);
+  nuevaCarrera('inicio');
 
   /* ======================= Mundo y clima ======================= */
   const hechos = {};
@@ -817,15 +930,308 @@ export function crearPista(ctx) {
   }
 
   /* ======================= Cámara ======================= */
-  const PLAN = [['dentro', 14], ['fuera', 7], ['dentro', 10], ['frente', 5], ['dentro', 10], ['aerea', 6]];
-  let toma = 0, enToma = 0, lado = 1, vitrina = null;
-  let u = 0, vel = 70, angulo = 0, sacudida = 0, destello = 0, fUlt = 0, turbo = 0, enfriar = 3;
+  let u = 0, vel = 70, angulo = 0, sacudida = 0, destello = 0, fUlt = 0, turbo = 0, enfriar = 3, vitrina = null;
   const tob = [], lado3 = new THREE.Vector3(); let turboYa = false;
-  const pos = new THREE.Vector3(), up = new THREE.Vector3(), mira = new THREE.Vector3(), lat = new THREE.Vector3(), J = new THREE.Vector3();
+  const pos = new THREE.Vector3(), up = new THREE.Vector3(), mira = new THREE.Vector3(), lat = new THREE.Vector3(), J = new THREE.Vector3(), upJ = new THREE.Vector3();
   function colocar(obj, uu, ang, alto) {
     enPared(uu, ang, R - alto, pos); obj.position.copy(pos);
     up.set(0, 0, 0).addScaledVector(Nn, -Math.cos(ang)).addScaledVector(Bn, -Math.sin(ang));
     obj.up.copy(up); obj.lookAt(tmp.copy(pos).sub(Tg));
+  }
+
+  /* ======================= Física de la carrera ======================= */
+  const ruido = (t, k) => Math.sin(t * .13 + k) * .6 + Math.sin(t * .31 + k * 2.3) * .3 + Math.sin(t * .057 + k * 4.1) * .5;
+  const sepLat = (a, b) => (a.nave.userData.hw + b.nave.userData.hw + .4) / R;              // separación mínima (en ángulo) lado a lado
+  const largoPar = (a, b) => (a.nave.userData.largo + b.nave.userData.largo) * .5;
+  let rankSuave = TOTAL, avisoT = 0; const diag = { lat: 0, tras: 0, latYo: 0, trasYo: 0 };
+  const avisar = txt => { carrera.aviso = { txt, t: performance.now() }; };
+  function disparar(n, abajo) {
+    if (n.cargas <= 0) return false;
+    n.cargas--; n.turbo = 1; n.empujon = .5; n.enfr = rnd(2.2, 4);
+    marco(uDe(n.s)); const atras = Tg.clone().negate();
+    if (n.nave.visible) toberasMundo(n.nave, tob).forEach(p => explotar(p, atras, abajo, n.yo ? .75 : .6));
+    if (n.yo) { carrera.turbos++; sacudida = Math.max(sacudida, .8); destello = Math.max(destello, .03); }
+    return true;
+  }
+  function fisica(dt, au, t, f) {
+    const V0 = 75 + au.level * 120 + au.pulse * 80;                         // ritmo del pelotón: lo marca la música
+    const orden = naves.slice().sort((a, b) => b.s - a.s); orden.forEach((n, k) => { n.rango = k + 1; });
+    // el director decide a qué lugar "debería" ir tu nave en este momento; la física hace el resto
+    const meta = director.inicio + (director.final - director.inicio) * sm(.04, .9, f);
+    rankSuave += (yo.rango - rankSuave) * Math.min(1, dt * 1.2);
+    for (const n of naves) {
+      const d = n.nave.userData;
+      if (n.yo) n.ritmo += (Math.max(.95, Math.min(1.1 + f * .08, 1 + (rankSuave - meta) * (.03 + f * .03))) - n.ritmo) * Math.min(1, dt * .8);
+      else {
+        // las punteras se mantienen cerca de ti; las medias se van alejando con la canción; las lentas van a su ritmo
+        const ds = n.s - yo.s, ven = n.nivel === 'lenta' ? Infinity : n.nivel === 'media' ? 150 + f * 1400 : 150;
+        const goma = ds > ven ? -Math.min(.12, (ds - ven) / 900) : ds < -ven ? Math.min(.15, (-ds - ven) / 700) : 0;
+        n.ritmo = n.base + ruido(t, n.fase) * .028 + goma;
+      }
+      let vObj = V0 * n.ritmo * (n.lento > 0 ? .86 : 1);
+      // ¿quién va delante en mi carril?
+      let del = null, gapDel = 1e9, ladoOcupado = { '-1': false, '1': false };
+      for (const o of naves) {
+        if (o === n) continue;
+        const ds = o.s - n.s, da = o.a - n.a, lp = largoPar(n, o), sl = sepLat(n, o);
+        if (Math.abs(ds) < lp + 3 && Math.abs(da) < sl * 1.6) ladoOcupado[da > 0 ? '1' : '-1'] = true;   // alguien a mi lado
+        if (ds > 0 && ds < 60 && Math.abs(da) < sl) { const g = ds - lp; if (g < gapDel) { gapDel = g; del = o; } }
+      }
+      // rebufo: detrás de otra nave se gana un poco
+      if (del && gapDel < 26) vObj *= 1.025;
+      // ¿lo rebaso o lo sigo?
+      const am = d.angMax;
+      if (del && gapDel < 7 + n.v * .1) {
+        if (vObj > del.v + 1.5 || n.rebase > 0) {
+          if (n.rebase <= 0) {
+            const sl = sepLat(n, del), opciones = [-1, 1].filter(l => Math.abs(del.a + l * sl) <= am && !ladoOcupado[String(l)]);
+            if (opciones.length) { opciones.sort((x, y) => Math.abs(del.a + x * sl - n.a) - Math.abs(del.a + y * sl - n.a)); n.ladoRebase = opciones[0]; n.rebase = 2.2; n.contra = del; }
+          }
+          if (n.rebase <= 0) vObj = Math.min(vObj, del.v + Math.max(-12, (gapDel - 2.5) * 1.6));        // sin hueco: se pega detrás
+        } else vObj = Math.min(vObj, del.v + Math.max(-12, (gapDel - 2.5) * 1.6));
+      }
+      // empujón del booster
+      if (n.empujon > 0) { vObj += 95; n.empujon -= dt; }
+      // distancia segura: mientras siga en el mismo carril que el de adelante, nunca se le echa encima
+      let fre = 95;
+      if (del) {
+        const permitido = del.v + Math.max(-20, (gapDel - 1.8) * 2.4);
+        if (vObj > permitido) { vObj = permitido; if (gapDel < 6 || n.v - del.v > gapDel * 2) fre = 190; }
+      }
+      const acc = n.empujon > 0 ? 240 : 55;
+      n.v += Math.max(-fre * dt, Math.min(acc * dt, vObj - n.v));
+      n.v = Math.max(30, n.v);
+      // carril: línea de carrera + abrirse en las curvas + maniobra de rebase
+      const k = curvaEn(n.s);
+      let aObj = n.yo ? Math.sin(t * .45) * .5 + Math.sin(t * 1.3) * au.mid * .35 : n.carril + Math.sin(t * (.35 + n.i * .06) + n.fase) * .3;
+      aObj += Math.max(-.32, Math.min(.32, -k * n.v * n.v * .0011));
+      if (n.rebase > 0 && n.contra) { aObj = n.contra.a + n.ladoRebase * sepLat(n, n.contra) * 1.05; n.rebase -= dt; if (n.s - n.contra.s > largoPar(n, n.contra) + 2) n.rebase = Math.min(n.rebase, .4); }
+      // evasión: si alguien va a mi lado, mantengo la distancia en vez de chocarlo
+      for (const o of naves) {
+        if (o === n) continue;
+        const ds = o.s - n.s, lp = largoPar(n, o) + 4; if (Math.abs(ds) > lp) continue;
+        const sl = sepLat(n, o) * 1.18, da = aObj - o.a;
+        if (Math.abs(da) < sl) { const w = 1 - Math.abs(ds) / lp, sg = (n.a - o.a) >= 0 ? 1 : -1; aObj = aObj + (o.a + sg * sl - aObj) * Math.min(1, w * 1.6); }
+      }
+      n.aObj = Math.max(-am, Math.min(am, aObj));
+      const accLat = (n.aObj - n.a) * 14 - n.va * 7;
+      n.va = Math.max(-1.15, Math.min(1.15, n.va + accLat * dt));
+      n.deriva += (Math.max(-.3, Math.min(.3, k * n.v * n.v * .0009)) - n.deriva) * Math.min(1, dt * 3);   // derrape en las curvas
+      n.giro = -n.va * .22 + (n.yo ? Math.sin(t * 1.3) * -.12 : 0);
+      // energía: se carga con el tiempo y robándola
+      n.energia += dt * (n.yo ? .2 : .14);
+      if (n.energia >= 1) { if (n.cargas < 3) { n.cargas++; n.energia -= 1; } else n.energia = 1; }
+      n.turbo = Math.max(0, n.turbo - dt * .6); n.lento = Math.max(0, n.lento - dt); n.enfr -= dt; n.choqueT = Math.max(0, n.choqueT - dt);
+      n.lockCd = Math.max(0, (n.lockCd || 0) - dt);
+    }
+    // integrar
+    for (const n of naves) { n.s += n.v * dt; n.a += n.va * dt; }
+    // choques entre naves: se separan con un empujón, sin atravesarse
+    for (let i = 0; i < naves.length; i++) for (let j = i + 1; j < naves.length; j++) {
+      const A = naves[i], B = naves[j], ds = B.s - A.s, lp = largoPar(A, B) * .92;
+      if (Math.abs(ds) >= lp) continue;
+      const sl = sepLat(A, B) * .9, da = B.a - A.a;
+      if (Math.abs(da) >= sl) continue;
+      const penLat = (sl - Math.abs(da)) * R, penLon = lp - Math.abs(ds), sg = da >= 0 ? 1 : -1;
+      let golpe = 0;
+      if (penLat < penLon) {                                                  // roce lateral: se separan poco a poco y rebotan
+        const c = (sl - Math.abs(da)) * .5 * .4; A.a -= sg * c; B.a += sg * c;
+        const vr = B.va - A.va; golpe = Math.max(0, -vr * sg) * R;
+        if (vr * sg < 0) { A.va += vr * .65; B.va -= vr * .65; }
+        A.va -= sg * .22; B.va += sg * .22;
+      } else {                                                                // por detrás: el de atrás frena, el de adelante recibe el empujón
+        const at = ds > 0 ? A : B, de = ds > 0 ? B : A, c = penLon * .5 * .4;
+        golpe = Math.max(0, at.v - de.v);
+        at.s -= c; de.s += c; const vm = (at.v + de.v) * .5; at.v = Math.min(at.v, vm - 1.5); de.v = Math.max(de.v, vm + .8);
+      }
+      // si chocan, se rompe cualquier Lock On entre ellos (como en el juego)
+      if (golpe > 5) for (const n of [A, B]) if (n.lock && (n.lock.a === A || n.lock.a === B) && n.lock.fase !== 'roba') { n.lock.fin(); n.lockCd = rnd(4, 7); }
+      if (golpe > 5) { const k = penLat < penLon ? 'lat' : 'tras'; diag[k]++; if (A.yo || B.yo) diag[k + 'Yo']++; }
+      if (golpe > 5 && A.choqueT <= 0 && B.choqueT <= 0) {
+        A.choqueT = B.choqueT = 1.2;
+        if (A.nave.visible || B.nave.visible) { tmp2.copy(A.nave.position).lerp(B.nave.position, .5); marco(uDe(A.s)); chocar(tmp2.clone(), Tg.clone().multiplyScalar(-1), A.nave.up.clone().negate()); }
+        if (A.yo || B.yo) { carrera.choques++; sacudida = Math.max(sacudida, .5); destello = Math.max(destello, .25); }
+      }
+    }
+    // paredes: rebote suave contra la barrera
+    for (const n of naves) {
+      const am = n.nave.userData.angMax;
+      if (Math.abs(n.a) > am) {
+        const sg = Math.sign(n.a); n.a = sg * am;
+        if (n.va * sg > 0) { if (n.va * sg > .35 && n.nave.visible) { enPared(uDe(n.s), n.a + sg * .2, R - .3, tmp2); chispas.emitir(tmp2, Tg.clone().multiplyScalar(-1), n.nave.up.clone().negate(), 26, 16); } n.va = -n.va * .3; n.v *= .985; }
+      }
+    }
+    // Lock On
+    for (const n of naves) {
+      if (n.lock || n.lockCd > 0) continue;
+      let obj = null, mejor = 1e9;
+      for (const o of naves) { if (o === n) continue; const ds = o.s - n.s, da = Math.abs(o.a - n.a) * R; if (ds > 12 && ds < 70 && da < 2.6 && ds < mejor) { mejor = ds; obj = o; } }
+      if (!obj) continue;
+      const cerca = n.yo || obj.yo || n.nave.position.distanceTo(cam.position) < 170;
+      if (!cerca || Math.random() > dt * (n.yo ? .22 : obj.yo ? .06 : .05)) continue;
+      const libre = locks.find(l => !l.activo); if (!libre) break;
+      libre.empezar(n, obj);
+    }
+    for (const l of locks) {
+      if (!l.activo) continue;
+      const A = l.de, B = l.a; if (l._congelar) { B.s = A.s + 22; B.a = A.a; B.v = A.v; continue; } l.t += dt;
+      const ds = B.s - A.s, da = Math.abs(B.a - A.a) * R;
+      if (l.fase === 'busca' || l.fase === 'fija') {
+        if (ds < 5 || ds > 90 || da > 4.2) { l.fin(); A.lockCd = rnd(6, 9); continue; }          // se escapó: falla el Lock On
+        if (l.fase === 'busca' && l.t > .75) l.fase = 'fija';
+        if (l.fase === 'fija') {
+          // loopback: si la víctima usa su booster mientras la fijan, el robo se invierte
+          if (!B.yo && B.cargas > 0 && Math.random() < dt * .5 && disparar(B, B.nave.up.clone().negate())) { l.fase = 'reves'; l.t = 2.4; }
+          else if (B.yo && B.turbo > .9) { l.fase = 'reves'; l.t = 2.4; }
+          else if (l.t > 2.4) l.fase = 'roba';
+        }
+      } else if (l.t > 3.35) {
+        const gana = l.fase === 'reves' ? B : A, pierde = l.fase === 'reves' ? A : B;
+        gana.energia += .55; pierde.energia = Math.max(0, pierde.energia - .45); pierde.lento = 1.3;
+        if (gana.yo) carrera.robos++; else if (pierde.yo) carrera.robado++;
+        l.fin(); A.lockCd = A.yo ? rnd(9, 15) : rnd(12, 20);
+      }
+    }
+    // los boosters: el tuyo con los golpes fuertes de la música, los rivales al rebasar o con el ritmo
+    for (const n of naves) {
+      if (n.yo || n.cargas <= 0 || n.enfr > 0) continue;
+      if ((au.beat && Math.random() < .25) || (n.rebase > 1.8 && Math.random() < .5) || n.cargas >= 3) disparar(n, n.nave.up.clone().negate());
+    }
+    return orden;
+  }
+  /* ======================= Cámaras =======================
+     Todas van dentro del tubo, donde se ve la nave. Antes de usar una toma se revisa que no
+     haya pared entre la cámara y la nave; si la curva la tapa, se corta a otra. */
+  function adentro(p, margen = .35) {
+    const cx = Math.floor(p.x / CELDA), cy = Math.floor(p.y / CELDA), cz = Math.floor(p.z / CELDA); let d2 = 1e9;
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
+      const cel = rejilla.get(x + ',' + y + ',' + z); if (cel) for (const q of cel) { const d = q.distanceToSquared(p); if (d < d2) d2 = d; }
+    }
+    return d2 < (R - margen) * (R - margen);
+  }
+  const _v = new THREE.Vector3();
+  function seVe(a, b) { for (let k = 1; k < 12; k++) if (!adentro(_v.copy(a).lerp(b, k / 12), .25)) return false; return true; }
+  const TOMAS = {
+    persecucion: { min: 7, max: 11, w: 3 },   // detrás, la clásica
+    baja:        { min: 5, max: 8,  w: 2 },   // pegada al piso, a un lado
+    aleta:       { min: 4, max: 6,  w: 2 },   // montada en la aleta de tu nave
+    morro:       { min: 4, max: 6,  w: 1.6 }, // en el frente de la nave
+    retro:       { min: 4, max: 6,  w: 1.4 }, // en la cola mirando hacia atrás
+    frontal:     { min: 4, max: 6,  w: 1.5 }, // delante, mirando a tu nave
+    estacion:    { min: 2, max: 12, w: 2.4 }, // cámara fija en el tubo que hace zoom a la nave que viene
+    lateral:     { min: 5, max: 7,  w: 1.8 }, // al costado, como un travelling
+    duelo:       { min: 5, max: 8,  w: 2.6 }, // tu nave y la rival más cercana
+    techo:       { min: 4, max: 5,  w: 1 },   // desde el techo del tubo
+    orbita:      { min: 4, max: 5,  w: .9 }   // girando alrededor de la nave
+  };
+  const ORDEN_TOMAS = Object.keys(TOMAS);
+  const ABORDO = new Set(['aleta', 'morro', 'retro']);
+  let toma = 'persecucion', enToma = 0, durToma = 9, lado = 1, previas = [], estacion = null, rivalCam = null, tapado = 0, forzar = null;
+  function planEstacion() {
+    // busca un punto adelante desde donde se vea a la nave todo el tiempo que se acerca
+    const lad = yo.a > 0 ? -1 : 1;
+    for (const d of [200, 170, 140, 115, 90, 70]) {
+      const sC = yo.s + d, C = enPared(uDe(sC), lad * 1.38, R - 1.7, new THREE.Vector3());   // en la pared, arriba de la barrera: ninguna nave pasa por ahí
+      let ok = seVe(C, J);
+      for (const kk of [.25, .5, .75]) { if (!ok) break; enPared(uDe(yo.s + d * kk), yo.a, R - 1.6, _v); ok = seVe(C, _v.clone()); }
+      if (ok) return { C, sC };
+    }
+    return null;
+  }
+  function masCercano(rango = 45) { let r = null, m = rango; for (const n of rivales) { const ds = Math.abs(n.s - yo.s); if (ds < m) { m = ds; r = n; } } return r; }
+  function elegirToma(f) {
+    const pesos = {};
+    const cerca = masCercano(40), atras = rivales.some(n => n.s < yo.s && yo.s - n.s < 40), hayLock = locks.some(l => l.activo && (l.de === yo || l.a === yo));
+    for (const k of ORDEN_TOMAS) {
+      let w = TOMAS[k].w;
+      if (previas.includes(k)) w *= .15;
+      if (k === 'duelo') w *= cerca ? (hayLock ? 4 : 1.4) : 0;
+      if (k === 'retro') w *= atras ? 1.6 : .4;
+      if (k === 'orbita' || k === 'frontal') w *= f < .04 ? 3 : 1;
+      if (hayLock && (k === 'persecucion' || k === 'baja')) w *= 2;
+      pesos[k] = w;
+    }
+    if (forzar) { const k = forzar; forzar = null; if (pesos[k] > 0) return k; }
+    let tot = 0; for (const k in pesos) tot += pesos[k];
+    let x = Math.random() * tot; for (const k in pesos) { x -= pesos[k]; if (x <= 0) return k; }
+    return 'persecucion';
+  }
+  function ponerToma(k) {
+    if (k === 'estacion') { estacion = planEstacion(); if (!estacion) k = 'persecucion'; }
+    if (k === 'duelo') { rivalCam = masCercano(45); if (!rivalCam) k = 'baja'; }
+    toma = k; enToma = 0; tapado = 0; lado = Math.random() < .5 ? -1 : 1;
+    durToma = rnd(TOMAS[k].min, TOMAS[k].max);
+    previas.unshift(k); previas.length = Math.min(previas.length, 3);
+  }
+  const cLoc = new THREE.Vector3(), cMira = new THREE.Vector3();
+  function camara(dt, t, au, f) {
+    enToma += dt;
+    const termino = toma === 'estacion' ? (!estacion || yo.s - estacion.sC > 16 || enToma > TOMAS.estacion.max) : (enToma > durToma && (au.beat || enToma > durToma + 2.5));
+    if (termino) ponerToma(elegirToma(f));
+    if (toma === 'duelo' && (!rivalCam || Math.abs(rivalCam.s - yo.s) > 70)) ponerToma('persecucion');
+    const d = jugador.userData; let fov = 64, cerca = .2;
+    marco(u); up.copy(upJ); lat.crossVectors(Tg, up).normalize();
+    const temblor = (k) => cam.position.addScaledVector(up, (Math.random() - .5) * sacudida * k).addScaledVector(lat, (Math.random() - .5) * sacudida * k);
+    switch (toma) {
+      case 'persecucion':
+        enPared(u - 10 / L, angulo * .85, R - 3.4, pos); cam.position.copy(pos); temblor(1);
+        cam.up.copy(up); enPared(u + 10 / L, angulo, R - 2, mira); cam.lookAt(mira); marco(u);
+        fov = 70 + (vel - 75) * .1 + turbo * 9; break;
+      case 'baja':
+        enPared(u - 6.5 / L, angulo + lado * .16, R - 1.3, pos); cam.position.copy(pos); temblor(.6);
+        cam.up.copy(up); marco(u); cam.lookAt(mira.copy(J).addScaledVector(Tg, 9).addScaledVector(up, .4));
+        fov = 76 + turbo * 8; break;
+      case 'aleta': case 'morro': case 'retro': {
+        jugador.updateMatrixWorld(true);
+        if (toma === 'aleta') { cLoc.set(lado * d.hw * .82, .42, d.largo * .08); cMira.set(lado * d.hw * .3, .1, -40); fov = 80; }
+        else if (toma === 'morro') { cLoc.set(0, Math.min(.55, d.alto * .55) + .1, -d.largo * .5 - .1); cMira.set(0, .2, -60); fov = 82; }
+        else { cLoc.set(0, d.alto + .4, d.largo * .5 + .3); cMira.set(0, .3, 60); fov = 70; }
+        cam.position.copy(cLoc).applyMatrix4(jugador.matrixWorld); temblor(.25);
+        cam.up.set(0, 1, 0).applyQuaternion(jugador.quaternion); cam.lookAt(cMira.applyMatrix4(jugador.matrixWorld));
+        cerca = .04; fov += turbo * 10; break;
+      }
+      case 'frontal':
+        enPared(u + (9 - enToma * .45) / L, angulo * .8, R - 3, pos); marco(u);
+        cam.position.copy(pos); cam.up.copy(up); cam.lookAt(mira.copy(J).addScaledVector(up, .4)); fov = 60; break;
+      case 'estacion': {
+        cam.position.copy(estacion.C); marco(uDe(estacion.sC)); cam.up.set(0, 0, 0).addScaledVector(Nn, -1); marco(u);
+        cam.lookAt(mira.copy(J).addScaledVector(up, .3));
+        const dist = cam.position.distanceTo(J);
+        fov = Math.max(6, Math.min(60, 2 * Math.atan(3.4 / Math.max(1, dist)) * 180 / Math.PI));     // zoom: la nave siempre se ve grande
+        break;
+      }
+      case 'lateral':
+        enPared(u + Math.sin(enToma * .45) * 3.5 / L, angulo - lado * 1.35, R - 2.4, pos); marco(u);
+        cam.position.copy(pos); cam.up.copy(up); cam.lookAt(mira.copy(J).addScaledVector(Tg, 2)); fov = 56; break;
+      case 'duelo': {
+        const r = rivalCam, sAtras = Math.min(yo.s, r.s), aM = (yo.a + r.a) * .5;
+        enPared(uDe(sAtras - 9), aM * .75, R - 3.2, pos); cam.position.copy(pos); temblor(.6);
+        marco(uDe(sAtras)); cam.up.set(0, 0, 0).addScaledVector(Nn, -Math.cos(aM)).addScaledVector(Bn, -Math.sin(aM));
+        cam.lookAt(mira.copy(J).lerp(r.nave.position, .5)); marco(u);
+        fov = Math.min(84, 58 + Math.abs(r.s - yo.s) * .45); break;
+      }
+      case 'techo':
+        enPared(u + 4.5 / L, angulo + Math.PI, R - 1.1, pos); marco(u);
+        cam.position.copy(pos); cam.up.copy(Tg); cam.lookAt(mira.copy(J).addScaledVector(Tg, 3)); fov = 72; break;
+      case 'orbita': {
+        const ang = t * .55;
+        enPared(u + Math.cos(ang) * 6 / L, angulo + Math.sin(ang) * .8, R - 2.6, pos); marco(u);
+        cam.position.copy(pos); cam.up.copy(up); cam.lookAt(J); fov = 54; break;
+      }
+    }
+    // si una curva tapa a la nave (o una rival pasa encima de la cámara), se corta a la toma de persecución
+    if (!ABORDO.has(toma) && toma !== 'persecucion' && rivales.some(n => n.nave.visible && n.nave.position.distanceToSquared(cam.position) < 3.2 * 3.2)) { ponerToma('persecucion'); return camara(0, t, au, f); }
+    if (!ABORDO.has(toma)) {
+      if (!seVe(cam.position, mira.copy(J).addScaledVector(up, .3))) tapado += dt; else tapado = 0;
+      if (tapado > .25) { ponerToma('persecucion'); return camara(0, t, au, f); }
+    }
+    if (vitrina) {   // vista de exhibición: la cámara gira alrededor de una nave
+      const ang = vitrina === 'atras' ? Math.PI + .35 : t * .45;
+      enPared(u + Math.cos(ang) * (vitrina === 'atras' ? 6.5 : 5.5) / L, angulo + Math.sin(ang) * .75, R - (vitrina === 'atras' ? 2.9 : 2.4), pos); marco(u);
+      cam.position.copy(pos); cam.up.copy(up); cam.lookAt(J); fov = 52; cerca = .2;
+    }
+    if (Math.abs(cam.fov - fov) > .2 || cam.near !== cerca) { cam.fov = fov; cam.near = cerca; cam.updateProjectionMatrix(); }
+    return toma;
   }
   const brilloBloom = { fuerza: .3, radio: .4, umbral: .92 };
   const lente = { vel: 0, gotas: 0, destello: 0, aberr: .0008, vineta: .28 };
@@ -869,86 +1275,101 @@ export function crearPista(ctx) {
       return r;
     },
     get _despejados() { return hechos[mundo] && hechos[mundo].userData.despejados; },
-    get expo() { return M.expo; }, get mundoClave() { return mundo; }, _saltarSem(i, d = 30) { u = (SEM[i % SEM.length].u - d / L + 1) % 1; },
+    get expo() { return M.expo; }, get mundoClave() { return mundo; }, _saltarSem(i, d = 30) { const s0 = (SEM[i % SEM.length].u * L - d), ds = s0 - ((yo.s % L) + L) % L; naves.forEach(n => { n.s += ds; }); },
     set _nivelAgua(n) { if (M.agua) { M.agua.nivel = n; bajoAgua = null; } }, get _agua() { return [Math.round(cam.position.y), bajoAgua, M.agua ? M.agua.nivel : null]; }, get mundo() { return M.nombre; }, get clima() { return climaAct; },
     turbo() { turboYa = true; },
     set vitrina(v) { vitrina = v; }, get vitrina() { return vitrina; },
-    set toma(i) { toma = i; enToma = 0; },
-    get toma() { return PLAN[toma][0] + ':' + enToma.toFixed(1); },
+    set toma(i) { ponerToma(typeof i === 'string' ? i : ORDEN_TOMAS[i % ORDEN_TOMAS.length]); },
+    get toma() { return toma + ':' + enToma.toFixed(1); },
+    get tomas() { return ORDEN_TOMAS.slice(); },
+    _simular(seg = 180, semilla = 'prueba') {
+      // corre una carrera completa sin dibujar, para medir la física
+      nuevaCarrera(semilla); for (const k in diag) diag[k] = 0;
+      const dt = 1 / 60, N = Math.round(seg / dt), out = { rangos: [], cambios: 0, maxSolape: 0, maxSalto: 0, maxSaltoLat: 0, locks: 0, robos: 0, loopbacks: 0, choques: 0, dispersion: 0, fallos: 0 };
+      let prevR = null, prev = naves.map(n => [n.s, n.a]); const lockEstado = new Map();
+      const c0 = carrera.choques;
+      for (let k = 0; k < N; k++) {
+        const t = k * dt, f = k / N, beat = (k % 30) === 0;
+        const au = { level: .45 + Math.sin(t * .3) * .2, pulse: beat ? .8 : .2, bass: beat ? .6 : .3, mid: .4, treble: .3, beat, prog: f };
+        fisica(dt, au, t, f);
+        if (beat && yo.cargas > 0 && Math.random() < .4) disparar(yo, new THREE.Vector3(0, -1, 0));
+        naves.forEach((n, i) => {
+          const esperado = n.v * dt; out.maxSalto = Math.max(out.maxSalto, Math.abs(n.s - prev[i][0] - esperado)); out.maxSaltoLat = Math.max(out.maxSaltoLat, Math.abs(n.a - prev[i][1]) * R); prev[i] = [n.s, n.a];
+        });
+        for (let i = 0; i < naves.length; i++) for (let j = i + 1; j < naves.length; j++) {
+          const A = naves[i], B = naves[j], lp = largoPar(A, B) * .92, sl = sepLat(A, B) * .9;
+          const ol = Math.min(1 - Math.abs(B.s - A.s) / lp, 1 - Math.abs(B.a - A.a) / sl); if (ol > 0) out.maxSolape = Math.max(out.maxSolape, ol);
+        }
+        const r = naves.map(n => n.rango).join(','); if (prevR && r !== prevR) out.cambios++; prevR = r;
+        if (k % Math.round(N / 10) === 0) out.rangos.push(yo.rango);
+        for (const l of locks) { const e = l.activo ? l.fase : ''; const pe = lockEstado.get(l) || ''; if (e && !pe) out.locks++; if (e === 'reves' && pe !== 'reves') out.loopbacks++; if (!e && (pe === 'roba' || pe === 'reves')) out.robos++; else if (!e && pe) out.fallos++; lockEstado.set(l, e); }
+        out.dispersion = Math.max(out.dispersion, Math.max(...naves.map(n => n.s)) - Math.min(...naves.map(n => n.s)));
+      }
+      out.diag = Object.assign({}, diag); for (const k in diag) diag[k] = 0;
+      out.rangos.push(yo.rango); out.final = yo.rango; out.meta = director.final; out.inicio = director.inicio; out.choques = carrera.choques - c0;
+      out.maxSalto = +out.maxSalto.toFixed(2); out.maxSaltoLat = +out.maxSaltoLat.toFixed(2); out.maxSolape = +out.maxSolape.toFixed(2); out.dispersion = Math.round(out.dispersion);
+      out.orden = naves.slice().sort((a, b) => b.s - a.s).map(n => n.nombre.split(' ')[0] + (n.yo ? '*' : '')).join(' ');
+      return out;
+    },
+    _lockPrueba(fase = 'fija', d = 22) {
+      const r = rivales[0]; r.s = yo.s + d; r.a = yo.a; r.v = yo.v; r.va = 0; r.lockCd = 99; yo.lockCd = 0;
+      locks.forEach(l => l.fin()); const l = locks[0]; l.empezar(yo, r); l.fase = fase; l.t = { busca: .1, fija: 1.1, roba: 2.6, reves: 2.6 }[fase] || 1;
+      l._congelar = true; return l.fase;
+    },
+    get _carrera() { return naves.slice().sort((a, b) => b.s - a.s).map(n => [n.nombre, Math.round(n.s - yo.s), +n.a.toFixed(2), Math.round(n.v), n.cargas, n.lock ? n.lock.fase : ''].join(' ')); },
     onTrack(n) {
       if (MUNDOS[n]) ponerMundo(n, ctx.pref ? ctx.pref().clima : 'auto'); else siguienteMundo();
       nuevaCarrera(n || Math.random());
     },
     irMundo(n, cl) { ponerMundo(MUNDOS[n] ? n : mundo, cl || 'auto'); },
+    reiniciar(c) { nuevaCarrera(c || Math.random()); },
     dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); },
     update(dt, au, t) {
       const f = au.prog || 0;
       if (f < fUlt - .2) nuevaCarrera(au.clave || Math.random());          // la canción volvió a empezar
       fUlt = f;
-      const objetivo = 75 + au.level * 120 + au.pulse * 80;
-      vel += (objetivo - vel) * Math.min(1, dt * 2.5);
-      u = (u + vel * dt / L) % 1;
-      const am = jugador.userData.angMax;
-      angulo = Math.max(-am, Math.min(am, Math.sin(t * .45) * .55 + Math.sin(t * 1.3) * au.mid * .4));
-      const giro = Math.sin(t * 1.3) * -.25;
-      colocar(jugador, u, angulo, alturaNave(jugador, giro));
-      jugador.rotateZ(giro);
-      const empuje = Math.min(1.4, au.bass * .9 + au.pulse * .7);
-      animarNave(jugador, dt, empuje, t, turbo);
-      J.copy(jugador.position); marco(u);
-      const upJ = new THREE.Vector3().addScaledVector(Nn, -Math.cos(angulo)).addScaledVector(Bn, -Math.sin(angulo));
-      /* turbo: en los golpes fuertes la nave dispara el turbo con explosión en las toberas */
+      // física: varios pasos cortos si el cuadro tardó (así nada se atraviesa)
+      const pasos = Math.min(4, Math.ceil(dt / (1 / 60)));
+      for (let k = 0; k < pasos; k++) fisica(dt / pasos, k === 0 ? au : Object.assign({}, au, { beat: false }), t, f);
+      // tu turbo: con los golpes fuertes de la música, si tienes una carga de booster
       enfriar -= dt;
       if (turboYa || (enfriar <= 0 && au.beat && au.bass > .42)) {
+        if (turboYa && yo.cargas <= 0) yo.cargas = 1;
         turboYa = false;
-        turbo = 1; carrera.turbos++; enfriar = 2.4 + Math.random() * 1.8; vel += 70; sacudida = Math.max(sacudida, .8); destello = Math.max(destello, .03);
-        const atras = Tg.clone().negate(), abajo = upJ.clone().negate();
-        toberasMundo(jugador, tob).forEach(p => explotar(p, atras, abajo, .75));
+        marco(uDe(yo.s)); upJ.set(0, 0, 0).addScaledVector(Nn, -Math.cos(yo.a)).addScaledVector(Bn, -Math.sin(yo.a));
+        if (disparar(yo, upJ.clone().negate())) enfriar = 2.4 + Math.random() * 1.8;
       }
-      turbo = Math.max(0, turbo - dt * .55);
-      cintaJ.update(tmp2.copy(J).addScaledVector(upJ, .2), lado3.crossVectors(Tg, upJ).normalize(), (PLAN[toma][0] === 'fuera' || PLAN[toma][0] === 'aerea') ? turbo : 0);
-      
-
-      /* rivales y posición */
-      let pos1 = 1;
-      rivales.forEach((rv, i) => {
-        const base = brecha(rv, f); if (base > 0) pos1++;
-        const g = base + Math.sin(t * (.3 + i * .05) + rv.fase) * 2.5 * sm(2, 10, Math.abs(base));
-        rv.nave.visible = g > -140 && g < 420;
-        if (!rv.nave.visible) { if (rv.cinta) rv.cinta.update(rv.nave.position, lado3.set(1, 0, 0), 0); return; }
-        let a = rv.ang0 + Math.sin(t * (.5 + i * .13) + rv.fase) * .45;
-        if (Math.abs(g) < 7) a += (angulo + (rv.ang0 >= 0 ? .55 : -.55) - a) * sm(7, 2, Math.abs(g));   // duelo lado a lado
-        a += rv.choque; rv.choque *= .92;
-        // sin encimarse con el jugador cuando van lado a lado
-        const dRv = rv.nave.userData, dJ = jugador.userData;
-        if (Math.abs(g) < (dRv.largo + dJ.largo) * .5 + .5) {
-          const sep = (dRv.hw + dJ.hw + .35) / R, da = a - angulo;
-          if (Math.abs(da) < sep) a = angulo + (da >= 0 ? sep : -sep);
-          if (Math.abs(a) > dRv.angMax) a = angulo + (a > 0 ? -sep : sep);     // si no cabe de ese lado, pasa por el otro
+      // colocar todas las naves
+      const empuje = Math.min(1.4, au.bass * .9 + au.pulse * .7);
+      const modoCam = toma, cintasVisibles = !ABORDO.has(modoCam) && modoCam !== 'persecucion';
+      for (const n of naves) {
+        const nv = n.nave, uu = uDe(n.s);
+        if (!n.yo) { nv.visible = nv.position.distanceToSquared(cam.position) < 620 * 620 || Math.abs(n.s - yo.s) < 200; }
+        colocar(nv, uu, n.a, alturaNave(nv, n.giro));
+        nv.rotateY(n.deriva); nv.rotateZ(n.giro);
+        animarNave(nv, dt, n.yo ? Math.min(1.4, empuje + n.turbo * .5) : .4 + au.bass * .6 + n.turbo * .6, t + n.i, n.turbo);
+        // estela roja del turbo y propulsores laterales en los derrapes
+        if (!n.cinta) n.cinta = crearCinta(n.color);
+        marco(uu); upJ.set(0, 0, 0).addScaledVector(Nn, -Math.cos(n.a)).addScaledVector(Bn, -Math.sin(n.a));
+        n.cinta.update(tmp2.copy(nv.position).addScaledVector(upJ, .3), lado3.crossVectors(Tg, upJ).normalize(), (n.yo ? cintasVisibles : nv.visible) ? n.turbo : 0);
+        if (nv.visible && Math.abs(n.deriva) > .13 && Math.random() < dt * 14) {
+          const d = nv.userData, sg = -Math.sign(n.deriva);
+          tmp2.set(sg * d.hw * .9, 0, d.largo * .2).applyMatrix4(nv.matrixWorld);
+          chispas.emitir(tmp2.clone(), lado3.clone().multiplyScalar(sg), upJ.clone().negate(), 5, 9);
         }
-        a = Math.max(-dRv.angMax, Math.min(dRv.angMax, a));
-        colocar(rv.nave, u + g / L, a, alturaNave(rv.nave));
-        rv.enfr -= dt;
-        if (rv.enfr < 0 && au.beat && Math.abs(g) < 90) {
-          rv.turbo = 1; rv.enfr = rnd(4, 10);
-          const atras = Tg.clone().negate(), abajo = up.clone().negate();
-          toberasMundo(rv.nave, tob).forEach(p => explotar(p, atras, abajo, .6));
-        }
-        rv.turbo = Math.max(0, rv.turbo - dt * .6);
-        animarNave(rv.nave, dt, .4 + au.bass * .6 + rv.turbo * .6, t + i, rv.turbo);
-        if (!rv.cinta) rv.cinta = crearCinta(rv.nave.userData.color);
-        rv.cinta.update(tmp2.copy(rv.nave.position).addScaledVector(up, .35), lado3.set(1, 0, 0).applyQuaternion(rv.nave.quaternion), rv.turbo);
-        // ¿se tocan? chispas
-        const dAng = Math.abs(a - angulo) * R;
-        if (Math.abs(g) < 3.2 && dAng < 2.1 && (au.beat || Math.random() < dt * 2)) {
-          tmp2.copy(J).lerp(rv.nave.position, .5);
-          chocar(tmp2.clone(), Tg.clone().multiplyScalar(-1), upJ.clone().negate()); carrera.choques++;
-          rv.choque += (a >= angulo ? .25 : -.25); sacudida = Math.max(sacudida, .5); destello = Math.max(destello, .25);
-        }
-      });
-      carrera.rebases = Math.max(0, carrera.inicio - pos1); carrera.pos = pos1; carrera.vel = vel * 3.6; carrera.velMax = Math.max(carrera.velMax, vel * 3.6);
-      // roce con la pared en los golpes fuertes
-      if (au.beat && Math.abs(angulo) > .7) {
+        if (n.lento > 0 && nv.visible && Math.random() < dt * 10) chispas.emitir(nv.position.clone(), upJ.clone(), upJ.clone().negate(), 3, 6);   // le robaron energía
+      }
+      u = uDe(yo.s); vel = yo.v; angulo = yo.a; turbo = yo.turbo;
+      J.copy(jugador.position); marco(u);
+      upJ.set(0, 0, 0).addScaledVector(Nn, -Math.cos(angulo)).addScaledVector(Bn, -Math.sin(angulo));
+      for (const l of locks) if (l.activo) l.dibujar(dt, t);
+      carrera.pos = yo.rango || carrera.pos; carrera.rebases = Math.max(0, carrera.inicio - carrera.pos);
+      carrera.vel = vel * 3.6; carrera.velMax = Math.max(carrera.velMax, vel * 3.6);
+      carrera.energia = yo.energia; carrera.cargas = yo.cargas;
+      carrera.mapa = rivales.map(n => (n.s - yo.s) / (L * 3));
+      carrera.lock = yo.lock ? yo.lock.fase : (locks.find(l => l.activo && l.a === yo) ? 'victima' : '');
+      // roce con la pared en los golpes fuertes y chispas del piso con el ritmo
+      if (au.beat && Math.abs(angulo) > jugador.userData.angMax - .04) {
         const lado2 = Math.sign(angulo); enPared(u, angulo + lado2 * .18, R - .3, tmp2); marco(u);
         chispas.emitir(tmp2, Tg.clone().multiplyScalar(-1), upJ.clone().negate(), 30, 18);
       }
@@ -957,32 +1378,7 @@ export function crearPista(ctx) {
       chispas.update(dt); moverFX(dt);
 
       /* cámara */
-      enToma += dt;
-      if (enToma > PLAN[toma][1] && (au.beat || enToma > PLAN[toma][1] + 2.5)) { toma = (toma + 1) % PLAN.length; enToma = 0; lado = Math.random() < .5 ? -1 : 1; }
-      const modo = PLAN[toma][0];
-      marco(u); up.copy(upJ); lat.crossVectors(Tg, up).normalize();
-      let fov;
-      if (modo === 'dentro') {
-        enPared(u - 10 / L, angulo * .85, R - 3.4, pos); marco(u);
-        cam.position.copy(pos).addScaledVector(up, (Math.random() - .5) * sacudida).addScaledVector(Bn, (Math.random() - .5) * sacudida);
-        cam.up.copy(up); enPared(u + 10 / L, angulo, R - 2, mira); cam.lookAt(mira); marco(u);
-        fov = 70 + (vel - 75) * .1 + turbo * 9;
-      } else if (modo === 'frente') {
-        enPared(u + (8 - enToma * .5) / L, angulo * .8, R - 3, pos); marco(u);
-        cam.position.copy(pos); cam.up.copy(up); cam.lookAt(mira.copy(J).addScaledVector(up, .4)); fov = 62;
-      } else if (modo === 'fuera') {
-        cam.position.copy(J).addScaledVector(up, 15).addScaledVector(lat, lado * 15).addScaledVector(Tg, -20 + enToma * 2.2);
-        cam.up.copy(up); cam.lookAt(mira.copy(J).addScaledVector(Tg, 5)); fov = 58;
-      } else {
-        cam.position.copy(J).addScaledVector(up, 60).addScaledVector(lat, lado * 28).addScaledVector(Tg, 46 - enToma * 14);
-        cam.up.copy(up); cam.lookAt(J); fov = 55;
-      }
-      if (vitrina) {   // vista de exhibición: la cámara gira alrededor de una nave
-        const ang = vitrina === 'atras' ? Math.PI + .35 : t * .45;
-        enPared(u + Math.cos(ang) * (vitrina === 'atras' ? 6.5 : 5.5) / L, angulo + Math.sin(ang) * .75, R - (vitrina === 'atras' ? 2.9 : 2.4), pos); marco(u);
-        cam.position.copy(pos); cam.up.copy(up); cam.lookAt(J); fov = 52;
-      }
-      if (Math.abs(cam.fov - fov) > .3) cam.fov = fov;
+      const modo = camara(dt, t, au, f);
 
       /* sombras: el área de sombra sigue a la nave */
       if (Q.sombras) { sol.target.position.copy(J); sol.position.copy(J).addScaledVector(cielo.material.uniforms.solDir.value, 400); }
@@ -1002,7 +1398,7 @@ export function crearPista(ctx) {
       lucesM.material.color.copy(colTema).multiplyScalar(.45 + au.pulse * 1.1 + au.treble * .5);
       lampM.material.color.copy(colLamp).multiplyScalar(.95 + au.bass * .5);
       brilloBloom.fuerza = (M.noche ? .22 : .14) + au.pulse * .12; brilloBloom.umbral = M.noche ? .9 : .96;
-      lente.vel = modo === 'dentro' ? Math.max(0, (vel - 120) / 90) * .5 + turbo * .3 : 0;
+      lente.vel = (modo === 'persecucion' || modo === 'baja' || ABORDO.has(modo)) && modo !== 'retro' ? Math.max(0, (vel - 120) / 90) * .5 + turbo * .3 : 0;
       lente.gotas = mojado ? (climaAct === 'tormenta' ? 1 : .7) : 0;
       lente.destello = rel * .5 + destello;
       lente.aberr = .0007 + empuje * .001 + turbo * .0006;

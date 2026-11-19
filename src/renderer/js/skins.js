@@ -638,7 +638,7 @@ SKINS.cromo = {
 /* ───────────────────────────── Nave: cápsula futurista con ojo de cristal y luces de neón ───────────────────────────── */
 /* ───────────────────────────── Tubo GP: HUD de carrera futurista dentro de un tubo ───────────────────────────── */
 const TG_PISTA = 'M50 130 L50 104 C50 92 30 92 26 80 C22 66 40 60 36 46 C32 32 14 34 16 20 C18 8 38 6 46 14 C54 22 60 32 72 28 C84 24 92 36 86 48 C78 62 62 58 62 72 C62 86 82 86 82 102 C82 120 64 116 62 130 C60 138 50 138 50 130 Z';
-const TG_MAPA = `<svg viewBox="0 0 100 140" aria-hidden="true"><path class="tg-road" d="${TG_PISTA}"/><path class="tg-done" d="${TG_PISTA}"/><rect class="tg-goal" x="44" y="118" width="12" height="4"/><circle class="tg-rv r1" r="3.4"/><circle class="tg-rv r2" r="3.4"/><circle class="tg-rv r3" r="3.4"/><circle class="tg-me" r="5"/></svg>`;
+const TG_MAPA = `<svg viewBox="0 0 100 140" aria-hidden="true"><path class="tg-road" d="${TG_PISTA}"/><path class="tg-done" d="${TG_PISTA}"/><rect class="tg-goal" x="44" y="118" width="12" height="4"/><circle class="tg-rv r1" r="3.4"/><circle class="tg-rv r2" r="3.4"/><circle class="tg-rv r3" r="3.4"/><circle class="tg-rv r4" r="2.6"/><circle class="tg-rv r5" r="2.6"/><circle class="tg-rv r6" r="2.6"/><circle class="tg-rv r7" r="2.6"/><circle class="tg-rv r8" r="2.6"/><circle class="tg-rv r9" r="2.6"/><circle class="tg-rv r10" r="2.6"/><circle class="tg-rv r11" r="2.6"/><circle class="tg-me" r="5"/></svg>`;
 SKINS.tubo = {
   name: 'Tubo GP', drawer: 'right', start: 'now', scene: 'tubo',
   card: 'linear-gradient(135deg,#c81e28 0 30%,#f2f2f2 30% 38%,#1a1d24 38% 68%,#f2c018 68% 74%,#1a1d24 74%)',
@@ -668,7 +668,7 @@ SKINS.tubo = {
         <div class="tg-volbar" title="Volumen"><span class="tg-arrow"></span><input type="range" class="rng v" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span class="tg-flag"></span></div>
         <div class="tg-boost">
           <div class="tg-tokens">${B('shuffle', 'shuf', 'tg-tok', 'Aleatorio')}${B('repeat', 'rep', 'tg-tok', 'Repetir')}${B('mute', 'vol', 'tg-tok', 'Silencio')}</div>
-          <div class="tg-gauge"><span class="tg-b">T</span><small>TURBO</small><div class="tg-seg"><i></i></div></div>
+          <div class="tg-gauge" title="Booster: se carga con el tiempo y robando energía (Lock On)"><span class="tg-b">B</span><small>BOOSTER</small><div class="tg-seg"><i></i></div><span class="tg-cargas"><i></i><i></i><i></i></span></div>
           <div class="tg-speed"><b data-tg="speed">0</b><small>km/h</small></div>
         </div>
       </div>
@@ -708,11 +708,15 @@ SKINS.tubo = {
     const tick = t => {
       if (root.dataset.theme !== 'tubo') return;
       SKINS.tubo._raf = requestAnimationFrame(tick);
+      if (window.CarreraFx && CarreraFx.libre) return;          // el HUD de la carrera no trabaja mientras estás en la selección
       const n = Player.now(), f = n.dur ? Math.min(1, n.pos / n.dur) : 0, a = Vis.audio || { level: 0, pulse: 0 };
       const me = en(f); el.querySelector('.tg-me').setAttribute('cx', me.x); el.querySelector('.tg-me').setAttribute('cy', me.y);
       done.style.strokeDashoffset = largo * (1 - f);
-      el.querySelectorAll('.tg-rv').forEach((c, i) => { const r = en(f + .03 + i * .035 + Math.sin(t / 1800 + i * 2) * .02); c.setAttribute('cx', r.x); c.setAttribute('cy', r.y); });
-      vel += ((n.playing ? 180 + a.level * 420 + a.pulse * 90 : 0) - vel) * .08;
+      const car0 = window.Scenes && window.Scenes.carrera && setting('scene') === 'tubo' ? window.Scenes.carrera : null;
+      // en el mapa: las rivales más cercanas, en su lugar real de la carrera
+      const cercanas = car0 && car0.mapa ? car0.mapa.slice().sort((x, y) => Math.abs(x) - Math.abs(y)) : null;
+      el.querySelectorAll('.tg-rv').forEach((c, i) => { const r = en(cercanas && cercanas[i] != null ? f + cercanas[i] : f + .03 + i * .035 + Math.sin(t / 1800 + i * 2) * .02); c.setAttribute('cx', r.x); c.setAttribute('cy', r.y); });
+      vel += ((n.playing ? (car0 ? car0.vel : 180 + a.level * 420 + a.pulse * 90) : 0) - vel) * .12;
       const pos = n.pos || 0, txt = {
         race: `${p2(pos / 60)}'${p2(pos % 60)}"${p2((pos * 100) % 100)}`,
         lap: String(Math.min(3, Math.floor(f * 3) + 1)), speed: String(Math.round(vel))
@@ -724,13 +728,16 @@ SKINS.tubo = {
       if (ord.firstChild.textContent !== String(num) || ord.dataset.c == null) {
         const mejoro = car && SKINS.tubo._pos && num < SKINS.tubo._pos && SKINS.tubo._idx === n.index;
         ord.firstChild.textContent = num; ord.dataset.c = car ? (num === 1 ? 2 : num <= 3 ? 1 : 0) : (num - 1) % 4;
-        ord.classList.remove('sube'); if (mejoro) { void ord.offsetWidth; ord.classList.add('sube'); SKINS.tubo._aviso = { t: performance.now(), txt: num === 1 ? '¡PRIMER LUGAR!' : 'POSICIÓN ' + num + 'º' }; }
+        ord.classList.remove('sube'); if (mejoro) { void ord.offsetWidth; ord.classList.add('sube'); }
       }
       SKINS.tubo._pos = num; SKINS.tubo._idx = n.index;
       if (ord.lastChild.textContent !== tot) ord.lastChild.textContent = tot;
-      const lvl = Math.min(1, a.level * 1.6 + a.pulse * .25);
+      // booster: la barra se llena con el tiempo y al robar energía; cada barra llena es una carga (hasta 3)
+      const lvl = car0 ? Math.min(1, car0.energia) : Math.min(1, a.level * 1.6 + a.pulse * .25);
       document.querySelectorAll('.tg-seg>i').forEach(x => x.style.width = Math.round(lvl * 100) + '%');
-      el.querySelector('.tg-gauge').classList.toggle('max', a.pulse > .6);
+      const gg = el.querySelector('.tg-gauge'); gg.classList.toggle('max', car0 ? car0.cargas >= 3 : a.pulse > .6);
+      gg.dataset.lock = car0 ? car0.lock || '' : '';
+      gg.querySelectorAll('.tg-cargas>i').forEach((x, i) => x.classList.toggle('on', !!car0 && i < car0.cargas));
       // avisos de carrera
       let aviso = '', tipo = '';
       const lapN = Math.min(3, Math.floor(f * 3) + 1);

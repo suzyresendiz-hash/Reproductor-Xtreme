@@ -191,6 +191,7 @@ const Vis = (() => {
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden || now - last < intervalo()) return;
+    if (window.CarreraFx && CarreraFx.libre) return;          // la selección de Tubo GP trabaja sola: sin visualizador ni 3D detrás
     last = now;
     const mode = document.documentElement.dataset.mode;
     const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');

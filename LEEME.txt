@@ -176,7 +176,7 @@ VERSIÓN 5.6
 - Mientras la tabla y la selección de circuito tapan la pantalla, el motor 3D se pausa
   para no gastar GPU.
 
-VERSIÓN 5.7 (nuevo)
+VERSIÓN 5.7
 - Se quitó YouTube. La pestaña Videos ahora es sólo para tus videos (MP4, WebM, MKV, MOV),
   con la lista de recientes. Al abrir el programa se borran los datos que guardaba YouTube.
   (Las menciones a YouTube en las versiones anteriores de este archivo ya no aplican.)
@@ -191,3 +191,51 @@ VERSIÓN 5.7 (nuevo)
   de lejos con menos detalle; menos triángulos en burbujas, árboles y torres; las sombras sólo
   dibujan lo cercano; medusas y molinos en una sola pieza. Sólo se guardan en memoria el mundo
   actual y el anterior. En promedio ~40% menos trabajo para la tarjeta de video.
+
+VERSIÓN 5.8 (nuevo) — hecha a partir de la 5.6, con las correcciones de la 5.7
+- Sin YouTube: la pestaña Videos es sólo para tus videos.
+- Física de carrera: ahora son 12 naves (8 en calidad baja). Cada una tiene su propia posición,
+  velocidad y carril, y todo se mueve de forma continua: nadie se teletransporta ni aparece de
+  la nada. Las naves guardan distancia, buscan hueco para rebasar por el lado libre, toman el
+  rebufo, se abren y derrapan en las curvas (con chispas de los propulsores laterales), rebotan
+  suave contra la barrera y, si se tocan, se separan con un empujón en vez de atravesarse. Cada
+  nave vuela a la altura que le toca según su tamaño, así que ninguna atraviesa el piso.
+  La carrera cambia: las rivales se rebasan entre ellas y tú remontas desde el fondo; casi siempre
+  ganas, pero a veces terminas 2º o 3º.
+- Lock On (robar energía, como en Tube Slider): si vas detrás de una nave le lanzas un haz
+  AMARILLO que la busca, VERDE cuando la fija (aparecen los anillos de aproximación) y ROJO
+  cuando le roba la energía, que viaja por el haz hasta tu nave. Si la víctima usa su booster
+  mientras la fijan, hace un LOOPBACK y el robo se invierte (anillos amarillos). Un choque o
+  alejarse rompe el Lock On. Las rivales también se roban energía entre ellas.
+- Booster: la barra se llena con el tiempo y robando energía; cada barra llena es una carga
+  (hasta 3, las bolitas sobre la barra). Los turbos usan esas cargas.
+- Cámaras nuevas, todas dentro del tubo y sólo donde se ve tu nave: persecución, baja junto
+  al piso, en la aleta de tu nave, en el frente de la nave, en la cola mirando hacia atrás,
+  frontal mirando a tu nave, cámara fija en la pared que hace zoom a la nave que viene y la
+  sigue hasta que pasa, travelling lateral, duelo (tu nave y la rival más cercana), desde el
+  techo y en órbita. Si una curva tapa la nave o una rival pasa encima de la cámara, cambia
+  de toma. Las tomas cambian con el ritmo de la música.
+- HUD de Tubo GP: barra BOOSTER con sus 3 cargas (se ilumina amarilla/verde/roja con el Lock On),
+  velocidad real, rivales reales en el mapa y avisos (LOCK ON, ¡ENERGÍA ROBADA!, ¡LOOPBACK!...).
+- Resultados: tabla de 12 naves y estadística de energía robada.
+- Modo espera: al abrir el programa en Tubo GP la pista no se carga; aparece "ELIGE EL CIRCUITO
+  · en espera". Eliges el circuito (clic o flechas) y, en cuanto suena una canción, se carga ese
+  circuito detrás del título en neón y arranca la carrera desde la parrilla.
+- Pausa: al pausar la canción la carrera se congela y aparece "PAUSA"; al reproducir sigue igual.
+- Detener: si detienes la canción, la pantalla se pone negra con "GAME OVER" y regresa a la
+  selección de circuito en espera.
+- En la espera quedan libres los botones de Carrera, Biblioteca, Ecualizador, Videos y Opciones:
+  abres la Biblioteca, eliges la canción y vuelve sola a la carrera. La espera se ve como una
+  página más de Tubo GP (CIRCUITOS), con el mismo marco y leyenda que Biblioteca y Opciones.
+- En la espera ya no se ve la interfaz de la carrera: a la derecha gira la turbina de una nave
+  (acelera y desacelera, con chispas de calor) y a la izquierda está la lista de circuitos.
+- Pausa: primero aparece la ruedita y luego "PAUSA"; al volver a reproducir, la ruedita con
+  "Reanudando…" mientras la carrera arranca otra vez detrás del difuminado, que ahora cubre toda
+  la pantalla de la carrera (también debajo de los botones, que siguen funcionando).
+- Carrera repartida: 6 naves pelean contigo, 3 se van rezagando con la canción y 3 son lentas y
+  terminan regadas por el circuito (hasta una vuelta atrás). Todas se ven en el mapa.
+- Se quitaron los avisos de posición, LOCK ON y de robo de energía (el haz y los anillos siguen).
+- La interfaz de selección (espera, resultados, circuitos, pausa y game over) trabaja sola:
+  mientras está en pantalla, el visualizador, el HUD y el motor 3D se detienen por completo, y
+  la turbina de la espera se dibuja en su propio hilo (no compite con los botones). El motor 3D
+  ni siquiera se crea hasta que suena la primera canción.

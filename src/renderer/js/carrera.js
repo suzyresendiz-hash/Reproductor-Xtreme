@@ -10,11 +10,14 @@
      5) ya sonando: pantalla negra con el título y el artista en neón
      6) entra la carrera y empieza la cuenta regresiva 3-2-1
    Si cambias de canción a mano, sólo aparece el título en neón.
+   Al abrir el programa (o tras un Game Over) la pista no se carga: se queda en ESPERA en la
+   selección de circuito hasta que eliges una canción. Pausa = carrera congelada con «PAUSA»;
+   detener la canción = pantalla negra con «GAME OVER» y de vuelta a la selección.
 ============================================================================= */
 const CarreraFx = window.CarreraFx = (() => {
   let fase = null, el = null, tms = [], esperaHasta = 0, ultClave = null;
-  let inicioIdx = -1, inicioPos = 0, elegido = null, datos = null;
-  const vueltas = [[], [], []];
+  let inicioIdx = -1, inicioPos = 0, elegido = null, datos = null, corriendo = false, quieto = 0, pausaT = 0;
+  const vueltas = [[], [], []], registro = [];
   const activo = () => root.dataset.theme === 'tubo' && setting('scene') === 'tubo' && setting('cinematica') !== false && !!window.Scenes;
   const limpiar = () => { tms.forEach(clearTimeout); tms = []; };
   const luego = (ms, fn) => { const t = setTimeout(fn, ms); tms.push(t); return t; };
@@ -30,10 +33,11 @@ const CarreraFx = window.CarreraFx = (() => {
     return el;
   }
   function mostrar(f, html) {
-    fase = f; asegurar(); el.dataset.f = f; el.innerHTML = html; el.classList.add('on');
+    if (f !== 'lobby') pararMotor();
+    fase = f; registro.push(f + '@' + Math.round(performance.now())); asegurar(); el.dataset.f = f; el.innerHTML = html; el.classList.add('on');
   }
   function cerrar() {
-    limpiar(); fase = null;
+    limpiar(); fase = null; pararMotor();
     if (el) { el.classList.add('sale'); setTimeout(() => { if (!fase && el) { el.classList.remove('on', 'sale'); el.innerHTML = ''; el.dataset.f = ''; } }, 900); }
   }
 
@@ -47,7 +51,7 @@ const CarreraFx = window.CarreraFx = (() => {
     const lap = bruto.map(x => x * n.dur / suma), mejor = lap.indexOf(Math.min(...lap));
     datos = {
       titulo: n.title, artista: n.artist, total: n.dur || 0, lap, mejor,
-      pos: c ? c.pos : 1, inicio: c ? c.inicio : 8, velMax: c ? Math.round(c.velMax) : 0, turbos: c ? c.turbos : 0, choques: c ? c.choques : 0,
+      pos: c ? c.pos : 1, inicio: c ? c.inicio : 8, velMax: c ? Math.round(c.velMax) : 0, turbos: c ? c.turbos : 0, choques: c ? c.choques : 0, robos: c ? c.robos || 0 : 0, robado: c ? c.robado || 0 : 0,
       tabla: c && c.clasificacion ? c.clasificacion() : [], mundo: Scenes.mundo || ''
     };
     vueltas.forEach(v => { v.length = 0; });
@@ -70,6 +74,7 @@ const CarreraFx = window.CarreraFx = (() => {
             <li><span>Turbos</span><b>${d.turbos}</b></li>
             <li><span>Remontada</span><b>${d.inicio}º → ${d.pos}º</b></li>
             <li><span>Choques</span><b>${d.choques}</b></li>
+            <li><span>Energía robada</span><b>${d.robos} · te robaron ${d.robado}</b></li>
           </ul>
         </div>
         <div class="cfx-pie"><button class="cfx-btn" data-c="continuar"><i class="cfx-a">A</i>CONTINUAR</button><small class="cfx-auto">Sigue solo en <b data-cuenta>10</b> s</small></div>
@@ -78,11 +83,66 @@ const CarreraFx = window.CarreraFx = (() => {
   }
 
   /* ---------- 3: selección de circuito ---------- */
-  function mapas() {
+  function tarjetasMapas() {
     const info = Scenes.MUNDOS_INFO || {}, claves = Object.keys(info), actual = Scenes.mundoClave;
     const fijo = setting('pMundo') && setting('pMundo') !== 'auto' ? setting('pMundo') : null;
-    elegido = fijo || claves[(claves.indexOf(actual) + 1) % claves.length] || claves[0];
-    const tarjetas = claves.map(k => { const m = info[k]; return `<button class="cfx-mapa${k === elegido ? ' sel' : ''}" data-m="${k}" style="--a:${m.arriba};--h:${m.horizonte};--s:${m.suelo};--l:${m.lampara}"><i class="cfx-vista"><u></u></i><b>${esc(m.nombre)}</b><small>${m.noche ? 'NOCHE' : 'DÍA'}</small></button>`; }).join('');
+    if (!elegido || !info[elegido]) elegido = fijo || claves[(claves.indexOf(actual) + 1) % claves.length] || claves[0];
+    return claves.map(k => { const m = info[k]; return `<button class="cfx-mapa${k === elegido ? ' sel' : ''}" data-m="${k}" style="--a:${m.arriba};--h:${m.horizonte};--s:${m.suelo};--l:${m.lampara}"><i class="cfx-vista"><u></u></i><b>${esc(m.nombre)}</b><small>${m.noche ? 'NOCHE' : 'DÍA'}</small></button>`; }).join('');
+  }
+  /* ---------- 0: espera (al abrir el programa o tras un Game Over) ---------- */
+  function lobby() {
+    limpiar(); corriendo = false; elegido = null;
+    const hay = (Player.now().count || 0) > 0;
+    mostrar('lobby', `
+      <div class="cfx-panel">
+        <div class="cfx-h"><b>CIRCUITOS</b><span>En espera · elige dónde correr</span></div>
+        <div class="cfx-mapas">${tarjetasMapas()}</div>
+        <div class="cfx-pie"><button class="cfx-btn go" data-c="lobby"><i class="cfx-a">A</i>${hay ? '¡A CORRER!' : 'ELEGIR CANCIÓN'}<span class="cfx-flechas"><i>◀</i><i>▶</i>CIRCUITO</span></button><small class="cfx-auto cfx-lob"><i class="cfx-rueda"></i>${hay ? 'La carrera empieza cuando suene una canción' : 'Elige una canción en la Biblioteca (2) y comenzará la carrera'}</small></div>
+      </div>`);
+    motorFondo();
+  }
+  /* fondo de la espera: la turbina de una nave girando. Se dibuja en su propio hilo
+     (motor-worker.js con OffscreenCanvas), separado de la interfaz, el visualizador y el 3D. */
+  let motorW = null, motorObs = null;
+  function pararMotor() { if (motorW) { motorW.postMessage({ parar: true }); motorW = null; } if (motorObs) { motorObs.disconnect(); motorObs = null; } }
+  function motorFondo() {
+    pararMotor();
+    const cv = document.createElement('canvas'); cv.className = 'cfx-motor'; el.prepend(cv);
+    if (!cv.transferControlToOffscreen || !window.Worker) return;                 // sin soporte: queda el fondo liso
+    try {
+      const off = cv.transferControlToOffscreen(), w = new Worker('js/motor-worker.js');
+      w.postMessage({ canvas: off, w: cv.clientWidth, h: cv.clientHeight, dpr: devicePixelRatio || 1 }, [off]);
+      motorW = w;
+      motorObs = new ResizeObserver(() => { if (motorW) motorW.postMessage({ tam: true, w: cv.clientWidth, h: cv.clientHeight, dpr: devicePixelRatio || 1 }); });
+      motorObs.observe(cv);
+    } catch (e) { pararMotor(); }
+  }
+  function salirLobby() {
+    // suena la canción: se carga el circuito elegido detrás del título en neón y arranca la parrilla
+    const m = elegido; Scenes.elegirProximo(m); Scenes.arrancar(m); titulo(true);
+    if (root.dataset.page && root.dataset.page !== 'now' && typeof go === 'function') go('now');   // si elegiste la canción en la lista, de vuelta a la carrera
+  }
+  /* ---------- pausa y game over ---------- */
+  function pausa() {
+    if (fase && fase !== 'reanuda') return;
+    limpiar();
+    // primero la ruedita (la carrera se detiene detrás del difuminado) y luego el letrero
+    mostrar('pausa', `<div class="cfx-pausa"><i class="cfx-rueda"></i><b class="tarde" hidden>PAUSA</b><small hidden>Reproduce la canción para continuar</small></div>`);
+    luego(700, () => { if (fase !== 'pausa') return; const r = el.querySelector('.cfx-rueda'); if (r) r.remove(); el.querySelectorAll('.cfx-pausa [hidden]').forEach(x => { x.hidden = false; }); });
+  }
+  function reanudar() {
+    // al volver a reproducir: ruedita mientras la carrera arranca otra vez detrás del difuminado
+    limpiar();
+    mostrar('reanuda', `<div class="cfx-pausa"><i class="cfx-rueda"></i><small>Reanudando…</small></div>`);
+    luego(900, () => { if (fase === 'reanuda') cerrar(); });
+  }
+  function gameOver() {
+    limpiar(); corriendo = false;
+    mostrar('gameover', `<div class="cfx-neon cfx-go"><b data-t="GAME OVER">GAME OVER</b><i>Carrera detenida</i></div>`);
+    luego(3200, () => { if (fase === 'gameover') lobby(); });
+  }
+  function mapas() {
+    elegido = null; const tarjetas = tarjetasMapas();
     mostrar('mapas', `
       <div class="cfx-panel">
         <div class="cfx-h"><b>ELIGE EL CIRCUITO</b><span>Siguiente carrera</span></div>
@@ -128,6 +188,10 @@ const CarreraFx = window.CarreraFx = (() => {
     });
   }
 
+  function botonLobby() {
+    if ((Player.now().count || 0) > 0) { if (!Player.now().playing) (Player.play || Player.toggle)(); }
+    else if (window.openPanel) openPanel('list');
+  }
   /* ---------- contadores, clics y teclado ---------- */
   function cuenta(seg, fin) {
     let s = seg;
@@ -136,17 +200,19 @@ const CarreraFx = window.CarreraFx = (() => {
   }
   function clic(e) {
     const m = e.target.closest('[data-m]');
-    if (m && fase === 'mapas') { elegido = m.dataset.m; el.querySelectorAll('.cfx-mapa').forEach(x => x.classList.toggle('sel', x === m)); return; }
+    if (m && (fase === 'mapas' || fase === 'lobby')) { elegido = m.dataset.m; el.querySelectorAll('.cfx-mapa').forEach(x => x.classList.toggle('sel', x === m)); return; }
     const b = e.target.closest('[data-c]'); if (!b) return;
     if (b.dataset.c === 'continuar' && fase === 'resultados') { limpiar(); mapas(); }
     else if (b.dataset.c === 'correr' && fase === 'mapas') correr();
+    else if (b.dataset.c === 'lobby' && fase === 'lobby') botonLobby();
   }
   document.addEventListener('keydown', e => {
     if (!fase || e.target.closest && e.target.closest('input,textarea,select')) return;
+    if (root.dataset.mode !== 'full' && root.dataset.page && root.dataset.page !== 'now') return;   // con una lista abierta, las teclas son de la lista
     if (e.key === 'Enter' || e.key === ' ') {
-      if (fase === 'resultados') { limpiar(); mapas(); } else if (fase === 'mapas') correr(); else return;
+      if (fase === 'resultados') { limpiar(); mapas(); } else if (fase === 'mapas') correr(); else if (fase === 'lobby') botonLobby(); else return;
       e.preventDefault(); e.stopImmediatePropagation();
-    } else if (fase === 'mapas' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    } else if ((fase === 'mapas' || fase === 'lobby') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       const bs = [...el.querySelectorAll('.cfx-mapa')], i = bs.findIndex(x => x.dataset.m === elegido), j = (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length;
       elegido = bs[j].dataset.m; bs.forEach(x => x.classList.toggle('sel', x === bs[j])); e.preventDefault(); e.stopImmediatePropagation();
     }
@@ -164,6 +230,19 @@ const CarreraFx = window.CarreraFx = (() => {
       ultClave = clave; return;
     }
     asegurar();
+    const st = n.status || '', suena = n.playing;
+    // espera: sin canción sonando y sin carrera en curso, la pista no se carga
+    if (!fase && !corriendo && !suena) { lobby(); ultClave = clave; return; }
+    if (fase === 'lobby') { ultClave = clave; if (suena) salirLobby(); return; }
+    if (fase === 'titulo' || (!fase && suena)) corriendo = true;
+    // pausa: la carrera se congela; detenida: game over
+    if (corriendo && (!fase || fase === 'pausa' || fase === 'reanuda')) {
+      const alFinal = n.dur && n.pos >= n.dur - .4;
+      if (!suena && st === 'En pausa' && !alFinal) { pausaT += .25; if (pausaT >= .5 && (!fase || fase === 'reanuda')) pausa(); }
+      else pausaT = 0;
+      if (!suena && st === 'Detenido') { quieto += .25; if (quieto >= .75) { gameOver(); ultClave = clave; return; } } else quieto = 0;
+      if (suena && fase === 'pausa') reanudar();
+    }
     // canción nueva puesta a mano (o la primera): sólo el título en neón
     if (clave !== ultClave) {
       const antes = ultClave; ultClave = clave;
@@ -175,8 +254,11 @@ const CarreraFx = window.CarreraFx = (() => {
 
   return {
     get activa() { return !!fase; },
-    get tapa() { return fase === 'resultados' || fase === 'mapas'; },
+    /* la interfaz de selección (espera, resultados, circuitos, pausa, game over) trabaja sola:
+       mientras está en pantalla, el visualizador y el motor 3D no hacen nada */
+    get libre() { if (!activo()) return false; if (fase === 'lobby' || fase === 'resultados' || fase === 'mapas' || fase === 'pausa' || fase === 'gameover') return true; return !fase && !corriendo && !Player.now().playing; },
+    get tapa() { return fase === 'resultados' || fase === 'mapas' || fase === 'lobby' || fase === 'gameover' || fase === 'pausa'; },
     inicio: idx => idx === inicioIdx ? inicioPos : 0,
-    _terminar: terminar, _fase: () => fase
+    _terminar: terminar, _fase: () => fase, _registro: () => registro.join(' ')
   };
 })();

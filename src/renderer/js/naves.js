@@ -26,6 +26,17 @@ export const INFO = {
   bulldog:  { nombre: 'Bulldog Rex',  num: '08', clase: 'Pesada',       equipo: 'Grind Works',           vmax: 1180 },
   silver:   { nombre: 'Silver Gale',  num: '02', clase: 'Velocidad',    equipo: 'Aeris Wing Corp.',      vmax: 1260 }
 };
+/* segundas decoraciones: con 12 naves en la pista, cuatro equipos corren una versión alterna */
+export const VARIANTES = {
+  aurora:   { nombre: 'Aurora Vex Noir',    num: '11', colores: ['#1c2230', '#3a4a66', '#0e1218', '#ff4ad8'] },
+  kurogane: { nombre: 'Kurogane 7 Shiro',   num: '17', colores: ['#e8e2d6', '#b03a2e', '#2a2420', '#ffd84a'] },
+  pixie:    { nombre: 'Pixie Drift Aqua',   num: '13', colores: ['#4ad8f0', '#7a4af2', '#2a2840', '#ff7ae0'] },
+  viper:    { nombre: 'Viper GX Black',     num: '14', colores: ['#18181c', '#c8141e', '#0a0a0e', '#ff2a2a'] },
+  mantis:   { nombre: 'Neon Mantis Desert', num: '15', colores: ['#f0e8d0', '#c87a1a', '#3a3020', '#ffb03a'] },
+  orbital:  { nombre: 'Orbital Zero R',     num: '16', colores: ['#1a1a1e', '#e8e8f0', '#d82a3a', '#ff4a5a'] },
+  bulldog:  { nombre: 'Bulldog Rex Azul',   num: '18', colores: ['#2a6ad8', '#f0f0f0', '#141a2a', '#3ad8ff'] },
+  silver:   { nombre: 'Silver Gale Oro',    num: '12', colores: ['#e8b818', '#20242c', '#2a2420', '#ffe04a'] }
+};
 export const NOMBRES_NAVES = Object.fromEntries(DISENOS.map(d => [d, INFO[d].nombre]));
 /* pintura principal, secundaria, metal oscuro, acento/neón */
 const COLORES = {
@@ -327,9 +338,9 @@ const FORMAS = {
 };
 
 /* ======================= Crear una nave ======================= */
-export function crearNave(diseno, librIdx, numero, ctx) {
+export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
   if (!FORMAS[diseno]) diseno = DISENOS[0];
-  const T = texturas(), C = COLORES[diseno];
+  const T = texturas(), C = paleta || COLORES[diseno];   // paleta: decoración alterna (otro equipo con la misma nave)
   const pintura = (color, rug = .38) => new THREE.MeshPhysicalMaterial({ color, map: T.pin, normalMap: T.nrm, normalScale: new THREE.Vector2(.6, .6), roughnessMap: T.rgh, roughness: rug * 2.2, metalness: .35, metalnessMap: T.rgh, clearcoat: .6, clearcoatRoughness: .25, envMapIntensity: 1.1 });
   const mats = {
     p1: pintura(C[0]), p2: pintura(C[1]), p3: pintura(C[3], .3),
