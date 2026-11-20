@@ -272,3 +272,132 @@ VERSIÓN 5.9 (nuevo)
   Para completar las 12 naves corren versiones del mismo modelo en otros colores: Delta 17 Azul,
   Turbo GX Ártico, Xeno Vortex Ámbar, Bastión 45 Arena, Aracnia Carmesí, Zumbón Menta y
   Cobalto Rubí. Cualquiera de las 7 se elige en Opciones > Tu nave.
+
+VERSIÓN 6.0 (nuevo) — efectos con tus texturas
+- Campo magnético bajo cada nave: tus franjas de energía girando en una elipse sobre el piso,
+  con ondas que laten con la música, del color de cada nave, y una luz que ilumina su panza.
+- Chispas: tu foto de chispas como estallido en choques, roces con la barrera y derrapes, con
+  un destello de luz real que se refleja en la pintura de las naves cercanas.
+- Boost: tu animación de 64 cuadros como explosión en cada tobera, teñida del color de la flama,
+  con onda expansiva, destello de luz y el empujón de la nave.
+- Flamas: tus flamas (corta en crucero, larga con empuje y turbo) saliendo de las toberas reales
+  de cada modelo, con parpadeo y destello en la boca. Color según la nave: Delta 07 y Cobalto
+  azul, Turbo GX y Aracnia verde, Xeno morado, Bastión y Zumbón amarillo; las versiones en otros
+  colores llevan otra flama.
+- Luces de freno rojas en la parte de atrás de cada nave, que se encienden fuerte al frenar.
+- Tirabuzones: en tres tramos del circuito la pista da una vuelta completa alrededor del tubo.
+- Impactos: de vez en cuando una rival que va a tu lado se te echa encima.
+- Iluminación casi volumetrica: haces de luz suaves bajo cada lámpara que las naves atraviesan,
+  y pintura con barniz brillante y un brillo de borde del color de cada nave.
+- Corregido: la pantalla de la carrera se ponía negra por momentos. Un punto de imagen inválido
+  (de triángulos diminutos de los modelos simplificados, o de un destello pegado a la nave) se
+  esparcía con el brillo y tapaba todo. Ahora se limpia antes del brillo y los destellos van
+  separados de las superficies.
+- Precarga: al abrir el programa la pista se arma detrás de la pantalla de espera (modelos,
+  texturas y shaders listos, sin dibujarse). Al elegir un circuito con clic o flechas se construye
+  en ese momento, así que al sonar la canción la carrera arranca al instante, sin pantalla de carga.
+- Pantalla de arranque: al abrir el programa aparece la imagen del reproductor con una barra de
+  carga estilo XP que avanza con cada paso (interfaz, naves, pista, luces y efectos). El
+  reproductor se muestra cuando todo está listo, ya precargado.
+- Naves sin efecto neón: se quitó el brillo de bordes que parecía un escudo; el campo magnético
+  bajo la nave ahora es más suave, sin anillos ni halo.
+
+=== Versión 6.1 · Rally 64 ===
+- Tema nuevo "Rally 64": HUD de carreras al estilo de las consolas de 64 bits. Tiempo de carrera,
+  dinero, vueltas, minimapa del circuito con los 12 coches (tócalo para ir a esa parte de la
+  canción), tu lugar en grande (12/12 → 1/12), velocímetro de arco con aguja, latas de nitro,
+  marcha y MPH. Abajo, una consola gris con botones redondos de control (A reproducir, B detener,
+  C anterior/siguiente/aleatorio/repetir) y pestañas para Biblioteca, Ecualizador, Videos y Opciones.
+- Escena nueva de Claudengine "Rally 64 (circuito de montaña)": un circuito largo (4.5 km) con
+  curvas, horquillas, subidas, bajadas y peralte; cerros, paredes de roca, pinos, montañas nevadas
+  y niebla a lo lejos, con imagen suavizada como en la consola.
+- La carrera dura la canción: arrancas 12º desde la parrilla con cuenta regresiva bajo el letrero
+  START y vas rebasando hasta cruzar la meta en 1º justo al final. Las vueltas (1 a 5) se ajustan a
+  lo que dura la canción para ir a una velocidad creíble.
+- Letreros NITRO (con focos rojos que parpadean) y CASH (focos verdes): al pasar debajo tomas una
+  lata de nitro o dinero. El nitro se enciende solo con los golpes fuertes de la música: flamas
+  azules, más velocidad y la cámara se abre. Los rivales también lo usan.
+- Cada canción cambia el cielo (despejado, atardecer o nublado) y los colores de los rivales.
+
+=== Claudengine 2.0 ===
+- El motor gráfico pasa a llamarse Claudengine 2.0: une la Pista de tubos (Tubo GP) con tus naves
+  3D y sus efectos, el Paseo Frutiger Aero y el nuevo Rally 64, con precarga al abrir, resolución
+  automática y el "modo consola" de Rally 64. El nombre aparece en la pantalla de arranque.
+
+=== Versión 7.0 · Reproductor Xtreme ===
+- El programa ahora se llama Reproductor Xtreme. Código hecho por Claude · Idea por DRPIELZ.
+  El nombre y los créditos aparecen en la pantalla de arranque, en Opciones, en la barra de
+  tareas, en las propiedades del .exe y en el tema XP.
+- Sigue usando la misma carpeta de ajustes que antes: tu lista, tus ajustes, las letras guardadas
+  y tu cuenta de Spotify siguen ahí.
+- Pantalla de arranque nueva con la portada de RpXtreme y una barra de carga de agua: un tubo de
+  cristal que se va llenando, con olas en la superficie, la orilla del agua moviéndose y burbujas.
+
+=== Versión 7.1 ===
+- Modo compacto corregido y rediseñado: cada tema tiene su propia forma y todos traen volumen.
+  XP: cápsula Luna con orbe verde · Vista: barra de cristal con orbe al centro · Win 7: círculo
+  de cristal · Win 8: mosaicos Metro · Win 98: Reproductor de CD · Win 10: mosaico de Groove ·
+  Win 11: píldora Fluent · Mac OS 9: reproductor de CD platino · Aqua: píldora de metal
+  cepillado · macOS: tarjeta · Linux: widget con anillo de progreso · GameCube: cubito con asa ·
+  Switch: dos controles y pantalla · Game Boy: con rueda de volumen al costado · PlayStation:
+  control · Terminal: volumen en texto · Cromo 2003: frijol de cromo con perilla · Winamp,
+  Tubo GP y Rally 64: sus barras de siempre.
+  Se arreglaron los diseños que salían rotos (XP, Switch, Cromo, GameCube), la letra amontonada
+  del Game Boy y el espacio vacío que dejaba la ventana en Winamp y Terminal.
+- Cambiar el tamaño: arrastra la agarradera de la esquina de abajo a la derecha; todo el tema se
+  agranda o se achica sin perder su forma (50% a 250%). Doble clic en ella: tamaño normal.
+- Maximizar: botón nuevo junto a minimizar en todos los temas (en los temas Mac es el verde),
+  doble clic en la barra de título, o desde el menú del clic derecho. Se ve solo el reproductor,
+  en grande y al centro de la pantalla; alrededor queda transparente y puedes hacer clic en tu
+  escritorio.
+- Icono nuevo de RpXtreme en el .exe, la barra de tareas y la bandeja.
+
+=== Versión 7.3 · Tubo GP más ligero y con las texturas de DRPIELZ ===
+(Hecha a partir de la 7.1.)
+Rendimiento (medido en la misma computadora, antes → después):
+- Triángulos por cuadro en una carrera: 1.2 millones → unos 450 mil.
+- Llamadas de dibujo por cuadro: 407 → unas 280.
+- Sombras de las naves: 665 mil triángulos → unos 70 mil.
+- La interfaz de Tubo GP sola: 26–51 → 60 cuadros por segundo.
+Qué se cambió:
+- Naves rivales: un poco más chicas que la tuya (90 %) y con nivel de detalle según la
+  distancia. Cerca usan el modelo completo; entre 30 y 90 m, una versión de unos 6 000
+  triángulos sin estela, fuego ni sombra; más lejos, una de unos 2 000 con sólo el brillo de
+  las toberas. Tu nave siempre usa el modelo completo.
+- Se quitaron las "luces láser": los haces de luz de las lámparas y el abanico de rayos del
+  turbo. Las llamas de las toberas son más cortas (ya no cruzan la pantalla) y la estela es suave.
+- El mayor bajón de la interfaz era una sombra con filtro sobre TODO el reproductor (Tubo GP,
+  Rally 64, Switch, PlayStation y Cromo): como adentro está la pantalla 3D, se recalculaba en
+  cada cuadro. Ahora es una sombra fija. El brillo al ritmo alrededor de la pantalla tampoco
+  se redibuja: sólo cambia su transparencia.
+- Terreno de los mapas con menos detalle donde no se ve (lejos y con niebla), y suavizado de
+  bordes 2x en calidad media.
+Interfaz de Tubo GP (materiales de la 7.2, optimizados y más limpia):
+- Logo, botones, barra de canción, mosaicos, fichas, B/A, volumen, booster, paneles y menús
+  del kit; fibra de carbono arriba, placa diamantada abajo y la franja de precaución.
+- Sin los íconos de señal/batería/antena ni las flechitas animadas; el menú 1–5 se atenúa en
+  la carrera y se ilumina al acercar el mouse; tiempo y vuelta sin marcos pesados.
+Texturas de los mapas:
+- Piso del tubo con la placa sci-fi en todos los mundos (con el tono de cada mundo), paneles
+  bajos de fibra de carbono con calcomanías de advertencia y la franja de precaución en las
+  orillas.
+- Fondos: Ciudad nocturna (ciudad cyberpunk), Megaciudad, Fábrica y Frutiger Night (escenas del
+  paquete), Espacio (la galaxia como cielo) y Bajo el agua (tu foto submarina al sumergirse).
+- Anuncios junto al tubo: el logo de Tubo GP, el panel de neón y la rejilla cian.
+
+=== Versión 8.0 · Remake de los circuitos de Tubo GP ===
+- 5 circuitos nuevos, cada uno con su propio trazado (curvas, subidas, bajadas y tirabuzones
+  distintos) y el minimapa con su forma real: Neo City, Factory Zone, Underwater, Space y
+  Megastructure. Tubo de vidrio con costillas metálicas y aros de luz, piso de rejilla con tiras
+  de neón, bordillos oscuros y bandas de chevrones iluminados con los colores de cada circuito.
+  Underwater va todo bajo el agua (con cardúmenes y tiburones); Space con la galaxia y planetas.
+- Los 11 circuitos de la 7.3 se conservan como «Clásicos» (Opciones › Mundo de la pista).
+- Al abrir el programa ya no aparece el menú: el circuito está cargado y las naves ruedan
+  despacio; al sonar una canción arranca la carrera (también después de un Game Over).
+- Iluminación: los reflejos de las naves traen el fondo y el neón del circuito, el piso
+  iluminado rebota luz de su color hacia las naves, en los circuitos oscuros las rivales cercanas
+  iluminan la pista con la luz de sus flamas y el campo magnético alumbra más, y las luces
+  pintadas en los modelos (franjas, faros) brillan de verdad. Las costillas del tubo dan sombra
+  sobre las naves y el piso.
+- Naves a lo lejos (más de 170 m): modelo de unos 300 triángulos y un solo destello por tobera.
+  Cerca (menos de 20 m) el modelo completo; en medio, las versiones de 6 000 y 2 000.

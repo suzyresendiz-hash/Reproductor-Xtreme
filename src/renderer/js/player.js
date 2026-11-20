@@ -212,7 +212,7 @@ const Player = (() => {
       };
     }
     const t = curTrack();
-    if (Engine.melodyOn) return { source, title: 'Melodía generada', artist: 'Reproductor XP', album: '', playing: true, status: 'Melodía', pos: 0, dur: 0, canSeek: false, art: localArt(), kbps: 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted };
+    if (Engine.melodyOn) return { source, title: 'Melodía generada', artist: 'Reproductor Xtreme', album: '', playing: true, status: 'Melodía', pos: 0, dur: 0, canSeek: false, art: localArt(), kbps: 0, khz: 44, stereo: true, index: -1, count: list.length, vol, muted };
     const playing = !!t && !Engine.paused;
     return {
       source, path: t ? t.path : '', title: t ? t.title : 'Sin canción', artist: t ? t.artist : '', album: t ? t.album : '',

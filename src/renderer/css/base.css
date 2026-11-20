@@ -132,9 +132,9 @@ svg{width:1em;height:1em;fill:currentColor;flex:none}
 /* ---------- Efectos al ritmo ---------- */
 .fscene{position:absolute;right:30px;top:40px;padding:6px 14px;border-radius:99px;background:rgba(0,0,0,.5);color:#fff;font:600 14px "Segoe UI",sans-serif;opacity:0;transition:opacity .4s;pointer-events:none}
 .fscene.on{opacity:1}
-[data-beatfx=on] .scr::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 calc(var(--beat,0) * 46px) var(--v1),inset 0 0 calc(var(--beat,0) * 12px) var(--v3);opacity:var(--beat,0)}
+[data-beatfx=on] .scr::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 34px var(--v1),inset 0 0 9px var(--v3);opacity:var(--beat,0);will-change:opacity}
 [data-beatfx=on] [data-act=play].on{filter:brightness(calc(1 + var(--beat,0) * .35))}
-[data-beatfx=on] #full::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 calc(var(--beat,0) * 80px) var(--v1);opacity:calc(var(--beat,0) * .55)}
+[data-beatfx=on] #full::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px var(--v1);opacity:calc(var(--beat,0) * .55);will-change:opacity}
 
 .fmotor{position:absolute;right:22px;bottom:18px;font:italic 900 11px "Arial Black",Arial;letter-spacing:3px;color:rgba(255,255,255,.35);pointer-events:none}
 
@@ -177,3 +177,20 @@ canvas[data-vis].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transfor
 .c3d.negro.sale .c3d-negro{opacity:0;transition:opacity .9s ease-out}
 .c3d.negro .c3d-rueda{z-index:1}
 #full .c3d .c3d-rueda{width:54px;height:54px;border-width:4px}
+
+/* ---------- Cambiar el tamaño y maximizar ---------- */
+#grip{position:absolute;right:1px;bottom:1px;width:18px;height:18px;z-index:50;cursor:nwse-resize;opacity:.5;transition:opacity .15s;
+ background:linear-gradient(135deg,transparent 0 46%,#fff 46% 53%,transparent 53% 65%,#fff 65% 72%,transparent 72% 84%,#fff 84% 91%,transparent 91%);
+ filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
+#stage:hover #grip,#grip.on{opacity:1}
+[data-mode=mini] #grip,[data-max="1"] #grip{display:none}
+/* maximizada: solo el reproductor en grande; lo de alrededor queda transparente y deja pasar los clics al escritorio */
+[data-max="1"] #desk{display:none!important}
+[data-max="1"][data-desk=on] #stage{padding:var(--stage-pad,10px)}
+
+/* sombra de los temas grandes: una capa fija detrás (antes era un filtro sobre todo el
+   reproductor, que se recalculaba en cada cuadro porque adentro está la pantalla 3D) */
+.sw,.ps,.cr,.tg,.rl{position:relative;isolation:isolate}
+.sw::before,.ps::before,.cr::before,.tg::before,.rl::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:2%;right:2%;top:5%;bottom:0;border-radius:26px;box-shadow:0 14px 26px rgba(0,0,0,.55)}
+.cr::before{border-radius:40%}
+.sw::before{border-radius:60px}

@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' blob: data:; img-src 'self' data: blob: xpm: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; media-src 'self' xpm: blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'none'">
-<title>Reproductor XP</title>
+<title>Reproductor Xtreme</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/panels.css">
 <link rel="stylesheet" href="css/skins.css">
+<link rel="stylesheet" href="css/minis.css">
+<link rel="stylesheet" href="css/tubogp-kit.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -70,7 +72,7 @@
     <div class="finfo"><b data-show="title"></b><span data-show="artist"></span></div>
     <div class="fhint">Esc o doble clic para salir · Espacio pausa · ←/→ cambia de canción · V cambia de escena</div>
     <div class="fscene" id="fscene"></div>
-    <div class="fmotor">CLAUDENGINE 1.5</div>
+    <div class="fmotor">CLAUDENGINE 2.0</div>
   </div>
 
   <!-- Paneles: cada tema los acomoda en su lugar (dentro de su pantalla, abajo, a un lado...) -->
@@ -196,7 +198,7 @@
     <section class="panel" id="pn-opt" data-panel="opt" data-title="Opciones">
       <div class="pbox"><div class="pboxh">Tema</div><div id="themes" class="themes"></div></div>
       <div class="pbox"><div class="pboxh">Tamaño</div>
-        <div class="prow"><input type="range" class="rng grow" id="zoom" min="60" max="200" step="5" value="100"><output id="zoomO">100%</output></div>
+        <div class="prow"><input type="range" class="rng grow" id="zoom" min="50" max="250" step="5" value="100"><output id="zoomO">100%</output></div>
       </div>
       <div class="pbox"><div class="pboxh">Visualizador</div>
         <div class="prow">
@@ -206,7 +208,7 @@
         <label class="pchk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo</label>
       </div>
       <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
-        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
         <div id="paseoOpts" class="tuboopts" hidden>
         <p class="pmuted small"><b>Paseo Frutiger Aero</b> · Gotita camina con tu música</p>
         <div class="prow"><label>Mapa <select id="aMapa"><option value="auto">Uno distinto por canción</option><option value="pueblo">Pueblo burbuja</option><option value="ciudad">Ciudad de cristal</option><option value="campos">Campos de energía</option><option value="lago">Orilla del lago</option><option value="parque">Parque del arcoíris</option></select></label></div>
@@ -215,12 +217,12 @@
         </div>
         <div id="tuboOpts" class="tuboopts">
         <p class="pmuted small"><b>Pista de tubos (Tubo GP)</b></p>
-        <div class="prow"><label>Mundo de la pista <select id="pMundo"><option value="auto">Uno distinto por canción</option><option value="fabrica">Fábrica al atardecer</option><option value="ciudad">Megaciudad</option><option value="nocturna">Ciudad nocturna</option><option value="futurista">Ciudad futurista</option><option value="bosque">Bosque gigante</option><option value="espacio">Espacio</option><option value="aero">Frutiger Aero</option><option value="aeronoche">Frutiger Night</option><option value="evil">Evil Frutiger Aero</option><option value="marino">Bajo el agua</option><option value="montana">La montaña</option></select></label></div>
+        <div class="prow"><label>Mundo de la pista <select id="pMundo"><option value="auto">Uno distinto por canción</option><option value="neo">Neo City</option><option value="factory">Factory Zone</option><option value="underwater">Underwater</option><option value="space">Space</option><option value="mega">Megastructure</option><optgroup label="Clásicos (7.3)"><option value="fabrica">Clásico · Fábrica al atardecer</option><option value="ciudad">Clásico · Megaciudad</option><option value="nocturna">Clásico · Ciudad nocturna</option><option value="futurista">Clásico · Ciudad futurista</option><option value="bosque">Clásico · Bosque gigante</option><option value="espacio">Clásico · Espacio</option><option value="aero">Clásico · Frutiger Aero</option><option value="aeronoche">Clásico · Frutiger Night</option><option value="evil">Clásico · Evil Frutiger Aero</option><option value="marino">Clásico · Bajo el agua</option><option value="montana">Clásico · La montaña</option></optgroup></select></label></div>
         <div class="prow"><label>Clima <select id="pClima"><option value="auto">Variado</option><option value="despejado">Despejado</option><option value="nublado">Nublado</option><option value="lluvia">Lluvia</option><option value="tormenta">Tormenta</option><option value="niebla">Niebla</option><option value="nieve">Nieve</option><option value="meteoros">Lluvia de meteoros (espacio)</option></select></label></div>
         <label class="pchk"><input type="checkbox" id="cinematica" checked> Cinemáticas de carrera (resultados, elegir circuito y título de la canción)</label>
         <div class="prow"><label>Tu nave <select id="pNave"><option value="delta">#07 Delta 07</option><option value="turbogx">#03 Turbo GX</option><option value="xeno">#13 Xeno Vortex</option><option value="bastion">#44 Bastión 44</option><option value="aracnia">#08 Aracnia</option><option value="zumbon">#21 Zumbón</option><option value="cobalto">#00 Cobalto Zero</option></select></label></div>
         </div>
-        <p class="pmuted small">Motor gráfico: <b>Claudengine 1.5</b> · naves: tus 7 modelos 3D.</p>
+        <p class="pmuted small">Motor gráfico: <b>Claudengine 2.0</b> · naves: tus 7 modelos 3D · Rally 64.</p>
         <div class="prow"><label>Calidad gráfica <select id="gfx"><option value="baja">Baja (equipos sencillos)</option><option value="media">Media (recomendada)</option><option value="alta">Alta</option></select></label></div>
         <label class="pchk" title="Al cambiar de canción, el motor 3D se pausa un momento para que la música arranque primero y vuelve con una entrada desde negro"><input type="checkbox" id="pausa3d" checked> Pausa suave del motor 3D al cambiar de canción</label>
         <label class="pchk" title="Si el equipo no alcanza los cuadros por segundo elegidos, baja un poco la resolución para mantener la fluidez y la vuelve a subir cuando puede"><input type="checkbox" id="resDin" checked> Resolución dinámica (ajusta la nitidez para no perder fluidez)</label>
@@ -271,6 +273,7 @@
 <script src="js/letras.js"></script>
 <script src="js/carrera.js"></script>
 <script src="js/skins.js"></script>
+<script src="js/minis.js"></script>
 <script src="js/ui.js"></script>
 <script type="module" src="js/scenes.js"></script>
 </body>

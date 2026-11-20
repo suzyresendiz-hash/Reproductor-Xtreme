@@ -1,6 +1,6 @@
 appId: com.reproductorxp.app
-productName: ReproductorXP
-copyright: Reproductor XP
+productName: ReproductorXtreme
+copyright: Código hecho por Claude · Idea por DRPIELZ
 directories:
   buildResources: build
   output: dist
@@ -18,4 +18,4 @@ win:
   # El icono y los datos del .exe los pone build/afterPack.js (así se puede compilar también desde Linux o Mac)
   signAndEditExecutable: false
 portable:
-  artifactName: ReproductorXP.exe
+  artifactName: ReproductorXtreme.exe

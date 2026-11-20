@@ -6,7 +6,7 @@
    para que el horizonte nunca quede vacío, aunque mires de reojo.
 ============================================================================= */
 import * as THREE from '../vendor/three.module.min.js';
-import { MUNDOS2, CONSTRUIR2 } from './mundos2.js';
+import { MUNDOS2, CONSTRUIR2, marino } from './mundos2.js';
 import {
   fachadaFabrica, fachadaCiudad, fachadaNoche, fachadaFutura, letrero, holograma, corteza, follaje, rayoLuz,
   planetaTex, anillosTex, roca, util
@@ -57,7 +57,47 @@ export const MUNDOS = {
   }
 };
 Object.assign(MUNDOS, MUNDOS2);
-export const ORDEN_MUNDOS = Object.keys(MUNDOS);
+
+/* ======================= Remake: los 5 circuitos de Tubo GP =======================
+   Cada uno tiene su propio trazado (pista.js · TRAZADOS), su estilo de tubo (vidrio, costillas,
+   piso de rejilla con neón y chevrones iluminados) y usa como base el escenario de un mundo
+   anterior. Los mundos viejos siguen definidos pero ya no se eligen. */
+const basado = (base, extra) => Object.assign({}, MUNDOS[base], { base }, extra);
+Object.assign(MUNDOS, {
+  neo: basado('nocturna', {
+    nombre: 'Neo City', trazado: 'neo', fondo: 'fondo-nocturna', lampara: '#2ad8ff',
+    arriba: '#03050f', horizonte: '#3a1650', hemiA: '#5a78ff', hemiB: '#2a0a30', hemi: .55, luz: .8,
+    estilo: { neon: '#2ad8ff', chev: '#ffc81a', chev2: '#ff2a3a', vidrio: '#4ab8ff', piso: '#1a1e26' }
+  }),
+  factory: basado('fabrica', {
+    nombre: 'Factory Zone', trazado: 'factory', fondo: 'fondo-fabrica', noche: true, lampara: '#ff9a3a',
+    arriba: '#06060c', horizonte: '#5a2414', abajo: '#140a08', solCol: '#ff8040', nubeCol: '#2a2230', nubes: .85, estrellas: 0,
+    niebla: '#2a1610', densidad: .0007, hemiA: '#ff9a5a', hemiB: '#1a0c06', luz: 1.0, hemi: .5, expo: 1.1,
+    climas: ['nublado', 'tormenta', 'lluvia'],
+    estilo: { neon: '#ff8a2a', chev: '#ffc81a', chev2: '#ffc81a', vidrio: '#ffb070', piso: '#1e1a18' }
+  }),
+  underwater: basado('marino', {
+    nombre: 'Underwater', trazado: 'underwater', lampara: '#4af0ff', submarino: true,
+    agua: { nivel: 260, color: '#04305a', densidad: .0048 }, hemiA: '#5ac0f0', hemiB: '#06223c', luz: 1.2, hemi: .8, expo: 1.0,
+    climas: ['despejado'],
+    estilo: { neon: '#3af0ff', chev: '#ffd81a', chev2: '#e8faff', vidrio: '#6ad8ff', piso: '#18222c' }
+  }),
+  space: basado('espacio', {
+    nombre: 'Space', trazado: 'space', lampara: '#7ab8ff',
+    estilo: { neon: '#4ab8ff', chev: '#ff2a3a', chev2: '#ff4a2a', vidrio: '#8ac8ff', piso: '#161a24' }
+  }),
+  mega: basado('futurista', {
+    nombre: 'Megastructure', trazado: 'mega', fondo: 'fondo-megaciudad', lampara: '#3affd8',
+    arriba: '#16326e', horizonte: '#9ac4ec', abajo: '#2a3a5a', sol: [.3, .25, -.9], solCol: '#ffe8c8', nubeCol: '#e8f0ff', nubes: .6,
+    niebla: '#8aa8d0', hemiA: '#cfe4ff', hemiB: '#3a4a60', luz: 2.0, hemi: .9, expo: .95,
+    climas: ['despejado', 'nublado', 'niebla'],
+    estilo: { neon: '#2affd0', chev: '#2affd0', chev2: '#7aff3a', vidrio: '#7ae8ff', piso: '#1a2028' }
+  })
+});
+/* los circuitos de la 7.3 se conservan como «Clásicos» (con su trazado original) */
+export const CLASICOS = ['fabrica', 'ciudad', 'nocturna', 'futurista', 'bosque', 'espacio', 'aero', 'aeronoche', 'evil', 'marino', 'montana'];
+for (const k of CLASICOS) MUNDOS[k] = Object.assign({}, MUNDOS[k], { nombre: 'Clásico · ' + MUNDOS[k].nombre, clasico: true });
+export const ORDEN_MUNDOS = ['neo', 'factory', 'underwater', 'space', 'mega', ...CLASICOS];
 
 /* ======================= Constructores ======================= */
 export const CONSTRUIR = {
@@ -324,3 +364,21 @@ function ciudadGenerica(K, o) {
   return g;
 }
 Object.assign(CONSTRUIR, CONSTRUIR2);
+/* escenarios de los 5 circuitos nuevos */
+Object.assign(CONSTRUIR, {
+  neo: K => CONSTRUIR.nocturna(K),
+  factory: K => CONSTRUIR.fabrica(K),
+  space: K => CONSTRUIR.espacio(K),
+  mega: K => CONSTRUIR.futurista(K),
+  // el fondo marino completo: sin la superficie ni las islas (toda la pista va bajo el agua)
+  underwater: K => {
+    const g = marino(K, MUNDOS.underwater), N = MUNDOS.underwater.agua.nivel;
+    for (const c of g.children.slice()) {
+      if (!c.geometry) continue;
+      if (c.isInstancedMesh) c.computeBoundingSphere(); else if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere();
+      const bs = c.isInstancedMesh ? c.boundingSphere : c.geometry.boundingSphere, y = (bs ? bs.center.y : 0) + c.position.y;
+      if (y > N - 60) g.remove(c);
+    }
+    return g;
+  }
+});

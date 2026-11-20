@@ -12,21 +12,23 @@ import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { crearPista } from './pista.js';
 import { modelosListos } from './naves.js';
+import { imagenesMapas } from './texturas.js';
 import { crearPaseo } from './paseo.js';
+import { crearRally } from './rally.js';
 import { LenteShader } from './efectos.js';
-import { MUNDOS } from './mundos.js';
+import { MUNDOS, ORDEN_MUNDOS } from './mundos.js';
 import { CLIMAS } from './clima.js';
 
 /* Calidad gráfica: cuánto se dibuja y con qué detalle */
 const CALIDAD = {
-  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 110, sombras: 0,    luces: 0, lluvia: 1500, naves: 8, lente: false, tex: 512 },
-  media: { escala: .8, max: 1280, bloom: true,  msaa: 4, densidad: .85, seg: 1300, radial: 36, terreno: 160, sombras: 1024, luces: 4, lluvia: 3500, naves: 12, lente: true, tex: 1024 },
-  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 320, sombras: 2048, luces: 8, lluvia: 7000, naves: 12, lente: true, tex: 2048 }
+  baja:  { escala: .6, max: 960,  bloom: false, msaa: 0, densidad: .5,  seg: 1000, radial: 24, terreno: 70, sombras: 0,    luces: 0, lluvia: 1500, naves: 8, lente: false, tex: 512 },
+  media: { escala: .8, max: 1280, bloom: true,  msaa: 2, densidad: .85, seg: 1300, radial: 36, terreno: 100, sombras: 1024, luces: 4, lluvia: 3500, naves: 12, lente: true, tex: 1024 },
+  alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 140, sombras: 2048, luces: 8, lluvia: 7000, naves: 12, lente: true, tex: 2048 }
 };
 let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
-const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero' };
+const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', rally: 'Rally 64 (circuito de montaña)' };
 let paseoPref = { mapa: 'auto', clima: 'auto', hora: 'auto' };
 const ORDEN = Object.keys(NOMBRES);
 
@@ -141,12 +143,17 @@ let setTrackUlt = null;
 const ESCENAS = {
   /* ---------- Pista de tubos: motor propio en pista.js ---------- */
   tubo(c) {
-    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), titulo: () => tituloAct, video: () => window.Videos && window.Videos.pantalla ? window.Videos.pantalla() : null, pref: () => pista });
+    return crearPista({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), titulo: () => tituloAct, video: () => window.Videos && window.Videos.pantalla ? window.Videos.pantalla() : null, pref: () => pista, mundoInicial: armar ? armar.mundo : null, climaInicial: armar ? armar.clima : null });
   },
 
   /* ---------- Paseo Frutiger Aero: motor propio en paseo.js ---------- */
   paseo(c) {
     return crearPaseo({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, pref: () => paseoPref });
+  },
+
+  /* ---------- Rally 64: circuito de montaña al estilo de consola de 64 bits (rally.js) ---------- */
+  rally(c) {
+    return crearRally({ c, Q: CALIDAD[calidad], sprite, renderer, brillo });
   }
 };
 
@@ -171,7 +178,11 @@ function armarComposer() {
   composer = new EffectComposer(renderer, rt);
   pasoRender = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   pasoBloom = new UnrealBloomPass(new THREE.Vector2(16, 16), .5, .5, .85);
-  composer.addPass(pasoRender); composer.addPass(pasoBloom);
+  // limpia cualquier punto inválido (NaN o infinito) antes del brillo: uno solo, al difuminarse, ponía la pantalla negra
+  const limpiar = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.,0.,0.,1.); gl_FragColor = vec4(min(c.rgb, vec3(60.)), c.a); }' });
+  composer.addPass(pasoRender); composer.addPass(limpiar); composer.addPass(pasoBloom);
   pasoLente = Q.lente ? new ShaderPass(LenteShader) : null; if (pasoLente) composer.addPass(pasoLente);
   composer.addPass(new OutputPass());
 }
@@ -187,6 +198,14 @@ function cambiar(nombre) {
   actual = ESCENAS[nombre](colores); nombreActual = nombre; reloj = new THREE.Clock();
   if (vitPend && 'vitrina' in actual) actual.vitrina = vitPend;
 }
+/* cada circuito tiene su propio trazado: cambiar de circuito arma la pista de nuevo */
+let armar = null;
+function irA(m, cl) {
+  if (!actual || !actual.irMundo) return;
+  if (actual.trazadoDe && ORDEN_MUNDOS.includes(m) && actual.trazadoDe(m) !== actual.trazado) { armar = { mundo: m, clima: cl }; cambiar('tubo'); armar = null; }
+  else actual.irMundo(m, cl);
+}
+function revisarRearmar() { if (actual && actual.rearmar) { armar = actual.rearmar; cambiar(nombreActual); armar = null; } }
 let vitPend = null, pendiente = null, tituloAct = '', proximoMundo = null, arranque = null, proximoHasta = Infinity;
 /* arranque de una carrera nueva en el circuito elegido (desde la pantalla de espera) */
 function aplicarArranque() {
@@ -194,14 +213,14 @@ function aplicarArranque() {
   const m = arranque; arranque = null;
   // si justo después llega el cambio de canción, que también use este circuito (sólo unos segundos)
   proximoMundo = MUNDOS[m] ? m : null; proximoHasta = performance.now() + 4000;
-  if (MUNDOS[m] && actual.mundoClave !== m) actual.irMundo(m, pista.clima);
+  if (MUNDOS[m] && actual.mundoClave !== m) irA(m, pista.clima);
   if (actual.reiniciar) actual.reiniciar(Math.random());
 }
 function aplicarPendiente() {
   const p = pendiente; pendiente = null;
   if (!p || !actual || !actual.irMundo) return;
-  if (p === 'nave') { cambiar(nombreActual); return; }
-  actual.irMundo(pista.mundo !== 'auto' ? pista.mundo : '', pista.clima !== 'auto' ? pista.clima : '');
+  if (p === 'nave') { armar = actual.mundoClave ? { mundo: actual.mundoClave } : null; cambiar(nombreActual); armar = null; return; }
+  irA(pista.mundo !== 'auto' ? pista.mundo : '', pista.clima !== 'auto' ? pista.clima : '');
 }
 
 // cuando terminan de cargar los modelos .glb, la pista se rearma (detrás del velo) para usarlos
@@ -225,11 +244,12 @@ window.Scenes = {
       if (mediaMs > objetivoMs * 1.55 && escalaDin > .5) escalaDin = Math.max(.5, escalaDin - .1);
       else if (mediaMs < objetivoMs * 1.15 && escalaDin < 1) escalaDin = Math.min(1, escalaDin + .05);
     }
-    const k = Math.min(Q.escala * escalaDin, Q.max / w, (Q.max * .6) / h);
+    let k = Math.min(Q.escala * escalaDin, Q.max / w, (Q.max * .6) / h);
+    if (actual && actual.maxAncho) k = Math.min(k, actual.maxAncho / w);   // look de consola: menos pixeles, suavizados al estirarse
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
     if (r.domElement.width !== w || r.domElement.height !== h) { r.setSize(w, h, false); if (composer) composer.setSize(w, h); }
     actual.cam.aspect = w / h; actual.cam.updateProjectionMatrix();
-    aplicarArranque();
+    aplicarArranque(); revisarRearmar();
     const dt = Math.min(.05, reloj.getDelta());
     actual.update(dt, audio, reloj.elapsedTime);
     r.toneMapping = actual.tono ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; r.toneMappingExposure = actual.expo || 1;
@@ -251,9 +271,13 @@ window.Scenes = {
   _vitrina(v) { vitPend = v; if (actual) actual.vitrina = v; },
   _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
   _carrera() { return actual && actual._carrera; },
+  _irA(u) { actual && actual._irA(u); },
+  _fx(k) { actual && actual['_' + k](); },
   _lockPrueba(f, d) { return actual && actual._lockPrueba(f, d); },
   _simular(seg, sem) { return actual && actual._simular(seg, sem); },
   _escena() { return actual && actual._escena && actual._escena(); },
+  _ver(k) { return actual && actual._ver(k); },
+  _niveles() { return actual && actual._niveles && actual._niveles(); },
   _perfil() { return actual && actual._perfil && actual._perfil(); },
   _prueba() { return actual && actual._prueba && actual._prueba(); },
   _agua(n) { if (actual) actual._nivelAgua = n; },
@@ -274,7 +298,7 @@ window.Scenes = {
   get calidad() { return calidad; },
   get escala() { return escalaDin; },
   get mundo() { return actual && actual.mundo; },
-  MUNDOS_INFO: Object.fromEntries(Object.entries(MUNDOS).map(([k, v]) => [k, { nombre: v.nombre, arriba: v.arriba, horizonte: v.horizonte, suelo: v.baseSuelo, noche: !!v.noche, lampara: v.lampara }])),
+  MUNDOS_INFO: Object.fromEntries(ORDEN_MUNDOS.map(k => { const v = MUNDOS[k]; return [k, { nombre: v.nombre, arriba: v.arriba, horizonte: v.horizonte, suelo: v.baseSuelo, noche: !!(v.noche || v.submarino), lampara: v.lampara, img: v.clasico ? null : 'texturas/mapas/tarjeta-' + k + '.webp' }]; })),
   get mundoClave() { return actual && actual.mundoClave; },
   setResDin(on) { resDin = !!on; if (!resDin) escalaDin = 1; },
   setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
@@ -293,6 +317,27 @@ window.Scenes = {
     if (nombre === 'tubo') aplicarPendiente();
     try { r.compile(actual.scene, actual.cam); } catch (e) {}
   },
+  /* precarga al abrir el programa (y al elegir circuito en la espera): arma la escena, sube texturas
+     a la tarjeta de video y compila los shaders sin dibujar nada en pantalla, para que al sonar la
+     canción la carrera arranque al instante */
+  async precargar(nombre, mundo, avisar) {
+    if (!ESCENAS[nombre]) return false;
+    const paso = (p, t) => { if (avisar) avisar(p, t); };
+    await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : 'Armando el paseo…');
+    await new Promise(r => setTimeout(r, 30));
+    const r = asegurarRenderer(); if (!r) return false;
+    if (nombre !== nombreActual || !actual) cambiar(nombre);
+    paso(85, 'Preparando luces y efectos…'); await new Promise(r => setTimeout(r, 30));
+    if (nombre === 'tubo') { aplicarPendiente(); if (mundo && MUNDOS[mundo] && actual.mundoClave !== mundo && actual.irMundo) irA(mundo, pista.clima); revisarRearmar(); }
+    try {
+      r.compile(actual.scene, actual.cam);
+      const rt = new THREE.WebGLRenderTarget(64, 64); r.setRenderTarget(rt); r.render(actual.scene, actual.cam); r.setRenderTarget(null); rt.dispose();
+    } catch (e) {}
+    paso(100, 'Listo');
+    return true;
+  },
+  get lista() { return !!actual; },
+  get plano() { return actual && actual.plano; },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
   setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; const m = performance.now() < proximoHasta ? proximoMundo : null; proximoMundo = null; proximoHasta = Infinity; actual.onTrack(m || clave); } },
   /* La portada de la canción se pinta en el sol de la ciudad */

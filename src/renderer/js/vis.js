@@ -325,6 +325,7 @@ const Vis = (() => {
   /* letra en un recuadro con la letra y los colores del tema; en pantallas redondas se ajusta al círculo */
   function subtitulo(x, w, h, cols, mode, cv) {
     if (setting('letras') === false || w < 110 || h < 34) return;
+    if ((cv && cv.dataset.letras === 'no') || (mode === 'mini' && h < 80)) return;   // en pantallitas de la miniatura no cabe la letra
     if (mode !== 'full' && $('skin').querySelector('[data-letra]')) return;      // el tema tiene su propia pantallita de letras
     const L = Letras.ahora(); if (!L || (!L.txt && !L.sig)) return;
     const fam = fuenteTema, redonda = cv && forma(cv) === 'redonda', chica = h < 110;

@@ -1,6 +1,6 @@
 'use strict';
 /* =============================================================================
-   Reproductor XP 3 — proceso principal (la parte "de Windows" del programa)
+   Reproductor Xtreme — proceso principal (código hecho por Claude, idea por DRPIELZ) (la parte "de Windows" del programa)
    Ventana con forma (cada tema tiene su tamaño y figura), clic a través de las
    zonas transparentes, miniatura, archivos, bandeja, barra de tareas y Spotify.
 ============================================================================= */
@@ -25,11 +25,14 @@ const SOLO_AUDIO = AUDIO_EXT.filter(x => !VIDEO_EXT.includes(x));
 
 let win = null, tray = null, uiUrl = '';
 let mode = 'normal';                // normal | mini | full
-let estado = { playing: false, title: 'Reproductor XP' };
+let estado = { playing: false, title: 'Reproductor Xtreme' };
 let pendientes = [];
 let ignorando = false;              // la ventana deja pasar los clics (zona transparente)
 
 /* ---------- Una sola copia del programa ---------- */
+// El programa se llamaba "ReproductorXP": se siguen usando sus mismos ajustes, lista, letras y cuenta de Spotify
+app.setName('Reproductor Xtreme');
+if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'ReproductorXP'));
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.on('second-instance', (e, argv) => {
   const files = archivosDeArgs(argv);
@@ -90,13 +93,36 @@ function servidorInterfaz() {
 }
 
 /* ---------- Ventana ---------- */
+/* ---------- Pantalla de arranque: la imagen del reproductor con su barra de carga ---------- */
+let splash = null, listoYa = false;
+function crearSplash() {
+  splash = new BrowserWindow({ width: 460, height: 598, frame: false, transparent: true, resizable: false, movable: true, skipTaskbar: false,
+    alwaysOnTop: true, show: false, backgroundColor: '#00000000', title: 'Reproductor Xtreme', icon: path.join(ASSETS, 'icon.png'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  splash.setMenuBarVisibility(false);
+  splash.loadFile(path.join(RENDERER, 'splash.html'));
+  splash.once('ready-to-show', () => splash && splash.show());
+  splash.on('closed', () => { splash = null; });
+}
+function cargaSplash(p, texto) { if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript(`progreso(${Number(p) || 0}, ${JSON.stringify(String(texto || ''))})`).catch(() => {}); }
+function mostrarPrincipal() {
+  if (listoYa || !win) return; listoYa = true;
+  cargaSplash(100, 'Listo');
+  setTimeout(() => {
+    if (win) { win.show(); win.focus(); actualizarThumbar(); }
+    if (splash && !splash.isDestroyed()) { splash.webContents.executeJavaScript('salir()').catch(() => {}); setTimeout(() => { if (splash && !splash.isDestroyed()) splash.close(); }, 380); }
+  }, 450);
+}
+ipcMain.on('app:carga', (e, p, t) => { if (!listoYa) cargaSplash(p, t); });
+ipcMain.on('app:listo', () => mostrarPrincipal());
+
 function crearVentana() {
   const b = store.get('bounds');
   win = new BrowserWindow({
     width: b ? b.width : 760, height: b ? b.height : 560,
     x: b ? b.x : undefined, y: b ? b.y : undefined,
     frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, fullscreenable: true,
-    backgroundColor: '#00000000', show: false, title: 'Reproductor XP',
+    backgroundColor: '#00000000', show: false, title: 'Reproductor Xtreme',
     icon: path.join(ASSETS, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
@@ -108,7 +134,9 @@ function crearVentana() {
   win.setMenuBarVisibility(false);
   // no se permite incrustar páginas web
   win.webContents.on('will-attach-webview', ev => ev.preventDefault());
-  win.once('ready-to-show', () => { win.show(); actualizarThumbar(); });
+  // la ventana se muestra cuando todo terminó de cargar (o a los 15 s, por si algo tarda)
+  win.once('ready-to-show', () => { if (!listoYa) cargaSplash(25, 'Abriendo la interfaz…'); setTimeout(mostrarPrincipal, 15000); });
+  win.webContents.once('did-fail-load', () => mostrarPrincipal());
   win.on('closed', () => { win = null; pararSeguimiento(); });
   win.on('moved', guardarPosicion);
   win.webContents.on('before-input-event', (e, input) => {
@@ -128,7 +156,7 @@ function visible(b) {
 }
 const enviar = (canal, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(canal, ...args); };
 function guardarPosicion() {
-  if (!win || seguir) return;
+  if (!win || seguir || maximizado) return;
   const b = win.getBounds();
   if (mode === 'normal') store.set('bounds', b);
   else if (mode === 'mini') store.set('miniPos', { x: b.x, y: b.y });
@@ -138,7 +166,8 @@ function guardarPosicion() {
 let tamPedido = { normal: null, mini: null };
 function ajustar(w, h) {
   if (!win || mode === 'full') return;
-  w = Math.max(120, Math.min(4000, Math.round(w))); h = Math.max(80, Math.min(3000, Math.round(h)));
+  if (maximizado) return;
+  w = Math.max(60, Math.min(6000, Math.round(w))); h = Math.max(24, Math.min(4000, Math.round(h)));
   tamPedido[mode] = { w, h };
   const b = win.getBounds();
   const wa = screen.getDisplayMatching(b).workArea;
@@ -157,6 +186,7 @@ function cambiarModo(nuevo) {
   const viejo = mode;
   if (viejo === 'full' && nuevo === 'normal' && antesFull && antesFull.mode === 'mini') nuevo = 'mini';
   if (nuevo === viejo) return;
+  if (maximizado) { maximizado = false; if (antesMax) win.setBounds(antesMax); enviar('max', null); }
   const s = store.get('settings') || {};
   if (viejo === 'normal') store.set('bounds', win.getBounds());
   if (viejo === 'mini') { store.set('miniPos', { x: win.getBounds().x, y: win.getBounds().y }); win.setAlwaysOnTop(false); win.setOpacity(1); }
@@ -197,7 +227,7 @@ function ponerIgnorar(v) {
 function iniciarSonda() {
   clearInterval(sondaT);
   sondaT = setInterval(() => {
-    if (!win || win.isDestroyed() || !win.isVisible() || mode === 'full' || seguir || esperandoSonda) { if (mode === 'full') ponerIgnorar(false); return; }
+    if (!win || win.isDestroyed() || !win.isVisible() || mode === 'full' || seguir || redim || esperandoSonda) { if (mode === 'full') ponerIgnorar(false); return; }
     const c = screen.getCursorScreenPoint(), b = win.getBounds();
     if (c.x < b.x || c.y < b.y || c.x >= b.x + b.width || c.y >= b.y + b.height) return;
     esperandoSonda = true;
@@ -211,9 +241,43 @@ ipcMain.on('probe-r', (e, r) => { if (r.id === sondaId) { esperandoSonda = false
 /* ---------- Mover la ventana siguiendo el cursor (funciona con cualquier forma) ---------- */
 let seguir = null;
 function pararSeguimiento() { clearInterval(seguir); seguir = null; }
+
+/* ---------- Cambiar el tamaño: el tema entero se agranda o se achica (zoom), así cada forma se conserva ---------- */
+let redim = null, maximizado = false, antesMax = null;
+function pararRedim() { clearInterval(redim); redim = null; }
+function empezarRedim(z0) {
+  pararRedim(); if (!win || maximizado) return;
+  ponerIgnorar(false);
+  const c0 = screen.getCursorScreenPoint(), b0 = win.getBounds(), t0 = Date.now();
+  z0 = Number(z0) || 1; let ult = z0;
+  redim = setInterval(() => {
+    if (!win || Date.now() - t0 > 120000) return pararRedim();
+    const c = screen.getCursorScreenPoint();
+    const r = ((b0.width + c.x - c0.x) / b0.width + (b0.height + c.y - c0.y) / b0.height) / 2;
+    const z = Math.round(Math.min(2.5, Math.max(.5, z0 * r)) * 100) / 100;
+    if (z !== ult) { ult = z; win.webContents.setZoomFactor(z); enviar('zoom-live', z); }
+  }, 16);
+}
+/* Maximizar: la ventana ocupa la pantalla (sin la barra de tareas) con el fondo del tema y el reproductor en grande al centro */
+function maximizar(v) {
+  if (!win || mode !== 'normal' || !!v === maximizado) return;
+  pararSeguimiento(); pararRedim();
+  if (v) {
+    antesMax = win.getBounds(); maximizado = true;
+    const wa = screen.getDisplayMatching(antesMax).workArea;
+    win.setBounds(wa);
+    enviar('max', { w: wa.width, h: wa.height });
+  } else {
+    maximizado = false;
+    if (antesMax) win.setBounds(antesMax);
+    enviar('max', null);
+  }
+  actualizarBandeja();
+}
+
 function seguirCursor() {
   pararSeguimiento();
-  if (!win) return;
+  if (!win || maximizado) return;
   ponerIgnorar(false);
   const c0 = screen.getCursorScreenPoint(), b0 = win.getBounds(), t0 = Date.now();
   seguir = setInterval(() => {
@@ -234,9 +298,9 @@ function crearBandeja() {
 }
 function actualizarBandeja() {
   if (!tray) return;
-  tray.setToolTip(('Reproductor XP — ' + (estado.title || '')).slice(0, 120));
+  tray.setToolTip(('Reproductor Xtreme — ' + (estado.title || '')).slice(0, 120));
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: estado.title ? String(estado.title).slice(0, 60) : 'Reproductor XP', enabled: false },
+    { label: estado.title ? String(estado.title).slice(0, 60) : 'Reproductor Xtreme', enabled: false },
     { type: 'separator' },
     { label: estado.playing ? 'Pausa' : 'Reproducir', click: () => enviar('cmd', 'toggle') },
     { label: 'Anterior', click: () => enviar('cmd', 'prev') },
@@ -315,6 +379,8 @@ ipcMain.on('win:mode', (e, m) => cambiarModo(['normal', 'mini', 'full'].includes
 ipcMain.on('win:quit', () => app.quit());
 ipcMain.on('win:fit', (e, w, h, forMode) => { if (forMode === mode) ajustar(w, h); else if (forMode === 'mini' || forMode === 'normal') tamPedido[forMode] = { w: Math.round(w), h: Math.round(h) }; });
 ipcMain.on('win:zoom', (e, z) => { if (win) win.webContents.setZoomFactor(Math.min(2.5, Math.max(0.5, Number(z) || 1))); });
+ipcMain.on('win:resize', (e, on, z0) => { if (on) empezarRedim(z0); else pararRedim(); });
+ipcMain.on('win:max', (e, v) => maximizar(v === 'toggle' ? !maximizado : !!v));
 ipcMain.on('win:drag', (e, on) => { if (on) seguirCursor(); else { pararSeguimiento(); guardarPosicion(); } });
 ipcMain.on('win:top', (e, v) => { if (win && mode === 'mini') win.setAlwaysOnTop(!!v, 'floating'); });
 ipcMain.on('win:opacity', (e, v) => { if (win && mode === 'mini') win.setOpacity(Math.min(1, Math.max(0.3, Number(v) || 1))); });
@@ -322,6 +388,7 @@ ipcMain.on('win:menu', () => {
   if (!win) return;
   Menu.buildFromTemplate([
     { label: 'Volver a la ventana completa', visible: mode !== 'normal', click: () => cambiarModo('normal') },
+    { label: maximizado ? 'Restaurar tamaño' : 'Maximizar', visible: mode === 'normal', click: () => maximizar(!maximizado) },
     { label: 'Modo miniatura', visible: mode === 'normal', click: () => cambiarModo('mini') },
     { label: 'Siempre encima', type: 'checkbox', visible: mode === 'mini', checked: win.isAlwaysOnTop(), click: m => { win.setAlwaysOnTop(m.checked, 'floating'); enviar('mini-top', m.checked); } },
     { label: 'Visualizador a pantalla completa', click: () => cambiarModo('full') },
@@ -338,7 +405,7 @@ ipcMain.on('win:menu', () => {
 ipcMain.on('state', (e, s) => {
   const cambia = s.playing !== estado.playing || s.title !== estado.title;
   estado = s;
-  if (cambia) { actualizarThumbar(); actualizarBandeja(); if (win) win.setTitle(s.title ? s.title + ' — Reproductor XP' : 'Reproductor XP'); }
+  if (cambia) { actualizarThumbar(); actualizarBandeja(); if (win) win.setTitle(s.title ? s.title + ' — Reproductor Xtreme' : 'Reproductor Xtreme'); }
 });
 ipcMain.handle('files:pick', async (e, tipo) => {
   const opts = (tipo === 'folder' || tipo === 'carpetas')
@@ -396,6 +463,7 @@ app.whenReady().then(async () => {
 
   // limpiar los datos que guardaba la antigua pestaña de YouTube (versiones 5.0–5.6)
   fs.rm(path.join(app.getPath('userData'), 'Partitions', 'youtube'), { recursive: true, force: true }, () => {});
+  crearSplash();
   pendientes = archivosDeArgs(process.argv);
   uiUrl = await servidorInterfaz();
   crearVentana();

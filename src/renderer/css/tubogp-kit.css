@@ -1,0 +1,94 @@
+/* =============================================================================
+   Tubo GP con los materiales de DRPIELZ (versión optimizada).
+   - Sin filtros encadenados ni sombras en filtro sobre botones (cada uno era una capa más
+     que el navegador tenía que mezclar sobre el 3D).
+   - Sin animaciones continuas en la barra de arriba.
+   - Las texturas se muestran a su tamaño (sin escalar imágenes grandes cada vez).
+============================================================================= */
+
+/* ── texturas: fibra de carbono arriba, placa diamantada abajo, franja de precaución ── */
+.tg-top{background:linear-gradient(rgba(255,255,255,.07),rgba(0,0,0,.35)),url("../skins/tubogp/carbono.webp") 0 0/33px 33px}
+.tg-top::after{background:url("../skins/tubogp/franja.webp") 0 0/34px 34px;height:6px}
+.tg-deck{background:linear-gradient(rgba(255,255,255,.05),rgba(0,0,0,.28)),url("../skins/tubogp/placa.webp") center/420px auto;border-color:#1a1c22}
+.tg-deck::before{background:linear-gradient(90deg,#c81e28,#e8262e 50%,#c81e28);height:4px;top:-4px}
+.tgm{background:linear-gradient(rgba(255,255,255,.06),rgba(0,0,0,.35)),url("../skins/tubogp/carbono.webp") 0 0/33px 33px}
+.tgm::after{background:url("../skins/tubogp/franja.webp") 0 0/26px 26px}
+
+/* ── logo ── */
+.tg-logo{transform:none;align-items:center;gap:10px}
+.tg-logo-img{height:28px;width:auto;display:block;filter:brightness(1.75) contrast(1.15) drop-shadow(0 1px 1px #000);pointer-events:none}
+.tg-logo small{white-space:nowrap;color:#b8bec8}
+
+/* ── barra del título y barra de avance del kit ── */
+.tg-title{border:0 solid transparent;border-image:url("../skins/tubogp/barra-titulo.webp") 30 60 30 60 fill / 10px 20px / 0 stretch;background:none;border-radius:0;padding:0 22px 0 26px;height:32px;font-style:italic}
+.tg-title em{color:#f2c018;font:900 15px "Arial Black",Arial}
+.tg-seek{height:22px;gap:0;border:0 solid transparent;border-image:url("../skins/tubogp/barra-avance.webp") 20 140 20 140 fill / 7px 47px / 0 stretch}
+.tg-ar{width:47px;background:none}
+.tg-seek .rng{--rng-h:3px;--rng-bg:transparent;--rng-fill:#e8262e;--rng-bd:0;--th-w:12px;--th-h:18px;--th-rad:3px;--th-bg:url("../skins/tubogp/perilla.webp") center/100% 100%;--th-bd:0;--th-sh:0 1px 2px rgba(0,0,0,.6)}
+
+/* ── botones del kit (el dibujo ya trae ícono y sombra) ── */
+.tg-btn,.tg-play{border:0;clip-path:none;box-shadow:none;background:center/100% 100% no-repeat}
+.tg-btn svg,.tg-play svg{display:none}
+.tg-btn{width:42px;height:34px}
+.tg-btn.s{width:36px;height:30px}
+.tg-play{width:68px;height:54px;filter:none}
+.tg-btn[data-act=prev]{background-image:url("../skins/tubogp/btn-prev.webp")}
+.tg-btn[data-act=next]{background-image:url("../skins/tubogp/btn-next.webp")}
+.tg-btn[data-act=stop]{background-image:url("../skins/tubogp/btn-stop.webp")}
+.tg-btn[data-act=open]{background-image:url("../skins/tubogp/btn-abrir.webp")}
+.tg-btn[data-act=full]{background-image:url("../skins/tubogp/btn-full.webp")}
+.tg-play{background:url("../skins/tubogp/btn-play.webp") center/100% 100% no-repeat}
+.tg-play.on{background:url("../skins/tubogp/btn-pausa.webp") center/100% 100% no-repeat}
+.tg-btn:hover,.tg-play:hover{background-color:transparent;opacity:.85}
+.tg-btn:active,.tg-play:active{transform:translateY(1px)}
+.tg-sep{width:7px;height:34px;background:url("../skins/tubogp/separador.webp") center/100% 100% no-repeat}
+
+/* ── menú lateral 1 a 5: mosaicos del kit; en la carrera se atenúan y se iluminan al acercar el mouse ── */
+.tg-rank{opacity:.45;transition:opacity .25s}
+.tg-rank:hover,.tg-rank:focus-within,[data-page]:not([data-page=now]) ~ .tg-rank,.tg-tv:has(.tg-pages>.panel:not([hidden])) .tg-rank{opacity:1}
+.tg-card{border:0;border-radius:6px;background:url("../skins/tubogp/mosaico.webp") center/100% 100% no-repeat;box-shadow:none}
+.tg-card:hover{background:url("../skins/tubogp/mosaico.webp") center/100% 100% no-repeat;opacity:.9}
+.tg-card[aria-current=true]{background:url("../skins/tubogp/mosaico.webp") center/100% 100% no-repeat;box-shadow:0 0 0 2px #e8262e}
+.tg-card[aria-current=true] svg{color:#ff5a60}
+.tg-card svg{filter:none}
+
+/* ── tiempo y vuelta: solo su etiqueta del kit, sin marcos pesados encima de la carrera ── */
+.tg-total small{padding:2px 34px 3px 16px;background:url("../skins/tubogp/tab.webp") center/100% 100% no-repeat;font-size:12px}
+.tg-total b{background:linear-gradient(90deg,rgba(10,10,14,.7),rgba(10,10,14,0));clip-path:none}
+.tg-lap b,.tg-lap i{background:rgba(10,10,14,.55)}
+
+/* ── mapa del circuito en la pantalla con rejilla ── */
+.tg-map{padding:10px 10px 16px 8px;box-sizing:border-box;width:118px;height:160px;right:38px;top:58px;border:0 solid transparent;border-image:url("../skins/tubogp/pantalla.webp") 34 40 50 34 fill / 10px 12px 16px 10px / 0 stretch}
+.tg-road{filter:none}
+.tg-me{filter:none}
+
+/* ── volumen: la barra vertical del kit ── */
+.tg-volbar{background:url("../skins/tubogp/volumen.webp") center/100% 100% no-repeat;padding:24px 0}
+.tg-arrow,.tg-flag{visibility:hidden;height:0}
+.tg-volbar .rng.v{--rng-h:6px;--rng-bg:transparent;--rng-fill:#e8262e;--th-w:14px;--th-h:10px;--th-rad:4px;--th-bg:linear-gradient(#ff8a8a,#c81e28 60%,#7a0a12);--th-bd:1px solid #fff;--th-sh:none}
+
+/* ── fichas redondas, B y booster ── */
+.tg-tok{border:0;background:url("../skins/tubogp/ficha.webp") center/100% 100% no-repeat;box-shadow:none;width:32px;height:32px}
+.tg-tok[aria-pressed=true]{background:url("../skins/tubogp/ficha.webp") center/100% 100% no-repeat;color:#ff5a60;box-shadow:0 0 0 2px #e8262e;border-radius:50%}
+.tg-b{border:0;background:url("../skins/tubogp/b.webp") center/100% 100% no-repeat;color:transparent;box-shadow:none;width:40px;height:40px;top:-7px}
+.tg-gauge{background:none;border:0 solid transparent;border-radius:0;box-shadow:none;border-image:url("../skins/tubogp/panel.webp") 28 30 28 30 fill / 8px 10px / 0 stretch}
+.tg-gauge small{color:#dfe3ea}
+.tg-seg{height:14px;border:0;background:url("../skins/tubogp/boost-vacio.webp") left center/100% 100% no-repeat;overflow:hidden}
+.tg-seg>i{background:url("../skins/tubogp/boost-lleno.webp") left center/auto 100% no-repeat}
+.tg-gauge.max .tg-seg>i{background:url("../skins/tubogp/boost-lleno.webp") left center/auto 100% no-repeat}
+.tg-gauge.max .tg-b{box-shadow:0 0 0 2px #ff3a40;border-radius:50%}
+.tg-speed{transform:none;background:none;border:0 solid transparent;border-radius:0;border-image:url("../skins/tubogp/placa-larga.webp") 28 60 28 60 fill / 9px 20px / 0 stretch;padding:5px 20px 6px}
+
+/* ── A y B de la leyenda de los menús ── */
+.tg-ga,.tg-gb{width:24px;height:24px;color:transparent;background:center/100% 100% no-repeat}
+.tg-ga{background-image:url("../skins/tubogp/a.webp")}
+.tg-gb{background-image:url("../skins/tubogp/b.webp")}
+
+/* ── menús: el panel grande del kit ── */
+.tg-pages>.panel{background:none;border:0 solid transparent;border-image:url("../skins/tubogp/panel-grande.webp") 50 70 50 70 fill / 18px 24px 18px 24px / 0 stretch;padding:46px 18px 42px}
+.tg-pages>.panel::after{display:none}
+.tg-pages>.panel::before{left:58px;top:9px;font:italic 900 22px "Arial Black",Arial;letter-spacing:2px;text-shadow:2px 2px 0 #000}
+[data-theme=tubo] .tg-pages li[aria-selected=true],[data-theme=tubo] .tg-pages .cur{background:url("../skins/tubogp/menu-rojo.webp") center/100% 100% no-repeat;color:#fff}
+
+/* ── miniatura: botones y título del kit ── */
+.tgm-mid .tg-title{height:26px;border-image-width:8px 16px}

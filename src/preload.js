@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('xp', {
   ready: () => ipcRenderer.invoke('ui:ready'),
   store: { all: () => ipcRenderer.invoke('store:all'), set: (k, v) => ipcRenderer.send('store:set', k, v) },
   setProbe: fn => { sonda = fn; },
+  /* pantalla de arranque: avance de la carga y aviso de que todo está listo */
+  carga: (p, texto) => ipcRenderer.send('app:carga', p, texto),
+  listo: () => ipcRenderer.send('app:listo'),
   win: {
     min: () => ipcRenderer.send('win:min'),
     mode: m => ipcRenderer.send('win:mode', m),
@@ -21,6 +24,8 @@ contextBridge.exposeInMainWorld('xp', {
     fit: (w, h, mode) => ipcRenderer.send('win:fit', w, h, mode),
     zoom: z => ipcRenderer.send('win:zoom', z),
     drag: on_ => ipcRenderer.send('win:drag', !!on_),
+    resize: (on_, z0) => ipcRenderer.send('win:resize', !!on_, z0),
+    max: v => ipcRenderer.send('win:max', v),
     top: v => ipcRenderer.send('win:top', !!v),
     opacity: v => ipcRenderer.send('win:opacity', v),
     menu: () => ipcRenderer.send('win:menu')
@@ -38,6 +43,8 @@ contextBridge.exposeInMainWorld('xp', {
   state: s => ipcRenderer.send('state', s),
   openUrl: u => ipcRenderer.send('open-url', u),
   onMode: cb => on('mode', cb),
+  onMax: cb => on('max', cb),
+  onZoomLive: cb => on('zoom-live', cb),
   onCmd: cb => on('cmd', cb),
   onFiles: cb => on('open-files', cb),
   onMiniTop: cb => on('mini-top', cb),

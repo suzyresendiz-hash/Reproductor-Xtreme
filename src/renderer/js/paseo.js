@@ -1,5 +1,5 @@
 /* =============================================================================
-   Claudengine 1.5 · Paseo Frutiger Aero
+   Claudengine 2.0 · Paseo Frutiger Aero
 
    Un personaje original —"Gotita", una burbuja de cristal con un brote de hoja—
    camina por un camino sin fin entre casas, torres de cristal, campos, molinos y

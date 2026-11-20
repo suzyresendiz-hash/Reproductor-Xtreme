@@ -1,5 +1,5 @@
 /* =============================================================================
-   Claudengine 1.5 · Hangar de naves (diseños propios).
+   Claudengine 2.0 · Hangar de naves (diseños propios).
    Naves mecánicas y pesadas al estilo de las carreras de tubos de principios
    de los 2000: cascos con bordes biselados, tuberías, pernos, rejillas,
    racimos de propulsores con toberas quemadas por el calor, calcas con número
@@ -466,6 +466,55 @@ FORMAS.delta.azul = true;   // motores de plasma azul
    Se cargan al abrir el programa. Mientras no estén listos (o si fallan) se usa la versión
    modelada por código, que también da las posiciones de las toberas para el fuego y la estela. */
 export const MODELOS = {};
+/* toberas [x, y, radio], parte de atrás (z), luces de freno [x, y] y color de flama de cada modelo,
+   medidas sobre la rejilla (vista trasera y lateral) */
+export const NAVES3D = {
+  delta:   { z: 2.5,  flama: 'azul',     toberas: [[.89, -.07, .27], [-.89, -.07, .27], [.33, .07, .13], [-.33, .07, .13]], frenos: [[.55, .3], [-.55, .3]] },
+  turbogx: { z: 2.4,  flama: 'verde',    toberas: [[1.17, -.07, .3], [-1.17, -.07, .3], [.4, .1, .14], [-.4, .1, .14]],     frenos: [[1.17, .3], [-1.17, .3]] },
+  xeno:    { z: 2.05, flama: 'morado',   toberas: [[0, .27, .22], [.5, .05, .12], [-.5, .05, .12]],                         frenos: [[1.05, .05], [-1.05, .05]] },
+  bastion: { z: 2.05, flama: 'amarillo', toberas: [[1.07, -.5, .32], [-1.07, -.5, .32]],                                    frenos: [[1.5, .2], [-1.5, .2]] },
+  aracnia: { z: 2.05, flama: 'verde',    toberas: [[0, .4, .16], [.63, .3, .15], [-.63, .3, .15]],                          frenos: [[1.25, .1], [-1.25, .1]] },
+  zumbon:  { z: 1.95, flama: 'amarillo', toberas: [[0, -.07, .36], [.8, -.36, .12], [-.8, -.36, .12]],                      frenos: [[1.0, .55], [-1.0, .55]] },
+  cobalto: { z: 2.25, flama: 'azul',     toberas: [[0, -.2, .22], [1.36, -.2, .26], [-1.36, -.2, .26]],                     frenos: [[1.2, .3], [-1.2, .3]] }
+};
+/* flama de las versiones en otros colores (combina con su pintura) */
+const FLAMA_VARIANTE = { delta: 'rojo', turbogx: 'azul', xeno: 'amarillo', bastion: 'rojo', aracnia: 'rojo', zumbon: 'verde', cobalto: 'morado' };
+export const COLOR_FLAMA = { azul: 0x3aa8ff, morado: 0xb05aff, verde: 0x4aff5a, rojo: 0xff3a2a, amarillo: 0xffc030 };
+const texCache = {};
+function texArchivo(nombre) {
+  if (texCache[nombre]) return texCache[nombre];
+  const t = new THREE.TextureLoader().load('texturas/' + nombre + '.webp'); t.colorSpace = THREE.SRGBColorSpace;
+  return (texCache[nombre] = t);
+}
+/* pintura más rica: barniz brillante (clearcoat), sin brillo de neón en los bordes */
+function pinturaRica(m, acento) {
+  const p = new THREE.MeshPhysicalMaterial();
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']) if (m[k]) p[k] = m[k];
+  p.color.copy(m.color); p.roughness = m.roughness; p.metalness = m.metalness; if (m.normalScale) p.normalScale.copy(m.normalScale);
+  p.emissive.copy(m.emissive || new THREE.Color(0)); p.transparent = m.transparent; p.alphaTest = m.alphaTest; p.side = THREE.FrontSide;
+  p.clearcoat = .45; p.clearcoatRoughness = .22; p.envMapIntensity = 1.15; p.specularIntensity = .9;
+  return p;
+}
+const MODELOS_LOD = {};
+/* las luces pintadas en el modelo (franjas de neón, faros, toberas) se vuelven partes que brillan:
+   de la textura se toman los pixeles muy claros y de color intenso; lo demás queda apagado */
+const BRILLOS = new Map();
+function brilloDe(tx, filtro) {
+  const im = tx && tx.image; if (!im || !im.width) return null;
+  const clave = (im.src || im.uuid || tx.uuid) + (filtro || ''); if (BRILLOS.has(clave)) return BRILLOS.get(clave);
+  const w = Math.min(512, im.width), h = Math.min(512, im.height), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d', { willReadFrequently: true }); if (filtro) x.filter = filtro; x.drawImage(im, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h), p = d.data; let hay = 0;
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+    const k = Math.max(0, Math.min(1, (mx - 228) / 22)) * Math.max(0, Math.min(1, (sat - .6) / .25)) + Math.max(0, Math.min(1, (mn - 245) / 10));
+    if (k > .05) hay++; p[i] = r * k; p[i + 1] = g * k; p[i + 2] = b * k; p[i + 3] = 255;
+  }
+  let t = null;
+  if (hay > w * h * .0015 && hay < w * h * .12) { /* si brilla más de la octava parte es pintura, no luces */ x.putImageData(d, 0, 0); t = new THREE.CanvasTexture(cv); t.flipY = tx.flipY; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = tx.wrapS; t.wrapT = tx.wrapT; t.userData.cache = true; }
+  BRILLOS.set(clave, t); return t;
+}
+function ponerBrillo(mat, filtro) { const e = brilloDe(mat.map, filtro); if (e) { mat.emissiveMap = e; mat.emissive = new THREE.Color(1, 1, 1); mat.emissiveIntensity = 1.3; mat.needsUpdate = true; } }
 const ARCHIVOS = Object.fromEntries(['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].map(k => [k, 'modelos/' + k + '.glb']));
 // largo real de cada nave en metros (las anchas un poco más cortas para que quepan en el tubo)
 const LARGO = { delta: 6.0, turbogx: 5.8, xeno: 5.2, bastion: 5.2, aracnia: 5.2, zumbon: 5.0, cobalto: 5.6 };
@@ -486,12 +535,25 @@ export const modelosListos = Promise.all(Object.entries(ARCHIVOS).map(([k, url])
     if (eje === 'x') piv.rotation.y = narizEnMin ? -Math.PI / 2 : Math.PI / 2; else if (!narizEnMin) piv.rotation.y = Math.PI;
     const esc = (LARGO[k] || 6) / tam[eje]; piv.scale.setScalar(esc);
     const fin = new THREE.Group(); fin.add(piv); fin.position.z = -.45;   // la parte de atrás coincide con las toberas
-    fin.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const m = o.material; if (m) { m.envMapIntensity = 1.15; m.side = THREE.FrontSide; } } });
+    const acentoK = (COLORES[k] || ['#fff', '#fff', '#fff', '#8ad0ff'])[3];
+    fin.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material) { o.material = pinturaRica(o.material, acentoK); ponerBrillo(o.material); } } });
     fin.updateMatrixWorld(true);
     // toberas: dos bocas en la parte de atrás (Delta 07 usa las suyas, ya medidas)
     const bb = new THREE.Box3().setFromObject(fin), w = bb.max.x - bb.min.x, cy = (bb.min.y + bb.max.y) / 2;
-    fin.userData.motores = [-1, 1].map(sg => ({ x: sg * w * .2, y: cy, z: bb.max.z - .15, r: Math.min(.42, w * .09) }));
-    MODELOS[k] = fin; res(true);
+    const T3 = NAVES3D[k];
+    fin.userData.motores = T3 ? T3.toberas.map(([x, y, r]) => ({ x, y, z: T3.z, r })) : [-1, 1].map(sg => ({ x: sg * w * .2, y: cy, z: bb.max.z - .15, r: Math.min(.42, w * .09) }));
+    MODELOS[k] = fin;
+    // niveles de detalle para los rivales: la misma nave simplificada (≈8 500 y ≈2 000 triángulos).
+    // No traen textura: usan los materiales del modelo completo, en el mismo orden de piezas.
+    const matsFull = []; fin.traverse(o => { if (o.isMesh) matsFull.push(o.material); });
+    const nivel = suf => new Promise(ok => new GLTFLoader().load('modelos/' + k + '-' + suf + '.glb', g2 => {
+      const r2 = g2.scene, p2 = new THREE.Group(), c2 = new THREE.Group(); c2.add(r2); p2.add(c2);
+      c2.position.copy(cont.position); p2.rotation.copy(piv.rotation); p2.scale.copy(piv.scale);
+      const f2 = new THREE.Group(); f2.add(p2); f2.position.copy(fin.position);
+      let i = 0; f2.traverse(o => { if (o.isMesh) { o.material = matsFull[Math.min(i++, matsFull.length - 1)]; o.castShadow = false; o.receiveShadow = true; } });
+      ok(f2);
+    }, undefined, () => ok(null)));
+    Promise.all([nivel('m'), nivel('b'), nivel('x')]).then(([m, b, x]) => { if (m && b && x) MODELOS_LOD[k] = { m, b, x }; res(true); });
   }, undefined, e => { console.warn('No se pudo cargar el modelo', url, e && e.message); res(false); });
 })));
 
@@ -503,19 +565,26 @@ function modeloRecoloreado(diseno, v) {
   m.traverse(o => {
     if (!o.isMesh || !o.material) return;
     if (!hechos.has(o.material)) {
-      const mat = o.material.clone(), img = mat.map && mat.map.image;
+      const mat = pinturaRica(o.material, v.colores[3]), img = mat.map && mat.map.image;
       if (img) {
         const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
         const x = cv.getContext('2d'); x.filter = `hue-rotate(${v.tono}deg) saturate(${v.sat || 1})`; x.drawImage(img, 0, 0);
         const t = new THREE.CanvasTexture(cv); t.flipY = mat.map.flipY; t.colorSpace = mat.map.colorSpace; t.wrapS = mat.map.wrapS; t.wrapT = mat.map.wrapT; t.anisotropy = 4;
         mat.map = t;
+        ponerBrillo(mat);
       }
       hechos.set(o.material, mat);
     }
     o.material = hechos.get(o.material);
   });
+  const L = MODELOS_LOD[diseno];
+  if (L) {
+    const cambia = g => { const c = g.clone(true); c.traverse(o => { if (o.isMesh && hechos.has(o.material)) o.material = hechos.get(o.material); }); return c; };
+    RECOLOR_LOD[clave] = { m: cambia(L.m), b: cambia(L.b), x: cambia(L.x) };
+  }
   return (RECOLOR[clave] = m);
 }
+const RECOLOR_LOD = {};
 for (const k of ['turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto']) {
   // si el modelo no carga, una cápsula sencilla en sus colores
   FORMAS[k] = K => {
@@ -528,7 +597,7 @@ for (const k of ['turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto']) 
 }
 FORMAS.turbogx.azul = false;
 
-export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
+export function crearNave(diseno, librIdx, numero, ctx, paleta = null, conNiveles = false) {
   if (!FORMAS[diseno]) diseno = DISENOS[0];
   const T = texturas(), C = paleta || COLORES[diseno];   // paleta: decoración alterna (otro equipo con la misma nave)
   const pintura = (color, rug = .38) => new THREE.MeshPhysicalMaterial({ color, map: T.pin, normalMap: T.nrm, normalScale: new THREE.Vector2(.6, .6), roughnessMap: T.rgh, roughness: rug * 2.2, metalness: .35, metalnessMap: T.rgh, clearcoat: .6, clearcoatRoughness: .25, envMapIntensity: 1.1 });
@@ -551,10 +620,15 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
   // con modelo .glb completo (y la decoración original): se usa el modelo en vez de las piezas por código
   const variante = paleta && VARIANTES[diseno] && VARIANTES[diseno].colores === paleta ? VARIANTES[diseno] : null;
   const modelo = MODELOS[diseno] ? (variante && variante.tono != null ? modeloRecoloreado(diseno, variante) : MODELOS[diseno]) : null;
-  if (modelo) { for (const k of Object.keys(partes)) delete partes[k]; decas.length = 0; calcas.length = 0; info.cab = null; }
+  if (modelo) { for (const k of Object.keys(partes)) delete partes[k]; decas.length = 0; calcas.length = 0; info.cab = null; motores.length = 0; MODELOS[diseno].userData.motores.forEach(m => motores.push(m)); }
   if (info.cab) { const [cx, cy, cz, cs] = info.cab; K.domo('vidrio', .42, cx, cy - .05, cz, cs, 1.0, 1.5 * cs); K.anillo('cromo', .42, .03, cx, cy - .05, cz, { rx: Math.PI / 2, seg: 40 }); }
   const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
-  if (modelo) cuerpo.add(modelo.clone());
+  let niveles = null;
+  if (modelo) {
+    const L = conNiveles && (variante && variante.tono != null ? RECOLOR_LOD[diseno + ':' + variante.tono] : MODELOS_LOD[diseno]);
+    if (L) { niveles = { a: modelo.clone(), m: L.m.clone(), b: L.b.clone(), x: L.x.clone() }; niveles.m.visible = niveles.b.visible = niveles.x.visible = false; cuerpo.add(niveles.a, niveles.m, niveles.b, niveles.x); }
+    else cuerpo.add(modelo.clone());
+  }
   for (const [k, lista] of Object.entries(partes)) {
     const geo = mergeGeometries(lista, false); if (!geo) continue;
     geo.computeBoundingSphere();
@@ -575,42 +649,80 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null) {
       cuerpo.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: .3, roughness: .45, polygonOffset: true, polygonOffsetFactor: -2 })));
     }
   }
+  const flama = MODELOS[diseno] ? (variante ? FLAMA_VARIANTE[diseno] : NAVES3D[diseno].flama) : (FORMAS[diseno].azul ? 'azul' : 'amarillo');
+  const colFlama = new THREE.Color(COLOR_FLAMA[flama]);
+  /* flamas: la textura de flama (corta y larga) en planos cruzados desde cada tobera, más un
+     destello en la boca; se alargan con el empuje y el turbo */
+  const flamas = new THREE.Group(); flamas.name = 'flamas';
+  const texL = texArchivo('flama_' + flama), texC = texArchivo('flamac_' + flama);
+  const matL = new THREE.MeshBasicMaterial({ map: texL, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, opacity: 0 });
+  const matC = new THREE.MeshBasicMaterial({ map: texC, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+  const geoFlama = (largo, ancho) => { const a = new THREE.PlaneGeometry(largo, ancho).translate(largo / 2, 0, 0).rotateY(-Math.PI / 2), b = a.clone().rotateZ(Math.PI / 2); return mergeGeometries([sinIndice(a), sinIndice(b)]); };
+  const destMat = new THREE.SpriteMaterial({ map: ctx.brillo, color: colFlama.clone().lerp(new THREE.Color(1, 1, 1), .25).multiplyScalar(.75), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  for (const m of motores) {
+    const k = new THREE.Group(); k.position.set(m.x, m.y, m.z); k.userData.r = m.r;
+    const l = new THREE.Mesh(geoFlama(1, 1), matL), c = new THREE.Mesh(geoFlama(1, 1), matC); l.frustumCulled = c.frustumCulled = false;
+    k.add(l, c); k.userData.l = l; k.userData.c = c;
+    const d = new THREE.Sprite(destMat); d.scale.setScalar(m.r * 2.2); d.position.z = .05; k.add(d); k.userData.d = d;
+    flamas.add(k);
+  }
+  cuerpo.add(flamas);
+  /* luces de freno: rojas, en la parte de atrás; se encienden fuerte al frenar */
+  const fr = MODELOS[diseno] ? NAVES3D[diseno].frenos.map(([x, y]) => [x, y, NAVES3D[diseno].z - .05]) : [[.6, .2, 2], [-.6, .2, 2]];
+  const frenoMat = new THREE.SpriteMaterial({ map: ctx.brillo, color: 0xff1a1a, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const frenos = fr.map(([x, y, z]) => { const sp = new THREE.Sprite(frenoMat); sp.position.set(x, y, z); sp.scale.setScalar(.45); cuerpo.add(sp); return sp; });
   // fuego de los propulsores: una sola nube de puntos
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(motores.flatMap(m => [m.x, m.y, m.z + m.r * .3])), 3));
-  const fuego = new THREE.Points(fg, new THREE.PointsMaterial({ map: ctx.brillo, color: FORMAS[diseno].azul ? 0x8ad0ff : 0xffa050, size: 1.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const fuego = new THREE.Points(fg, new THREE.PointsMaterial({ map: ctx.brillo, color: colFlama.clone().lerp(new THREE.Color(1, 1, 1), .4), size: 1.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   fuego.frustumCulled = false; cuerpo.add(fuego);
   // estela: planos cruzados por motor, fundidos en una malla que se estira hacia atrás
   const zMed = motores.reduce((a, m) => a + m.z, 0) / motores.length;
   const eg = motores.flatMap(m => { const a = new THREE.PlaneGeometry(m.r * 1.8, 1).rotateX(-Math.PI / 2).translate(m.x, m.y, .5), b = new THREE.PlaneGeometry(m.r * 1.8, 1).rotateX(-Math.PI / 2).rotateZ(Math.PI / 2).translate(m.x, m.y, .5); return [sinIndice(a), sinIndice(b)]; });
-  const estela = new THREE.Mesh(mergeGeometries(eg), new THREE.MeshBasicMaterial({ map: T.estela, color: FORMAS[diseno].azul ? 0x5aa8ff : 0xa080ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
+  const estela = new THREE.Mesh(mergeGeometries(eg), new THREE.MeshBasicMaterial({ map: T.estela, color: colFlama, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
   estela.position.z = zMed; estela.frustumCulled = false; cuerpo.add(estela);
-  // abanico de rayos morados de turbo (como en las carreras de tubo): planos finos en cono hacia atrás
-  {
-    const pl = [], cx = motores.reduce((a, m) => a + m.x, 0) / motores.length, cy = motores.reduce((a, m) => a + m.y, 0) / motores.length;
-    for (let i = 0; i < 28; i++) {
-      const g = new THREE.PlaneGeometry(.07 + Math.random() * .08, 1).rotateX(-Math.PI / 2).translate(0, 0, .5);
-      g.rotateX(-(.03 + Math.random() * .3)); g.rotateY((Math.random() - .5) * .9); g.rotateZ(Math.random() * Math.PI);
-      g.translate(cx + (Math.random() - .5) * .6, cy + (Math.random() - .5) * .3, 0); pl.push(sinIndice(g));
-    }
-    const ab = new THREE.Mesh(mergeGeometries(pl), new THREE.MeshBasicMaterial({ map: T.estela, color: 0x9a6aff, transparent: true, opacity: .0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false }));
-    ab.position.z = zMed + .2; ab.frustumCulled = false; cuerpo.add(ab); var abanico = ab;
-  }
+  var abanico = null;   // (se quitó el abanico de rayos de turbo: se veía como láseres hacia la cámara)
   // luces de posición
   const lp = new THREE.BufferGeometry(); lp.setAttribute('position', new THREE.BufferAttribute(new Float32Array([1.2, .3, -.3, -1.2, .3, -.3]), 3)); lp.setAttribute('color', new THREE.BufferAttribute(new Float32Array([.3, 1.6, .5, 1.6, .25, .3]), 3));
   const luces = new THREE.Points(lp, new THREE.PointsMaterial({ map: ctx.brillo, size: .55, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  luces.frustumCulled = false; cuerpo.add(luces);
-  g.userData = { cuerpo, fuego, estela, abanico, brasa: mats.brasa, motores, diseno, color: C[0], acento: C[3], mats, info: INFO[diseno] };
+  luces.frustumCulled = false; if (!modelo) cuerpo.add(luces);   // los modelos 3D ya traen sus luces pintadas
+  g.userData = { cuerpo, fuego, estela, abanico, niveles, nivel: 0, brasa: mats.brasa, motores, diseno, color: variante ? variante.colores[0] : C[0], acento: variante ? variante.colores[3] : C[3], mats, info: INFO[diseno], flamas, frenos, frenoMat, matL, matC, colFlama, freno: 0 };
   return g;
 }
 /* animación por cuadro: turbinas, fuego, estela y un leve vaivén */
 export function animarNave(n, dt, empuje, t, turbo = 0) {
   const u = n.userData;
-  u.abanico.scale.set(1 + turbo * .6, 1 + turbo * .6, 2 + empuje * 3 + turbo * 16); u.abanico.material.opacity = Math.min(1, .25 + empuje * .35 + turbo);
-  u.brasa.map.rotation += dt * (14 + empuje * 30);
-  u.fuego.material.size = .55 + empuje * .9;
-  u.estela.scale.z = 1.5 + empuje * 7;
   u.cuerpo.position.y = Math.sin(t * 6 + u.diseno.length) * .05;
   u.cuerpo.rotation.z = Math.sin(t * 2.3 + u.diseno.length) * .02;
+  if (u.nivel >= 2) return;          // muy lejos: sólo el destello de las toberas, sin animar nada más
+  u.brasa.map.rotation += dt * (14 + empuje * 30);
+  u.fuego.material.size = .3 + empuje * .5;
+  // flamas: corta en crucero, larga con empuje fuerte y turbo; parpadeo semi realista
+  const k = Math.min(1, Math.max(0, (empuje - .45) * 1.1 + turbo));
+  u.matL.opacity = Math.min(.85, k * .9); u.matC.opacity = 1 - k * .5;
+  for (const f of u.flamas.children) {
+    const r = f.userData.r, pa = .88 + Math.random() * .24;
+    const largo = r * (3 + empuje * 2.2 + turbo * 6) * pa, ancho = r * (2.1 + turbo * .6) * (.92 + Math.random() * .16);   // llamas, no rayos: ya no cruzan la pantalla
+    f.userData.l.scale.set(ancho, ancho, largo); f.userData.c.scale.set(ancho * .95, ancho * .95, r * (3.2 + empuje * 1.5) * pa);
+    f.userData.d.scale.setScalar(r * (1.9 + empuje * 1 + turbo * 2) * pa);
+  }
+  u.matL.map.offset.x = (Math.random() - .5) * .015;
+  // luces de freno
+  u.frenoMat.opacity = .35 + u.freno * .65; for (const sp of u.frenos) sp.scale.setScalar(.38 + u.freno * .5);
+  u.estela.scale.z = 1.2 + empuje * 3;
+}
+/* nivel de detalle de un rival según qué tan lejos está de la cámara (en metros):
+   0 = cerca (< 20 m): modelo completo y todos los efectos
+   1 = lejos (20–90 m): ≈6 000 triángulos, sin estela, fuego ni sombra
+   2 = muy lejos (90–170 m): ≈2 000 triángulos, sólo la llama corta y el brillo de las toberas
+   3 = a lo lejos (> 170 m): ≈300 triángulos y un solo destello por tobera, nada más */
+export function nivelNave(n, dist) {
+  const u = n.userData, nuevo = dist < 20 ? 0 : dist < 90 ? 1 : dist < 170 ? 2 : 3;
+  if (nuevo === u.nivel) return;
+  u.nivel = nuevo;
+  if (u.niveles) { u.niveles.a.visible = nuevo === 0; u.niveles.m.visible = nuevo === 1; u.niveles.b.visible = nuevo === 2; u.niveles.x.visible = nuevo === 3; }
+  u.fuego.visible = u.estela.visible = nuevo === 0;
+  for (const sp of u.frenos) sp.visible = nuevo < 2;
+  for (const f of u.flamas.children) { f.userData.l.visible = nuevo === 0; f.userData.c.visible = nuevo < 3; }
 }
 /* posiciones (en el mundo) de las toberas, para explosiones de turbo */
 export function toberasMundo(n, out = []) {

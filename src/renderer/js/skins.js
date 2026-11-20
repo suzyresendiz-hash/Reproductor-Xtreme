@@ -76,7 +76,7 @@ SKINS.xp = {
   name: 'Windows XP', drawer: 'right', card: 'linear-gradient(#0a5ce0 0 22%,#ece9d8 22%)',
   html: `
 <div class="xpw">
-  <header class="xp-tb" data-grab><span class="xp-ico">${ic('note')}</span><b>Reproductor XP</b>${CAPS('xp-caps')}</header>
+  <header class="xp-tb" data-grab><span class="xp-ico">${ic('note')}</span><b>Reproductor Xtreme</b>${CAPS('xp-caps')}</header>
   <div class="xp-main">
     <nav class="xp-nav">
       ${T('go:now', ic('play') + '<span>Reproduciendo</span>')}
@@ -570,7 +570,7 @@ SKINS.terminal = {
   name: 'Terminal', drawer: 'right', card: 'linear-gradient(#000 0 100%)',
   html: `
 <div class="tm">
-  <header class="tm-tb" data-grab><span>usuario@reproductor-xp: ~/música</span><span class="grow"></span>${T('mini', '[_]', '', 'Miniatura')}${T('min', '[-]', '', 'Minimizar')}${T('close', '[x]', '', 'Cerrar')}</header>
+  <header class="tm-tb" data-grab><span>usuario@reproductor-xtreme: ~/música</span><span class="grow"></span>${T('mini', '[_]', '', 'Miniatura')}${T('min', '[-]', '', 'Minimizar')}${T('close', '[x]', '', 'Cerrar')}</header>
   <div class="tm-screen">
     <pre class="tm-logo" data-grab>╔══════════════════════════════════════╗
 ║   R E P R O D U C T O R    X P   v3  ║
@@ -645,8 +645,7 @@ SKINS.tubo = {
   html: `
 <div class="tg">
   <header class="tg-top" data-grab>
-    <div class="tg-logo"><b>TUBO</b><i>GP</i><small>CAMPEONATO DE FÓRMULA SONORA</small></div>
-    <span class="tg-chev" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <div class="tg-logo"><img class="tg-logo-img" src="skins/tubogp/logo.webp" alt="Tubo GP" draggable="false"><small>CAMPEONATO DE FÓRMULA SONORA</small></div>
     <span class="grow"></span>
     ${B('min', 'minus', 'tg-cap', 'Minimizar')}${B('mini', 'mini', 'tg-cap', 'Miniatura')}${B('close', 'x', 'tg-cap x', 'Cerrar')}
   </header>
@@ -691,8 +690,16 @@ SKINS.tubo = {
 </div>`,
   init(el) {
     // el mapa del circuito: el punto rojo es la canción; tocar el mapa adelanta o regresa
-    const road = el.querySelector('.tg-road'), largo = road.getTotalLength(), pts = [];
-    for (let i = 0; i <= 240; i++) pts.push(road.getPointAtLength(largo * i / 240));
+    const road = el.querySelector('.tg-road'), pts = []; let largo = road.getTotalLength(), planoVisto = null;
+    const medir = () => { largo = road.getTotalLength(); pts.length = 0; for (let i = 0; i <= 240; i++) pts.push(road.getPointAtLength(largo * i / 240)); };
+    medir();
+    // el minimapa dibuja el trazado real del circuito en curso
+    const revisarPlano = () => {
+      const d = window.Scenes && Scenes.plano; if (!d || d === planoVisto) return; planoVisto = d;
+      el.querySelectorAll('.tg-road,.tg-done').forEach(p => p.setAttribute('d', d)); medir();
+      const g = el.querySelector('.tg-goal'); if (g) { g.setAttribute('x', pts[0].x - 6); g.setAttribute('y', pts[0].y - 2); }
+      const dn = el.querySelector('.tg-done'); if (dn) dn.style.strokeDasharray = largo;
+    };
     const svg = el.querySelector('.tg-map svg');
     svg.addEventListener('click', e => {
       const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
@@ -709,6 +716,7 @@ SKINS.tubo = {
       if (root.dataset.theme !== 'tubo') return;
       SKINS.tubo._raf = requestAnimationFrame(tick);
       if (window.CarreraFx && CarreraFx.libre) return;          // el HUD de la carrera no trabaja mientras estás en la selección
+      revisarPlano();
       const n = Player.now(), f = n.dur ? Math.min(1, n.pos / n.dur) : 0, a = Vis.audio || { level: 0, pulse: 0 };
       const me = en(f); el.querySelector('.tg-me').setAttribute('cx', me.x); el.querySelector('.tg-me').setAttribute('cy', me.y);
       done.style.strokeDashoffset = largo * (1 - f);
@@ -754,5 +762,121 @@ SKINS.tubo = {
       if (ban.dataset.t !== aviso) { ban.dataset.t = aviso; ban.dataset.k = tipo; ban.firstChild.textContent = aviso; ban.classList.remove('on'); if (aviso) { void ban.offsetWidth; ban.classList.add('on'); } }
     };
     SKINS.tubo._raf = requestAnimationFrame(tick);
+  }
+};
+
+/* ───────────────────────────── Rally 64: HUD de carreras de consola de 64 bits ───────────────────────────── */
+const RL_VEL = 'M10 92 C12 52 40 30 112 24';
+SKINS.rally = {
+  name: 'Rally 64', drawer: 'right', start: 'now', scene: 'rally',
+  card: 'linear-gradient(160deg,#5a8ae8 0 34%,#e8e8e8 34% 40%,#4a4c52 40% 78%,#d8261e 78%)',
+  html: `
+<div class="rl">
+  <header class="rl-top" data-grab>
+    <div class="rl-logo"><b>RALLY</b><i>64</i><small>TURBO · EDICIÓN SONORA</small></div>
+    <span class="grow"></span>
+    ${B('min', 'minus', 'rl-cap', 'Minimizar')}${B('mini', 'mini', 'rl-cap', 'Miniatura')}${B('close', 'x', 'rl-cap x', 'Cerrar')}
+  </header>
+  <div class="rl-tv">
+    ${SCR('rl-scr', 'data-scene="rally" data-over="no" data-vis-type="espectro"')}
+    <div class="rl-pages" data-slot="pages" data-pages="list,video,eq,opt">
+      <div class="rl-now" data-page="now">
+        <div class="rl-time"><b data-rl="tiempo">0'00"00</b><span class="rl-cash" data-rl="cash">$0</span></div>
+        <div class="rl-lap"><b data-rl="vuelta">0</b><i data-rl="vueltas">/3</i></div>
+        <div class="rl-map" title="Toca el circuito para ir a esa parte de la canción"><svg viewBox="-6 -6 112 112" aria-hidden="true"><polyline class="rl-road"/><g class="rl-dots"></g></svg></div>
+        <div class="rl-letra" data-letra><b data-show="letra"></b><i data-show="letra2"></i></div>
+        <div class="rl-pos"><b data-rl="pos">12</b><i>/12</i></div>
+        <div class="rl-gauge">
+          <svg viewBox="0 0 124 100" aria-hidden="true">
+            <defs><linearGradient id="rlGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#c81010"/><stop offset=".6" stop-color="#ff7a10"/><stop offset="1" stop-color="#ffe23a"/></linearGradient></defs>
+            <path class="rl-arc0" d="${RL_VEL}"/><path class="rl-arc" d="${RL_VEL}"/><polygon class="rl-aguja" points="-5,-9 5,-9 0,2"/>
+          </svg>
+          <div class="rl-nitro" title="Nitro: se enciende solo con los golpes fuertes de la música"><span class="rl-lata"></span><b data-rl="nitro">1</b></div>
+          <div class="rl-gear"><b data-rl="marcha">1</b></div>
+          <div class="rl-speed"><b data-rl="vel">0</b><small>MPH</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="rl-banner" aria-hidden="true"><b></b></div>
+  </div>
+  <footer class="rl-deck">
+    <div class="rl-title"><span data-marquee><span></span></span><em data-show="time2"></em></div>
+    <div class="rl-seek"><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"></div>
+    <nav class="rl-nav">
+      ${T('go:now', 'CARRERA', 'rl-tab', 'Carrera')}${T('go:list', 'BIBLIOTECA', 'rl-tab', 'Biblioteca')}${T('go:eq', 'ECUALIZADOR', 'rl-tab', 'Ecualizador')}${T('go:video', 'VIDEOS', 'rl-tab', 'Videos')}${T('go:opt', 'OPCIONES', 'rl-tab', 'Opciones')}
+    </nav>
+    <div class="rl-pad">
+      <div class="rl-c">${B('prev', 'prev', 'rl-cb', 'Anterior')}${B('next', 'next', 'rl-cb', 'Siguiente')}${B('shuffle', 'shuf', 'rl-cb', 'Aleatorio')}${B('repeat', 'rep', 'rl-cb', 'Repetir')}</div>
+      ${B('stop', 'stop', 'rl-bb', 'Detener')}${B('play', 'play', 'rl-ab', 'Reproducir')}
+      <div class="rl-side">${B('open', 'eject', 'rl-sb', 'Abrir archivos')}${B('full', 'full', 'rl-sb', 'Pantalla completa')}<input type="range" class="rng rl-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen"></div>
+    </div>
+  </footer>
+</div>`,
+  mini: `
+<div class="rlm" data-grab>
+  <div class="rl-pos rlm-pos"><b data-rl="pos">12</b><i>/12</i></div>
+  <div class="rlm-mid"><div class="rl-title"><span data-marquee><span></span></span><em data-show="time2"></em></div></div>
+  <div class="rlm-ctl">${B('prev', 'prev', 'rl-cb', 'Anterior')}${B('play', 'play', 'rl-ab', 'Reproducir')}${B('next', 'next', 'rl-cb', 'Siguiente')}${B('normal', 'restore', 'rl-cap', 'Volver')}</div>
+</div>`,
+  init(el) {
+    const svg = el.querySelector('.rl-map svg'), road = el.querySelector('.rl-road'), dots = el.querySelector('.rl-dots');
+    const arc = el.querySelector('.rl-arc'), aguja = el.querySelector('.rl-aguja'), largo = arc.getTotalLength();
+    arc.style.strokeDasharray = largo;
+    let trazoListo = false, vel = 0, pts = [];
+    const ns = 'http://www.w3.org/2000/svg';
+    for (let i = 0; i < 12; i++) { const c = document.createElementNS(ns, 'circle'); c.setAttribute('r', i === 11 ? 4.6 : 3.4); c.setAttribute('class', i === 11 ? 'yo' : ''); dots.appendChild(c); }
+    svg.addEventListener('click', e => {
+      if (!pts.length) return;
+      const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      let m = 0, d = 1e9; pts.forEach((r, i) => { const dd = (r[0] - q.x) ** 2 + (r[1] - q.y) ** 2; if (dd < d) { d = dd; m = i; } });
+      // el mapa es una vuelta; se va a la misma parte de la vuelta en curso
+      const n = Player.now(), f = n.dur ? n.pos / n.dur : 0, nv = (Scenes.carrera && Scenes.carrera.vueltas) || 3, v = Math.min(nv - 1, Math.floor(f * nv));
+      Player.seekFrac(Math.min(.99, (v + m / pts.length) / nv));
+    });
+    const p2 = n => String(Math.floor(n)).padStart(2, '0');
+    let ultAviso = 0, ultPos = 12, ultIdx = -1;
+    cancelAnimationFrame(SKINS.rally._raf);
+    const tick = () => {
+      if (root.dataset.theme !== 'rally') return;
+      SKINS.rally._raf = requestAnimationFrame(tick);
+      const n = Player.now(), car = window.Scenes && setting('scene') === 'rally' ? Scenes.carrera : null, a = Vis.audio || { level: 0, pulse: 0 };
+      const ok = car && car.trazo && car.puntos;
+      if (ok && !trazoListo && car.trazo.length) { pts = car.trazo.map(([x, y]) => [x * 100, y * 100]); road.setAttribute('points', pts.map(p => p.join(',')).join(' ')); trazoListo = true; }
+      if (ok) dots.querySelectorAll('circle').forEach((c, i) => { const p = car.puntos[i]; if (!p) return; c.setAttribute('cx', (p.x * 100).toFixed(1)); c.setAttribute('cy', (p.y * 100).toFixed(1)); });
+      const t = ok ? car.tiempo : (n.pos || 0);
+      vel += ((ok ? car.vel : n.playing ? 60 + a.level * 80 : 0) - vel) * .2;
+      const txt = {
+        tiempo: `${Math.floor(t / 60)}'${p2(t % 60)}"${p2((t * 100) % 100)}`,
+        vuelta: String(ok ? (car.tiempo > 0 ? car.vuelta : 0) : Math.min(3, Math.floor((n.dur ? n.pos / n.dur : 0) * 3) + 1)),
+        pos: String(ok ? car.pos : 12), vel: String(Math.round(vel)), nitro: String(ok ? car.nitro : 0),
+        marcha: String(ok ? car.marcha : 1), vueltas: '/' + (ok ? car.vueltas : 3), cash: '$' + (ok ? car.cash : 0).toLocaleString('en-US')
+      };
+      document.querySelectorAll('[data-rl]').forEach(x => { const k = x.dataset.rl; if (txt[k] != null && x.textContent !== txt[k]) x.textContent = txt[k]; });
+      const k = Math.min(1, vel / 160);
+      arc.style.strokeDashoffset = largo * (1 - k);
+      const pt = arc.getPointAtLength(largo * k); aguja.setAttribute('transform', `translate(${pt.x.toFixed(1)},${(pt.y - 8).toFixed(1)})`);
+      el.querySelector('.rl-gauge').classList.toggle('nitro', !!(ok && car.enNitro));
+      // posición: cuando subes de lugar, el número brinca
+      const pe = el.querySelector('.rl-pos');
+      if (ok && car.pos < ultPos && ultIdx === n.index) { pe.classList.remove('sube'); void pe.offsetWidth; pe.classList.add('sube'); }
+      if (ok) { ultPos = car.pos; ultIdx = n.index; }
+      // letreros grandes: cuenta regresiva, vueltas, nitro, dinero y meta
+      let aviso = '', tipo = '';
+      if (ok && n.playing !== false) {
+        if (car.cuenta) { aviso = car.cuenta; tipo = car.cuenta === 'GO!' ? 'go' : 'cuenta'; }
+        else if (car.final) { aviso = car.pos === 1 ? '¡GANASTE!' : 'META'; tipo = 'meta'; }
+        else if (car.avisoN !== ultAviso && car.aviso) { SKINS.rally._av = { txt: car.aviso, k: car.avisoK, t: performance.now() }; }
+        if (!aviso && car.vuelta > 1 && car.prog != null) {
+          const fl = car.prog * car.vueltas - (car.vuelta - 1);
+          if (fl >= 0 && fl < .025) { aviso = car.vuelta === car.vueltas ? 'ÚLTIMA VUELTA' : 'VUELTA ' + car.vuelta; tipo = 'vuelta'; }
+        }
+        ultAviso = car.avisoN;
+        const av = SKINS.rally._av;
+        if (!aviso && av && performance.now() - av.t < 1500) { aviso = av.txt; tipo = av.k; }
+      }
+      const ban = el.querySelector('.rl-banner');
+      if (ban.dataset.t !== aviso) { ban.dataset.t = aviso; ban.dataset.k = tipo; ban.firstChild.textContent = aviso; ban.classList.remove('on'); if (aviso) { void ban.offsetWidth; ban.classList.add('on'); } }
+    };
+    SKINS.rally._raf = requestAnimationFrame(tick);
   }
 };

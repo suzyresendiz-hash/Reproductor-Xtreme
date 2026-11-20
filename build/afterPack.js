@@ -1,4 +1,4 @@
-// Pone el icono y la información (nombre, versión) dentro de ReproductorXP.exe
+// Pone el icono y la información (nombre, versión) dentro de ReproductorXtreme.exe
 const fs = require('fs');
 const path = require('path');
 
@@ -17,8 +17,8 @@ exports.default = async function (ctx) {
   vi.setFileVersion(...version);
   vi.setProductVersion(...version);
   vi.setStringValues({ lang: 1033, codepage: 1200 }, {
-    FileDescription: 'Reproductor XP', ProductName: 'Reproductor XP', CompanyName: 'Reproductor XP',
-    InternalName: 'ReproductorXP', OriginalFilename: 'ReproductorXP.exe', LegalCopyright: ''
+    FileDescription: 'Reproductor Xtreme', ProductName: 'Reproductor Xtreme', CompanyName: 'Idea por DRPIELZ',
+    InternalName: 'ReproductorXtreme', OriginalFilename: 'ReproductorXtreme.exe', LegalCopyright: 'Código hecho por Claude · Idea por DRPIELZ'
   });
   vi.outputToResourceEntries(res.entries);
   res.outputResource(exe);

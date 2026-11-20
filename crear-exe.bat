@@ -17,7 +17,7 @@ echo Creando el programa...
 call npm run dist
 if errorlevel 1 goto error
 echo.
-echo Listo. El programa esta en dist\ReproductorXP.exe
+echo Listo. El programa esta en dist\ReproductorXtreme.exe
 goto fin
 :error
 echo.

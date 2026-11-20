@@ -1,5 +1,5 @@
 'use strict';
-const ESCENAS_OK = ['tubo', 'paseo'];
+const ESCENAS_OK = ['tubo', 'paseo', 'rally'];
 /* =============================================================================
    Motor de temas.
    Cada tema (skins.js) es una plantilla HTML con su propia forma. Los botones
@@ -57,6 +57,16 @@ function renderSkin(id) {
   const vault = $('vault');
   PANELS.forEach(p => { const el = $('pn-' + p); el.hidden = false; vault.append(el); });
   $('skin').innerHTML = s.html;
+  // botón de maximizar junto a cada botón de minimizar del tema (con el mismo estilo que sus hermanos)
+  $('skin').querySelectorAll('[data-act="min"]').forEach(b => {
+    if (b.parentNode.querySelector('[data-act="max"]')) return;
+    const m = b.cloneNode(true); m.dataset.act = 'max'; m.title = 'Maximizar'; m.setAttribute('aria-label', 'Maximizar');
+    const u = m.querySelector('use'); if (u) u.setAttribute('href', '#i-square'); else if (m.textContent.trim()) m.textContent = m.textContent.includes('[') ? '[□]' : '□';
+    // semáforo de Mac: maximizar es el verde (como en macOS) y la miniatura pasa a azul
+    if (m.classList.contains('l-y')) { m.classList.replace('l-y', 'l-g'); b.parentNode.querySelectorAll('[data-act="mini"].l-g').forEach(x => x.classList.replace('l-g', 'l-b')); }
+    b.after(m);
+  });
+  pintarMax();
   botonVideos($('skin'));
   $('mini').innerHTML = s.mini || MINI_GENERIC;
   $('stage').className = 'pass dw-' + (s.drawer || 'right');
@@ -146,12 +156,50 @@ function markNav() {
 }
 
 /* ======================= Tamaño de la ventana ======================= */
-let fitT = 0;
+let fitT = 0, maxInfo = null;
+/* maximizada: el tema se agranda lo más que cabe y queda al centro, con su fondo detrás */
+function layoutMax() {
+  const st = $('stage'); st.style.left = st.style.top = '0px';
+  const r = st.getBoundingClientRect(), sw = r.width, sh = r.height;
+  if (!sw || !sh) return;
+  const z = Math.min(2.5, Math.max(.5, Math.min(maxInfo.w / sw, maxInfo.h / sh) * .96));
+  if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
+  st.style.left = Math.max(0, (maxInfo.w / zoom - sw) / 2) + 'px';
+  st.style.top = Math.max(0, (maxInfo.h / zoom - sh) / 2) + 'px';
+}
+function pintarMax() {
+  document.querySelectorAll('[data-act="max"]').forEach(b => {
+    b.title = maxInfo ? 'Restaurar tamaño' : 'Maximizar'; b.setAttribute('aria-label', b.title);
+    const u = b.querySelector('use'); if (u) u.setAttribute('href', maxInfo ? '#i-restore' : '#i-square');
+  });
+}
+function ponerMax(info) {
+  maxInfo = info || null;
+  root.dataset.max = maxInfo ? '1' : '0';
+  if (!maxInfo) { const st = $('stage'); st.style.left = st.style.top = ''; zoom = setting('zoom'); if (XP) XP.win.zoom(zoom); }
+  pintarMax(); fitSoon();
+}
+/* agarradera de la esquina: arrastrarla agranda o achica todo el tema */
+function iniciarAgarradera() {
+  const g = document.createElement('div'); g.id = 'grip'; g.title = 'Arrastra para cambiar el tamaño · doble clic: tamaño normal';
+  $('stage').append(g);
+  g.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !XP || maxInfo) return;
+    e.preventDefault(); e.stopPropagation();
+    try { g.setPointerCapture(e.pointerId); } catch (er) {}
+    g.classList.add('on'); XP.win.resize(true, zoom);
+    const fin = () => { g.classList.remove('on'); XP.win.resize(false); g.removeEventListener('pointerup', fin); g.removeEventListener('lostpointercapture', fin); setting('zoom', zoom); syncZoomOpt(); fitSoon(); };
+    g.addEventListener('pointerup', fin); g.addEventListener('lostpointercapture', fin);
+  });
+  g.addEventListener('dblclick', e => { e.stopPropagation(); if (!maxInfo) setZoom(1); syncZoomOpt(); });
+}
+function syncZoomOpt() { const z = $('zoom'); if (z) { z.value = Math.round(setting('zoom') * 100); paintRange(z); $('zoomO').textContent = z.value + '%'; } }
 function fitSoon() { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(() => requestAnimationFrame(fitNow)); }
 function fitNow() {
   if (!XP) return;
   const m = root.dataset.mode;
   if (m === 'full') return;
+  if (m === 'normal' && maxInfo) return layoutMax();
   const el = m === 'mini' ? $('mini') : $('stage');
   const r = el.getBoundingClientRect();
   XP.win.fit(Math.ceil(r.width * zoom), Math.ceil(r.height * zoom), m);
@@ -269,6 +317,7 @@ function act(a, el, e) {
     case 'launch-sp': return Spot.launch(false);
     case 'close-drawer': return openDrawer(null);
     case 'min': return XP && XP.win.min();
+    case 'max': return XP && XP.win.max('toggle');
     case 'close': return XP ? XP.win.quit() : window.close();
     case 'mini': return XP && XP.win.mode('mini');
     case 'normal': return XP && XP.win.mode('normal');
@@ -333,6 +382,7 @@ function wireEvents() {
     if (e.target.closest('button, input, select, [data-act], .panel, [data-knob]')) return;
     if (m === 'mini') return XP && XP.win.mode('normal');
     if (e.target.closest('.scr, canvas[data-vis]')) return XP && XP.win.mode('full');
+    if (e.target.closest('[data-grab]') && !e.target.closest('#grip')) return XP && XP.win.max('toggle');   // doble clic en la barra de título: maximizar o restaurar
   });
   document.addEventListener('contextmenu', e => { if (e.target.closest('input, textarea, .plist')) return; e.preventDefault(); if (XP) XP.win.menu(); });
 }
@@ -398,6 +448,7 @@ function applyDesk() {
   else if (def && def[1] === 'image') { const im = setting('bgImage'); css = im ? `center/cover no-repeat url("${im.url}")` : null; }
   else if (def) css = def[1];
   if (css) d.style.setProperty('--desk-bg', css); else d.style.removeProperty('--desk-bg');
+  if (css) root.style.setProperty('--desk-max', css); else root.style.removeProperty('--desk-max');
   fitSoon();
 }
 function syncListOpts() { $('lShuf').checked = !!setting('shuffle'); $('lRep').value = setting('repeat'); }
@@ -413,7 +464,21 @@ function buildOptions() {
   if (!['ninguna', ...ESCENAS_OK].includes(setting('scene'))) setting('scene', 'ninguna');
   if (setting('vt') !== 'espectro') setting('vt', 'espectro');
   if (!['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].includes(setting('pNave'))) setting('pNave', 'delta');   // la flota ahora son tus 7 modelos
-  bind('scene', 'scene', 'value', () => anunciarEscena()); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
+  bind('scene', 'scene', 'value', () => anunciarEscena());
+  // al abrir el programa se precarga la escena 3D elegida (modelos, texturas y shaders) sin dibujarla
+  // la pantalla de arranque muestra cada paso; al terminar se abre el reproductor
+  const avisar = (p, t) => { try { xp.carga && xp.carga(p, t); } catch (e) {} };
+  const listo = () => { try { xp.listo && xp.listo(); } catch (e) {} };
+  avisar(40, 'Interfaz lista');
+  (function precargaInicial(intentos) {
+    if (window.Scenes && Scenes.precargar) {
+      const sc = setting('scene');
+      if (!ESCENAS_OK.includes(sc)) { avisar(100, 'Listo'); setTimeout(listo, 200); return; }
+      avisar(50, sc === 'tubo' ? 'Cargando las naves…' : sc === 'rally' ? 'Cargando los coches…' : 'Cargando el paseo…');
+      Scenes.precargar(sc, null, avisar).then(listo, listo);
+    } else if (intentos > 0) setTimeout(() => precargaInicial(intentos - 1), 200);
+    else listo();
+  })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   const paseoCambio = () => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }, true); };
   bind('aMapa', 'aMapa', 'value', paseoCambio); bind('aClima', 'aClima', 'value', paseoCambio); bind('aHora', 'aHora', 'value', paseoCambio);
@@ -458,7 +523,7 @@ function anunciarEscena() {
   clearTimeout(escenaT); escenaT = setTimeout(() => f.classList.remove('on'), 1800);
   if (root.dataset.mode !== 'full') toast('Escena: ' + nombre);
 }
-function setZoom(z) { zoom = clamp(z, .6, 2); setting('zoom', zoom); if (XP) XP.win.zoom(zoom); fitSoon(); }
+function setZoom(z) { z = clamp(z, .5, 2.5); setting('zoom', z); if (maxInfo) return; zoom = z; if (XP) XP.win.zoom(zoom); fitSoon(); }
 
 /* ======================= Teclado ======================= */
 function wireKeys() {
@@ -524,6 +589,7 @@ function wireDrop() {
   let saved = {};
   if (XP) { try { saved = await XP.store.all(); } catch (e) {} }
   App.settings = Object.assign({}, saved.settings || {});
+  if (App.settings.pMundo && !['auto', 'neo', 'factory', 'underwater', 'space', 'mega', 'fabrica', 'ciudad', 'nocturna', 'futurista', 'bosque', 'espacio', 'aero', 'aeronoche', 'evil', 'marino', 'montana'].includes(App.settings.pMundo)) App.settings.pMundo = 'auto';
   zoom = setting('zoom');
   if (XP) {
     XP.win.zoom(zoom);
@@ -534,7 +600,7 @@ function wireDrop() {
   }
   Engine.init();
   Engine.setVolume(setting('vol') / 100); Engine.setMuted(setting('muted'));
-  buildEq(); buildOptions(); wireEvents(); wireKeys(); wireDrop(); Player.wireList(); Carpetas.init(); Videos.init();
+  buildEq(); buildOptions(); iniciarAgarradera(); wireEvents(); wireKeys(); wireDrop(); Player.wireList(); Carpetas.init(); Videos.init();
   applyDesk();
   renderSkin(setting('theme'));
   Player.restore(saved.playlist, saved.resume);
@@ -543,12 +609,14 @@ function wireDrop() {
   setInterval(refresh, 200);
   if (XP) {
     XP.onMode(m => { root.dataset.mode = m; lastArt = undefined; refresh(); fitSoon(); });
+    XP.onMax(ponerMax);
+    XP.onZoomLive(z => { zoom = z; fitNow(); });
     XP.onCmd(c => ({ toggle: Player.toggle, next: Player.next, prev: Player.prev, config: () => openPanel('opt'), biblioteca: () => openPanel('list'), videos: () => openPanel('video') })[c]?.());
     XP.onFiles(f => Player.add(f, true));
     XP.onMiniTop(v => { setting('miniTop', v); $('miniTop').checked = v; });
     const r = await XP.ready();
     root.dataset.mode = r.mode || 'normal';
-    $('about').textContent = `Reproductor XP ${r.version} · Tus ajustes y tu lista se guardan solos.`;
+    $('about').textContent = `Reproductor Xtreme ${r.version} · Código hecho por Claude · Idea por DRPIELZ · Tus ajustes y tu lista se guardan solos.`;
     if (r.files && r.files.length) Player.add(r.files, true);
   }
 })();

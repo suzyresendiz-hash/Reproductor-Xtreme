@@ -68,6 +68,14 @@ function ensuciar(cv, n, cuanto, tinte = [0, 0, 0], escalaU = 1, escalaV = 1) {
 /* ======================= Tubo de la pista ======================= */
 /* Un mosaico = 16 m de pista. x: a lo largo, y: alrededor (y=.5 es el piso). */
 export const PISO = { y0: .34, y1: .66 };
+/* tus texturas para el tubo (DRPIELZ): placa sci-fi del piso, fibra de carbono de los paneles
+   bajos, franja de precaución de las orillas y calcomanías. Se cargan una vez; si alguna falta,
+   el tubo usa el dibujo hecho por código. */
+const IMG = {};
+export const imagenesMapas = Promise.all(['placa-scifi', 'carbono', 'franja', 'calca-caution', 'calca-warning', 'calca-voltaje', 'calca-certificado'].map(k => new Promise(ok => {
+  const im = new Image(); im.onload = () => { IMG[k] = im; ok(); }; im.onerror = () => ok(); im.src = 'texturas/mapas/' + k + '.webp';
+})));
+const conImagenes = () => !!(IMG['placa-scifi'] && IMG.carbono && IMG.franja);
 function dibujarTubo(x, W, H, modo, alambre) {
   const y0 = H * PISO.y0, y1 = H * PISO.y1, alt = modo === 'alt', rug = modo === 'rug';
   const C = (col, a, r) => alt ? a : rug ? r : col;
@@ -89,6 +97,13 @@ function dibujarTubo(x, W, H, modo, alambre) {
   for (const [a, b] of [[0, H * .2], [H * .8, H]]) for (const xx of [0, W / 2]) { x.beginPath(); x.moveTo(xx, a); x.lineTo(xx + W / 2, b); x.moveTo(xx, b); x.lineTo(xx + W / 2, a); x.stroke(); }
   // --- piso de placas
   x.fillStyle = C('#5b6068', '#808080', 'rgb(0,150,90)'); x.fillRect(0, y0, W, y1 - y0);
+  const img = conImagenes();
+  if (img && !alt && !rug) {
+    // tu placa sci-fi en mosaico (cuatro a lo largo y dos de ancho), con un toque del color del mundo
+    const pz = W / 4, alto = (y1 - y0) / 2;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) x.drawImage(IMG['placa-scifi'], i * pz, y0 + j * alto, pz, alto);
+    x.globalCompositeOperation = 'soft-light'; x.fillStyle = alambre; x.globalAlpha = .35; x.fillRect(0, y0, W, y1 - y0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  } else if (!img || rug) {
   const placasX = 4, placasY = 4;
   for (let i = 0; i < placasX; i++) for (let j = 0; j < placasY; j++) {
     const px = i * W / placasX, py = y0 + j * (y1 - y0) / placasY, pw = W / placasX, ph = (y1 - y0) / placasY;
@@ -100,6 +115,7 @@ function dibujarTubo(x, W, H, modo, alambre) {
     }
     // dibujo antiderrapante
     if (!rug) { x.fillStyle = C('rgba(255,255,255,.06)', 'rgba(255,255,255,.12)', ''); for (let a = 0; a < pw - 20; a += 14) for (let b = 0; b < ph - 20; b += 14) x.fillRect(px + 12 + a + ((b / 14) % 2) * 7, py + 12 + b, 6, 2); }
+  }
   }
   // líneas de carril
   x.fillStyle = C('#e8e8e8', '#9a9a9a', 'rgb(0,170,0)');
@@ -114,6 +130,13 @@ function dibujarTubo(x, W, H, modo, alambre) {
   // paneles sólidos perforados junto al piso (en la pared baja)
   for (const [ya, yb] of [[y0 - 30 - 46, y0 - 30], [y1 + 30, y1 + 30 + 46]]) {
     x.fillStyle = C('#4a4e56', '#909090', 'rgb(0,120,200)'); x.fillRect(0, ya, W, yb - ya);
+    if (img && !alt && !rug) {
+      x.fillStyle = x.createPattern(IMG.carbono, 'repeat'); x.fillRect(0, ya, W, yb - ya);
+      // calcomanías de advertencia pegadas en algunos paneles
+      const calcas = ['calca-caution', 'calca-voltaje', 'calca-warning', 'calca-certificado'].filter(k => IMG[k]);
+      calcas.forEach((k, i) => { const im = IMG[k], h = (yb - ya) - 10, w = im.width * h / im.height, cx = 60 + i * 250 + (ya > y1 ? 120 : 0); x.drawImage(im, cx, ya + 5, w, h); });
+      continue;
+    }
     for (let i = 0; i < W; i += 128) {
       x.fillStyle = C('#2a2d33', '#505050', 'rgb(0,200,100)'); x.fillRect(i, ya, 3, yb - ya);
       for (let gx = i + 12; gx < i + 118; gx += 10) for (let gy = ya + 10; gy < yb - 8; gy += 10) { x.fillStyle = C('#1c1e22', '#303030', 'rgb(0,220,80)'); x.fillRect(gx, gy, 5, 5); }
@@ -133,6 +156,11 @@ function dibujarTubo(x, W, H, modo, alambre) {
   // franjas de peligro con bordillo
   for (const [ya, s] of [[y0 - 30, 1], [y1, -1]]) {
     x.fillStyle = C('#2a2d33', '#c0c0c0', 'rgb(0,80,240)'); x.fillRect(0, ya, W, 30);
+    if (img && !alt && !rug) {
+      x.save(); x.translate(0, ya + 4); x.fillStyle = x.createPattern(IMG.franja, 'repeat'); x.scale(.35, .35); x.fillRect(0, 0, W / .35, 22 / .35); x.restore();
+      x.fillStyle = '#d0d4da'; x.fillRect(0, s > 0 ? ya : ya + 26, W, 4);
+      continue;
+    }
     for (let i = -40; i < W + 40; i += 40) {
       x.fillStyle = C('#f2c018', '#b0b0b0', 'rgb(0,140,0)');
       x.beginPath(); x.moveTo(i, ya + 4); x.lineTo(i + 20, ya + 4); x.lineTo(i + 20 + 22 * s, ya + 26); x.lineTo(i + 22 * s, ya + 26); x.fill();
@@ -142,7 +170,7 @@ function dibujarTubo(x, W, H, modo, alambre) {
 }
 /* mundos: el alambre cambia de color */
 export function tuboTex(mundo, alambre, S = 1024) {
-  return una('tubo-' + mundo + S, () => {
+  return una('tubo-' + mundo + S + (conImagenes() ? '-img' : ''), () => {
     const W = S, H = S, k = S / 1024;
     const pintar = (cv, modo, al) => { const x = cv.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); dibujarTubo(x, 1024, 1024, modo, al); x.setTransform(1, 0, 0, 1, 0, 0); };
     const col = lienzo(W, H); pintar(col, 'col', alambre);
@@ -382,3 +410,58 @@ export function roca() {
 }
 
 export const util = { fbm, ruido, lienzo, tex };
+
+/* ======================= Tubo del remake (5 circuitos) =======================
+   Vidrio arriba (transparente: se ve el escenario), barandales delgados, piso de rejilla
+   metálica con tiras de neón en las orillas y una banda de chevrones iluminados abajo de cada
+   pared. Los colores salen del estilo de cada circuito. Devuelve también el mapa de brillo
+   (emissive) para que el neón y los chevrones se vean encendidos. */
+export function tuboRemake(clave, E, S = 1024) {
+  return una('tuboR-' + clave + S, () => {
+    const W = S, H = S, k = S / 1024, y0 = H * PISO.y0, y1 = H * PISO.y1;
+    const col = lienzo(W, H), cx = col.getContext('2d');
+    const emi = lienzo(W, H), ex = emi.getContext('2d'); ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H);
+    const alt = lienzo(W, H), ax = alt.getContext('2d'); ax.fillStyle = '#808080'; ax.fillRect(0, 0, W, H);
+    const rug = lienzo(W, H), rx = rug.getContext('2d'); rx.fillStyle = 'rgb(255,140,170)'; rx.fillRect(0, 0, W, H);   // AO, rugosidad, metal
+    const banda = (y, h, c, e, a, r) => { cx.fillStyle = c; cx.fillRect(0, y, W, h); if (e) { ex.fillStyle = e; ex.fillRect(0, y, W, h); } if (a) { ax.fillStyle = a; ax.fillRect(0, y, W, h); } if (r) { rx.fillStyle = r; rx.fillRect(0, y, W, h); } };
+    // --- piso de rejilla
+    banda(y0, y1 - y0, E.piso, null, '#707070', 'rgb(255,195,140)');   // rejilla mate: sin reflejos en placas grandes
+    const paso = 30 * k, grueso = 6 * k;
+    cx.fillStyle = '#07090c'; ax.fillStyle = '#383838';
+    for (let x = 0; x < W; x += paso) for (let y = y0; y < y1 - paso * .5; y += paso) { cx.fillRect(x + grueso, y + grueso, paso - grueso, paso - grueso); ax.fillRect(x + grueso, y + grueso, paso - grueso, paso - grueso); }
+    // brillo del metal en los travesaños y uniones de las placas
+    cx.fillStyle = 'rgba(255,255,255,.07)'; for (let x = 0; x < W; x += paso) cx.fillRect(x, y0, 2 * k, y1 - y0);
+    cx.fillStyle = '#2c3038'; for (let x = 0; x < W; x += W / 4) { cx.fillRect(x, y0, 5 * k, y1 - y0); ax.fillStyle = '#a0a0a0'; ax.fillRect(x, y0, 5 * k, y1 - y0); }
+    // líneas de carril (discontinuas) y tiras de neón en las orillas del piso
+    cx.fillStyle = '#d8dce2';
+    for (const f of [1 / 3, 2 / 3]) for (let x = 0; x < W; x += W / 4) { cx.fillRect(x + 20 * k, y0 + (y1 - y0) * f - 3 * k, W / 8, 6 * k); }
+    for (const y of [y0 + 4 * k, y1 - 12 * k]) { cx.fillStyle = E.neon; cx.fillRect(0, y, W, 8 * k); ex.fillStyle = E.neon; ex.fillRect(0, y, W, 8 * k); }
+    // --- bordillos con tira de luz
+    for (const y of [y0 - 30 * k, y1]) { banda(y, 30 * k, '#2a2e36', null, '#c0c0c0', 'rgb(255,90,240)'); cx.fillStyle = E.neon; cx.fillRect(0, y + 11 * k, W, 8 * k); ex.fillStyle = E.neon; ex.fillRect(0, y + 11 * k, W, 8 * k); }
+    // --- banda de chevrones iluminados en la parte baja de cada pared
+    const hb = 70 * k;
+    for (const [y, sg] of [[y0 - 30 * k - hb, 1], [y1 + 30 * k, -1]]) {
+      banda(y, hb, '#101216', null, '#909090', 'rgb(255,110,180)');
+      cx.fillStyle = '#3a3e46'; cx.fillRect(0, y, W, 3 * k); cx.fillRect(0, y + hb - 3 * k, W, 3 * k);
+      // grupos de tres chevrones con un espacio entre grupos (como las señales de la pista)
+      const n = 16, w = W / n;
+      for (let i = 0; i < n; i++) {
+        if (i % 4 === 3) continue;
+        const c = Math.floor(i / 4) % 2 ? E.chev2 : E.chev, x = i * w + w * .2, m = y + hb / 2, a = hb * .26;
+        for (const ctx of [cx, ex]) {
+          ctx.fillStyle = c; ctx.beginPath();
+          ctx.moveTo(x, m - a); ctx.lineTo(x + w * .3, m - a); ctx.lineTo(x + w * .62, m); ctx.lineTo(x + w * .3, m + a); ctx.lineTo(x, m + a); ctx.lineTo(x + w * .32, m); ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+    // --- arriba: vidrio (transparente) con barandales delgados y una línea de luz en el techo
+    const riel = (y, h) => { cx.fillStyle = '#8a929e'; cx.fillRect(0, y, W, h); cx.fillStyle = '#c8d0da'; cx.fillRect(0, y, W, h * .35); ax.fillStyle = '#d0d0d0'; ax.fillRect(0, y, W, h); rx.fillStyle = 'rgb(255,70,255)'; rx.fillRect(0, y, W, h); };
+    for (const y of [y0 - 30 * k - hb - 8 * k, y1 + 30 * k + hb]) riel(y, 8 * k);
+    ex.globalAlpha = 1;
+    for (const f of [.1, .22, .78, .9]) riel(H * f, 5 * k);
+    for (const y of [0, H - 7 * k]) { cx.fillStyle = E.neon; cx.fillRect(0, y, W, 7 * k); ex.fillStyle = E.neon; ex.fillRect(0, y, W, 7 * k); }
+    // marcas de llantas sobre la rejilla
+    for (let i = 0; i < 10; i++) { const yy = y0 + (y1 - y0) * (.2 + Math.random() * .6), xx = Math.random() * W, l = 160 + Math.random() * 380; const g = cx.createLinearGradient(xx, 0, xx + l, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.5, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = g; cx.fillRect(xx, yy, l, 5 * k); }
+    return { map: tex(col), emissiveMap: tex(emi), normalMap: normalDe(alturas(alt), W, H, 3.5 * k), ormMap: tex(rug, { color: false }) };
+  });
+}

@@ -1,5 +1,5 @@
 /* =============================================================================
-   Claudengine · cinco circuitos nuevos
+   Claudengine 2.0 · cinco circuitos nuevos
    - Frutiger Aero: cielo azul brillante, burbujas de vidrio, colinas verdes,
      torres ecológicas de vidrio, árboles redondos y molinos de viento.
    - Frutiger Night: lo mismo de noche, con aurora boreal, burbujas que brillan
@@ -168,7 +168,7 @@ function frutiger(K, v) {
 }
 
 /* =========================== Bajo el agua =========================== */
-function marino(K, M) {
+export function marino(K, M) {
   const { D, rnd } = K, g = new THREE.Group(), N = M.agua.nivel, k = new THREE.Color(), dm = new THREE.Object3D();
   // superficie del mar (se ve desde arriba y desde abajo)
   const olas = (() => { const cv = util.lienzo(256, 256), x = cv.getContext('2d'), n = util.fbm(4, 4, 33), im = x.createImageData(256, 256), d = im.data; for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const v = n(i / 256, j / 256) * 255, o = (j * 256 + i) * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255; } x.putImageData(im, 0, 0); const t = util.tex(cv, { color: false }); t.repeat.set(40, 40); return t; })();

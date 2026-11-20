@@ -87,9 +87,21 @@ const CarreraFx = window.CarreraFx = (() => {
     const info = Scenes.MUNDOS_INFO || {}, claves = Object.keys(info), actual = Scenes.mundoClave;
     const fijo = setting('pMundo') && setting('pMundo') !== 'auto' ? setting('pMundo') : null;
     if (!elegido || !info[elegido]) elegido = fijo || claves[(claves.indexOf(actual) + 1) % claves.length] || claves[0];
-    return claves.map(k => { const m = info[k]; return `<button class="cfx-mapa${k === elegido ? ' sel' : ''}" data-m="${k}" style="--a:${m.arriba};--h:${m.horizonte};--s:${m.suelo};--l:${m.lampara}"><i class="cfx-vista"><u></u></i><b>${esc(m.nombre)}</b><small>${m.noche ? 'NOCHE' : 'DÍA'}</small></button>`; }).join('');
+    return claves.map(k => { const m = info[k]; return `<button class="cfx-mapa${k === elegido ? ' sel' : ''}" data-m="${k}" style="--a:${m.arriba};--h:${m.horizonte};--s:${m.suelo};--l:${m.lampara}"><i class="cfx-vista"${m.img ? ` style="background:url(${m.img}) center/cover"` : ''}>${m.img ? '' : '<u></u>'}</i><b>${esc(m.nombre)}</b><small>${m.noche ? 'NOCHE' : 'DÍA'}</small></button>`; }).join('');
   }
-  /* ---------- 0: espera (al abrir el programa o tras un Game Over) ---------- */
+  /* ---------- 0: demostración (al abrir el programa o tras un Game Over) ----------
+     Como al principio: el circuito ya cargado y las naves rodando despacio (sin música el ritmo
+     del pelotón es bajo). Sólo un letrero discreto; al sonar una canción arranca la carrera. */
+  function demo() {
+    limpiar(); corriendo = false; elegido = null;
+    const hay = (Player.now().count || 0) > 0;
+    mostrar('demo', `<div class="cfx-demo"><b>TUBO GP</b><small>${hay ? 'Reproduce una canción para empezar la carrera' : 'Elige una canción en la Biblioteca (2) para empezar'}</small></div>`);
+  }
+  function salirDemo() {
+    const m = Scenes.mundoClave; Scenes.elegirProximo(m); Scenes.arrancar(m); titulo(true);
+    if (root.dataset.page && root.dataset.page !== 'now' && typeof go === 'function') go('now');
+  }
+  /* ---------- espera con tarjetas de circuitos (ya no se usa al abrir) ---------- */
   function lobby() {
     limpiar(); corriendo = false; elegido = null;
     const hay = (Player.now().count || 0) > 0;
@@ -100,6 +112,8 @@ const CarreraFx = window.CarreraFx = (() => {
         <div class="cfx-pie"><button class="cfx-btn go" data-c="lobby"><i class="cfx-a">A</i>${hay ? '¡A CORRER!' : 'ELEGIR CANCIÓN'}<span class="cfx-flechas"><i>◀</i><i>▶</i>CIRCUITO</span></button><small class="cfx-auto cfx-lob"><i class="cfx-rueda"></i>${hay ? 'La carrera empieza cuando suene una canción' : 'Elige una canción en la Biblioteca (2) y comenzará la carrera'}</small></div>
       </div>`);
     motorFondo();
+    // la pista se arma detrás de la espera (sin dibujarse) para que la carrera arranque al instante
+    setTimeout(() => { if (fase === 'lobby' && window.Scenes && Scenes.precargar) Scenes.precargar('tubo', elegido); }, 400);
   }
   /* fondo de la espera: la turbina de una nave girando. Se dibuja en su propio hilo
      (motor-worker.js con OffscreenCanvas), separado de la interfaz, el visualizador y el 3D. */
@@ -139,7 +153,7 @@ const CarreraFx = window.CarreraFx = (() => {
   function gameOver() {
     limpiar(); corriendo = false;
     mostrar('gameover', `<div class="cfx-neon cfx-go"><b data-t="GAME OVER">GAME OVER</b><i>Carrera detenida</i></div>`);
-    luego(3200, () => { if (fase === 'gameover') lobby(); });
+    luego(3200, () => { if (fase === 'gameover') demo(); });
   }
   function mapas() {
     elegido = null; const tarjetas = tarjetasMapas();
@@ -200,7 +214,7 @@ const CarreraFx = window.CarreraFx = (() => {
   }
   function clic(e) {
     const m = e.target.closest('[data-m]');
-    if (m && (fase === 'mapas' || fase === 'lobby')) { elegido = m.dataset.m; el.querySelectorAll('.cfx-mapa').forEach(x => x.classList.toggle('sel', x === m)); return; }
+    if (m && (fase === 'mapas' || fase === 'lobby')) { elegido = m.dataset.m; if (window.Scenes && Scenes.precargar) setTimeout(() => Scenes.precargar('tubo', elegido), 60); el.querySelectorAll('.cfx-mapa').forEach(x => x.classList.toggle('sel', x === m)); return; }
     const b = e.target.closest('[data-c]'); if (!b) return;
     if (b.dataset.c === 'continuar' && fase === 'resultados') { limpiar(); mapas(); }
     else if (b.dataset.c === 'correr' && fase === 'mapas') correr();
@@ -210,11 +224,12 @@ const CarreraFx = window.CarreraFx = (() => {
     if (!fase || e.target.closest && e.target.closest('input,textarea,select')) return;
     if (root.dataset.mode !== 'full' && root.dataset.page && root.dataset.page !== 'now') return;   // con una lista abierta, las teclas son de la lista
     if (e.key === 'Enter' || e.key === ' ') {
-      if (fase === 'resultados') { limpiar(); mapas(); } else if (fase === 'mapas') correr(); else if (fase === 'lobby') botonLobby(); else return;
+      if (fase === 'resultados') { limpiar(); mapas(); } else if (fase === 'mapas') correr(); else if (fase === 'lobby' || fase === 'demo') botonLobby(); else return;
       e.preventDefault(); e.stopImmediatePropagation();
     } else if ((fase === 'mapas' || fase === 'lobby') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       const bs = [...el.querySelectorAll('.cfx-mapa')], i = bs.findIndex(x => x.dataset.m === elegido), j = (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length;
       elegido = bs[j].dataset.m; bs.forEach(x => x.classList.toggle('sel', x === bs[j])); e.preventDefault(); e.stopImmediatePropagation();
+      clearTimeout(SKINS._preT); SKINS._preT = setTimeout(() => { if (window.Scenes && Scenes.precargar) Scenes.precargar('tubo', elegido); }, 350);   // armar el circuito elegido mientras esperas
     }
   }, true);
 
@@ -232,8 +247,9 @@ const CarreraFx = window.CarreraFx = (() => {
     asegurar();
     const st = n.status || '', suena = n.playing;
     // espera: sin canción sonando y sin carrera en curso, la pista no se carga
-    if (!fase && !corriendo && !suena) { lobby(); ultClave = clave; return; }
+    if (!fase && !corriendo && !suena) { demo(); ultClave = clave; return; }
     if (fase === 'lobby') { ultClave = clave; if (suena) salirLobby(); return; }
+    if (fase === 'demo') { ultClave = clave; if (suena) salirDemo(); return; }
     if (fase === 'titulo' || (!fase && suena)) corriendo = true;
     // pausa: la carrera se congela; detenida: game over
     if (corriendo && (!fase || fase === 'pausa' || fase === 'reanuda')) {

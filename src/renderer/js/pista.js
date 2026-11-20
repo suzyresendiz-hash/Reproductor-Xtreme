@@ -18,9 +18,9 @@
    - Los mundos se construyen al visitarlos y se guardan; lo lejano usa piezas simples.
 ============================================================================= */
 import * as THREE from '../vendor/three.module.min.js';
-import { tuboTex, sueloTex, sueloLuces, metal, bocanada, util } from './texturas.js';
+import { tuboTex, tuboRemake, sueloTex, sueloLuces, metal, bocanada, util } from './texturas.js';
 import { MUNDOS, ORDEN_MUNDOS, CONSTRUIR } from './mundos.js';
-import { crearNave, animarNave, DISENOS, toberasMundo, INFO, VARIANTES } from './naves.js';
+import { crearNave, animarNave, nivelNave, DISENOS, toberasMundo, INFO, VARIANTES } from './naves.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearClima } from './clima.js';
 
@@ -119,19 +119,42 @@ export function crearChispas(n) {
   };
 }
 
+/* trazado de cada circuito del remake: radio con armónicos (nunca se cruza consigo mismo en planta),
+   alturas y tirabuzones propios */
+export const TRAZADOS = {
+  neo:        { n: 20, r: 420, sx: 1.25, sz: .85, h: [[2, 120, .4], [3, 70, 1.8], [5, 28, .2]], y: [[2, 30, 1.1], [3, 16, .3]], tb: [[.22, 1], [.6, -1]] },
+  factory:    { n: 22, r: 400, sx: 1.1, sz: 1.0, h: [[2, 150, 2.2], [3, 40, .7], [4, 34, 1.4]], y: [[1, 40, 0], [3, 22, 1.4]], tb: [[.35, 1], [.78, -1]] },
+  underwater: { n: 26, r: 420, sx: 1.0, sz: 1.0, h: [[3, 110, .9], [4, 46, 2.1], [6, 20, .4]], y: [[2, 34, .6], [5, 8, 1.2]], tb: [[.15, -1], [.45, 1], [.8, -1]] },
+  space:      { n: 22, r: 480, sx: 1.15, sz: .9, h: [[2, 90, 1.5], [3, 90, .2], [5, 26, 2.5]], y: [[2, 80, .3], [3, 34, 2.0]], tb: [[.12, 1], [.37, -1], [.62, 1], [.87, -1]] },
+  mega:       { n: 24, r: 440, sx: 1.5, sz: .7, h: [[2, 60, .1], [3, 50, 1.3], [4, 26, 2.6]], y: [[2, 40, 2.0], [4, 8, .9]], tb: [[.28, 1], [.71, 1]] }
+};
+const valido = m => ORDEN_MUNDOS.includes(m);
 export function crearPista(ctx) {
   const { c, Q, sprite, renderer, portada } = ctx;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 16 / 9, .2, 5200);
   const D = Q.densidad, SEG = Q.seg, R = 7;
 
   /* ---------- El circuito ---------- */
+  const pref0 = ctx.pref ? ctx.pref() : {};
+  const mundo0 = valido(ctx.mundoInicial) ? ctx.mundoInicial : valido(pref0.mundo) ? pref0.mundo : ORDEN_MUNDOS[Math.floor(Math.random() * ORDEN_MUNDOS.length)];
+  const M0 = MUNDOS[mundo0], TR = TRAZADOS[M0.trazado], REMAKE = !!M0.estilo, OSCURO = !!(M0.noche || M0.submarino);
   const ctrl = [];
-  for (let i = 0; i < 16; i++) {
+  if (TR) for (let i = 0; i < TR.n; i++) {
+    const a = i / TR.n * Math.PI * 2; let r = TR.r, y = 0;
+    for (const [k, am, f] of TR.h) r += am * Math.sin(k * a + f);
+    for (const [k, am, f] of TR.y) y += am * Math.sin(k * a + f);
+    ctrl.push(new THREE.Vector3(Math.cos(a) * r * TR.sx, y, Math.sin(a) * r * TR.sz));
+  } else for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2, rr = 380 + Math.sin(i * 2.3) * 120 + Math.cos(i * 1.1) * 40;
     ctrl.push(new THREE.Vector3(Math.cos(a) * rr, Math.sin(i * 1.7) * 46 + Math.cos(i * .9) * 22, Math.sin(a) * rr * .8));
   }
   const curva = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', .5);
   const L = curva.getLength(), marcos = curva.computeFrenetFrames(SEG, true);
+  /* tirabuzones: en tres tramos del circuito el piso da una vuelta completa alrededor del tubo;
+     todo (piso, bordillos, naves y cámaras) gira con él porque el marco del circuito gira */
+  const TIRABUZONES = TR ? TR.tb : [[.2, 1], [.53, -1], [.82, 1]], MEDIO = 75 / L;
+  const giroEn = u => { u = ((u % 1) + 1) % 1; let g = 0; for (const [c, sg] of TIRABUZONES) g += sg * Math.PI * 2 * sm(c - MEDIO, c + MEDIO, u); return g; };
+  const _n2 = new THREE.Vector3();
   const P = new THREE.Vector3(), Tg = new THREE.Vector3(), Nn = new THREE.Vector3(), Bn = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
   function marco(u) {
     u = ((u % 1) + 1) % 1;
@@ -140,6 +163,7 @@ export function crearPista(ctx) {
     Tg.copy(marcos.tangents[i]).lerp(marcos.tangents[j], k).normalize();
     Nn.copy(marcos.normals[i]).lerp(marcos.normals[j], k).normalize();
     Bn.copy(marcos.binormals[i]).lerp(marcos.binormals[j], k).normalize();
+    const g = giroEn(u); if (g) { const c = Math.cos(g), sn = Math.sin(g); _n2.copy(Nn).multiplyScalar(c).addScaledVector(Bn, sn); Bn.multiplyScalar(c).addScaledVector(Nn, -sn); Nn.copy(_n2); }
   }
   const enPared = (u, ang, rad, out) => { marco(u); return out.copy(P).addScaledVector(Nn, Math.cos(ang) * rad).addScaledVector(Bn, Math.sin(ang) * rad); };
   const muestras = []; for (let i = 0; i < 240; i++) muestras.push(curva.getPointAt(i / 240));
@@ -160,6 +184,24 @@ export function crearPista(ctx) {
 
   /* ---------- El tubo, partido en trozos para dibujar sólo lo visible ---------- */
   const tubeGeo = new THREE.TubeGeometry(curva, SEG, R, Q.radial, true);
+  { // torcer el tubo igual que el marco (los tirabuzones)
+    const pa = tubeGeo.attributes.position, na = tubeGeo.attributes.normal, P0 = new THREE.Vector3(), d = new THREE.Vector3();
+    for (let i = 0; i <= SEG; i++) {
+      const g = giroEn(i / SEG); if (!g) continue;
+      const c = Math.cos(g), sn = Math.sin(g), N0 = marcos.normals[i % SEG], B0 = marcos.binormals[i % SEG], T0 = marcos.tangents[i % SEG];
+      curva.getPointAt(i / SEG, P0);
+      for (let j = 0; j <= Q.radial; j++) {
+        const k = i * (Q.radial + 1) + j;
+        for (const [at, base] of [[pa, P0], [na, null]]) {
+          d.fromBufferAttribute(at, k); if (base) d.sub(base);
+          const a = d.dot(N0), b = d.dot(B0), t0 = d.dot(T0);
+          d.set(0, 0, 0).addScaledVector(N0, a * c - b * sn).addScaledVector(B0, a * sn + b * c).addScaledVector(T0, t0); if (base) d.add(base);
+          at.setXYZ(k, d.x, d.y, d.z);
+        }
+      }
+    }
+    pa.needsUpdate = na.needsUpdate = true;
+  }
   const tubeMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: .5, alphaToCoverage: Q.msaa > 0, metalness: 1, roughness: 1, envMapIntensity: .75, normalScale: new THREE.Vector2(.9, .9) });
   const tubeSombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: .5, side: THREE.DoubleSide });
   const NCH = 32, porTrozo = Math.ceil(SEG / NCH), idx = tubeGeo.index.array, tramos = [];
@@ -172,15 +214,30 @@ export function crearPista(ctx) {
     for (let s = a; s <= b; s += Math.max(1, Math.floor((b - a) / 8))) pts.push(curva.getPointAt(s / SEG));
     pts.forEach(p => centro.add(p)); centro.divideScalar(pts.length); pts.forEach(p => { rad = Math.max(rad, p.distanceTo(centro)); });
     g.boundingSphere = new THREE.Sphere(centro, rad + R + 2);
-    const m = new THREE.Mesh(g, tubeMat); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = !!Q.sombras; m.customDepthMaterial = tubeSombra;
+    const m = new THREE.Mesh(g, tubeMat); m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = !!Q.sombras && !REMAKE;   // tubo de vidrio: sólo las costillas dan sombra m.customDepthMaterial = tubeSombra;
     scene.add(m); tramos.push(m);
   }
+  /* vidrio del tubo (remake): una capa que sólo brilla en los bordes (efecto Fresnel) y con
+     reflejos que corren, encima de las paredes transparentes; no tapa la vista del escenario */
+  const vidrioMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    uniforms: { col: { value: new THREE.Color(0x6ad0ff) }, k: { value: .45 }, t: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec2 vU;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vU = uv; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 col; uniform float k, t; varying vec3 vN; varying vec3 vV; varying vec2 vU;
+      void main(){ float arriba = smoothstep(.255, .225, vU.y) + smoothstep(.745, .775, vU.y); if (arriba < .01) discard;
+        float f = pow(1. - abs(dot(vN, vV)), 2.5);
+        float vet = pow(.5 + .5 * sin(vU.x * 1400. + vU.y * 40. - t * 2.), 18.) * .35;
+        gl_FragColor = vec4(col * (f * .9 + .04 + vet * f) * k * arriba, 1.); }`
+  });
+  let lucesNeon = null;
+  if (REMAKE) for (const m of tramos) { const v = new THREE.Mesh(m.geometry, vidrioMat); v.matrixAutoUpdate = false; v.renderOrder = 3; v.castShadow = false; scene.add(v); }
 
   const metalTex = metal();
   const matMetal = new THREE.MeshStandardMaterial({ map: metalTex, metalness: .75, roughness: .45, envMapIntensity: 1 });
   for (const ang of [.9, -.9, 2.2, -2.2, Math.PI]) {
     const pts = []; for (let i = 0; i < 400; i++) pts.push(enPared(i / 400, ang, R + .9, new THREE.Vector3()));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), Math.round(SEG * .6), ang === Math.PI ? .55 : .3, 8, true), matMetal);
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), Math.round(SEG * .35), ang === Math.PI ? .55 : .3, 6, true), matMetal);   // (antes 62 mil triángulos; a lo lejos se ve igual)
     m.matrixAutoUpdate = false; m.castShadow = !!Q.sombras; scene.add(m);
   }
   /* Un InstancedMesh que recorre toda la pista se dibuja completo aunque casi todo quede
@@ -204,7 +261,7 @@ export function crearPista(ctx) {
     }
     im.dispose(); return out;
   }
-  const NF = Math.floor(L / 32), q = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), uno = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4();
+  const NF = Math.floor(L / (REMAKE ? 22 : 32)), q = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), uno = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4();
   const dm = new THREE.Object3D();
   /* marco de celosía: dos aros unidos por puntales en zigzag y rayos hacia la malla */
   const celosia = (() => {
@@ -222,8 +279,14 @@ export function crearPista(ctx) {
     for (const g of partes) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     return mergeGeometries(partes);
   })();
-  const marcosM = new THREE.InstancedMesh(celosia, matMetal, NF);
-  const lucesM = new THREE.InstancedMesh(new THREE.TorusGeometry(R + .2, .1, 4, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NF);
+  const costilla = REMAKE ? (() => {
+    const partes = [new THREE.TorusGeometry(R + .55, .42, 6, Q.radial + 8).toNonIndexed(), new THREE.TorusGeometry(R + 1.15, .22, 5, Q.radial + 8).toNonIndexed()];
+    for (let k = 0; k < 8; k++) { const g = new THREE.BoxGeometry(.5, 1.2, .9); g.translate(0, R + .9, 0); g.rotateZ(k / 8 * Math.PI * 2 + Math.PI / 8); partes.push(g.toNonIndexed()); }
+    for (const g of partes) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    return mergeGeometries(partes);
+  })() : null;
+  const marcosM = new THREE.InstancedMesh(costilla || celosia, matMetal, NF);
+  const lucesM = new THREE.InstancedMesh(new THREE.TorusGeometry(R + .2, REMAKE ? .14 : .1, 4, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NF);
   const lampM = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, .25, 3.4), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NF * 2);
   const lampPos = [];
   for (let i = 0; i < NF; i++) {
@@ -234,9 +297,12 @@ export function crearPista(ctx) {
       lampPos.push(enPared(uu, Math.PI, R - 1.2, new THREE.Vector3()));
     }
   }
+  /* (se quitaron los haces de luz de las lámparas: se veían como láseres en la vista) */
+  const conoMat = { uniforms: { col: { value: new THREE.Color() }, k: { value: 0 }, t: { value: 0 } } };
+
   marcosM.castShadow = !!Q.sombras;
   // de lejos el marco de celosía se ve sólo como sus dos aros, y el aro de luz con menos lados
-  const celosiaLejos = mergeGeometries([new THREE.TorusGeometry(R + .85, .2, 4, 18).toNonIndexed(), new THREE.TorusGeometry(R + 2.1, .26, 4, 18).toNonIndexed()]);
+  const celosiaLejos = REMAKE ? new THREE.TorusGeometry(R + .7, .45, 4, 18) : mergeGeometries([new THREE.TorusGeometry(R + .85, .2, 4, 18).toNonIndexed(), new THREE.TorusGeometry(R + 2.1, .26, 4, 18).toNonIndexed()]);
   scene.add(...trocear(marcosM, 5, celosiaLejos, 230), ...trocear(lucesM, 6, new THREE.TorusGeometry(R + .2, .1, 3, 20), 230), ...trocear(lampM, 10));
 
   /* ---------- Relieve de la pista: bordillos, tachas, refuerzos, flechas en curvas y pórticos ---------- */
@@ -248,6 +314,8 @@ export function crearPista(ctx) {
     return util.tex(cv);
   })();
   const matBord = new THREE.MeshStandardMaterial({ map: bordTex, roughness: .55, metalness: .3, side: THREE.DoubleSide });
+  // remake: bordillos de metal oscuro con un leve brillo del neón del circuito (en vez de rojo y blanco)
+  if (REMAKE) { matBord.map = null; matBord.color.set('#2c3038'); matBord.metalness = .8; matBord.roughness = .35; matBord.emissive.set(M0.estilo.neon).multiplyScalar(.18); }
   // barrido de un perfil a lo largo del circuito, partido en trozos para que se recorte lo que no se ve
   function barrido(perfil, angBase, desde, hasta, pasos) {
     const pos = [], uv = [], ind = [], nP = perfil.length, v3 = new THREE.Vector3();
@@ -353,7 +421,7 @@ export function crearPista(ctx) {
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), y = alturaSuelo(x, z); p.setY(i, y);
       const alto = sm(terr.base + 60, terr.base + terr.borde * .9, y);
-      k.copy(base).lerp(roca, sm(.1, .5, alto)).lerp(cima, sm(.62, .85, alto) * (M === MUNDOS.fabrica ? .5 : 1));
+      k.copy(base).lerp(roca, sm(.1, .5, alto)).lerp(cima, sm(.62, .85, alto) * (M === MUNDOS.fabrica || M.base === 'fabrica' ? .5 : 1));
       if (nieve) k.lerp(blanco, .55 + alto * .4);
       const v = .85 + fbmT(x * 3, z * 3) * .3; col.setXYZ(i, k.r * v, k.g * v, k.b * v);
     }
@@ -535,7 +603,8 @@ export function crearPista(ctx) {
     x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 246);
     return util.tex(cv, { rep: false });
   }
-  const anunciosTex = [texAnuncio('TUBO GP', '#c81e28'), texAnuncio('TURBO', '#1e58c8'), texAnuncio('XP RADIO', '#1a9a48')];
+  // anuncios junto al tubo con tus materiales: el logo de Tubo GP, el panel de neón y la rejilla cian
+  const anunciosTex = ['anuncio-logo', 'anuncio-neon', 'anuncio-rejilla'].map(n => { const t = new THREE.TextureLoader().load('texturas/mapas/' + n + '.webp'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
   const anuncios = [];
   for (let i = 0; i < 12; i++) {
     const u = (i + .3) / 12, ang = (i % 2 ? 1 : -1) * 1.15;
@@ -640,7 +709,9 @@ export function crearPista(ctx) {
   /* altura sobre el piso: lo que baja la nave + el piso que sube hacia las orillas + lo que baja el ala al inclinarse */
   const alturaNave = (n, giro = 0) => { const d = n.userData; return d.hb + .22 + d.hw * d.hw / (2 * R) + d.hw * Math.abs(Math.sin(giro)) + .06; };
   const naves = flota.map((f, i) => {
-    const n = crearNave(f.d, i, NUMS[i % NUMS.length], navesK, f.alt ? f.alt.colores : null);
+    // los rivales usan niveles de detalle y son un poco más chicos que tu nave (90 %)
+    const n = crearNave(f.d, i, NUMS[i % NUMS.length], navesK, f.alt ? f.alt.colores : null, i !== 0);
+    if (i !== 0) n.userData.cuerpo.scale.setScalar(.9);
     n.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     scene.add(n); medir(n);
     const inf = INFO[f.d];
@@ -653,6 +724,83 @@ export function crearPista(ctx) {
     };
   });
   const yo = naves[0], jugador = yo.nave, rivales = naves.slice(1);
+  const cargaTex = nombre => { const t = new THREE.TextureLoader().load('texturas/' + nombre + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  /* campo magnético bajo cada nave: franjas de energía suaves sobre el piso, del color de la nave
+     (sin anillos ni halo, para que no parezca un escudo) */
+  const franjasTex = cargaTex('franjas'); franjasTex.wrapS = franjasTex.wrapT = THREE.RepeatWrapping;
+  const campoVert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`;
+  const campoFrag = `uniform sampler2D tex; uniform vec3 col; uniform float t, k; varying vec2 vUv;
+    void main(){ vec2 c = vUv - .5; float d = length(c * 2.); float m = smoothstep(1., .3, d);
+      vec3 s1 = texture2D(tex, vec2(fract(vUv.y * .9 - t * .9), .12 + vUv.x * .76)).rgb;
+      vec3 s2 = texture2D(tex, vec2(fract(vUv.y * .6 + t * .55 + .3), .88 - vUv.x * .76)).rgb;
+      float lum = dot(s1 + s2, vec3(.333));
+      vec3 r = mix((s1 + s2) * .5, col * lum * 1.2, .65) + col * .05 * m;
+      gl_FragColor = vec4(r * m * m * (.22 + k * .35), 1.); }`;
+  for (const n of naves) {
+    const d = n.nave.userData, w = Math.min(.7, (d.hw * 1.1) / R), lg = d.largo * .65, NS = 20, NZ = 10, pos = [], uv = [], idx = [];
+    for (let iz = 0; iz <= NZ; iz++) for (let ia = 0; ia <= NS; ia++) { const ph = -w + 2 * w * ia / NS, z = -lg + 2 * lg * iz / NZ; pos.push((R - .07) * Math.sin(ph), (R - .07) * Math.cos(ph), z); uv.push(ia / NS, iz / NZ); }
+    for (let iz = 0; iz < NZ; iz++) for (let ia = 0; ia < NS; ia++) { const a = iz * (NS + 1) + ia; idx.push(a, a + 1, a + NS + 1, a + 1, a + NS + 2, a + NS + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const mat = new THREE.ShaderMaterial({ uniforms: { tex: { value: franjasTex }, col: { value: new THREE.Color(d.acento).lerp(d.colFlama || new THREE.Color(1, 1, 1), .5) }, t: { value: Math.random() * 9 }, k: { value: .3 } }, vertexShader: campoVert, fragmentShader: campoFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const campo = new THREE.Mesh(g, mat); campo.matrixAutoUpdate = false; campo.frustumCulled = false; campo.renderOrder = 2; scene.add(campo); n.campo = campo;
+  }
+  const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3();
+  function ponerCampo(n, dt, au) {
+    const c = n.campo; c.visible = n.nave.visible && n.nave.userData.nivel < 2; if (!c.visible) return;
+    marco(uDe(n.s)); _Y.copy(Nn).multiplyScalar(Math.cos(n.a)).addScaledVector(Bn, Math.sin(n.a)); _X.copy(Nn).multiplyScalar(-Math.sin(n.a)).addScaledVector(Bn, Math.cos(n.a)); _Z.crossVectors(_X, _Y);
+    c.matrix.makeBasis(_X, _Y, _Z).setPosition(P); c.matrixWorldNeedsUpdate = true;
+    const u0 = c.material.uniforms; u0.t.value += dt * (1 + n.v / 120 + n.turbo * 2); u0.k.value = (.25 + au.bass * .55 + au.pulse * .3 + n.turbo * .8) * (OSCURO ? 1.7 : 1);
+  }
+  /* chispazos (tu foto de chispas), boost (tu animación de 64 cuadros) y destellos de luz reales
+     que se reflejan en la pintura de las naves */
+  const chispaTex = cargaTex('chispas'), boostTex = cargaTex('boost');
+  const chispazos = Array.from({ length: 12 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: chispaTex, color: 0xd88a50, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); sp.visible = false; scene.add(sp); return { sp, vida: 0, max: 1, e0: 1, e1: 2 }; });
+  const boosts = Array.from({ length: 10 }, () => { const tx = boostTex.clone(); tx.repeat.set(1 / 8, 1 / 8); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); sp.visible = false; scene.add(sp); return { sp, vida: 0, max: .9, e: 3, sigue: null, off: new THREE.Vector3() }; });
+  const destellos = Array.from({ length: 2 }, () => { const l = new THREE.PointLight(0xffa040, 0, 16, 2); scene.add(l); return { l, i0: 0, vida: 0, max: .3 }; });
+  let iCh = 0, iBo = 0, iDe = 0;
+  function flash(p, color, fuerza, dur = .3) { const d = destellos[iDe++ % destellos.length]; d.l.position.copy(p).addScaledVector(_X.copy(cam.position).sub(p).normalize(), 1.2); /* un poco fuera de la superficie */ d.l.color.set(color); d.i0 = fuerza; d.vida = d.max = dur; }
+  function chispazo(p, tam = 1, luz = 60) {
+    if (p.distanceToSquared(cam.position) > 160 * 160) return;
+    const c = chispazos[iCh++ % chispazos.length]; c.sp.visible = true; c.sp.position.copy(p); c.vida = c.max = rnd(.22, .38); c.e0 = .6 * tam; c.e1 = rnd(2.6, 3.6) * tam; c.sp.material.rotation = Math.random() * 6.28;
+    if (luz) flash(p, 0xff9a40, luz * .55, .22);
+  }
+  function boostEn(n) {
+    if (!n.nave.visible) return;
+    const col = n.nave.userData.colFlama ? n.nave.userData.colFlama.clone().lerp(new THREE.Color(1, 1, 1), .25) : new THREE.Color(0x7affe0);
+    n.nave.userData.motores.forEach(m => { const b = boosts[iBo++ % boosts.length]; b.sp.visible = true; b.vida = b.max = .9; b.e = 1.4 + m.r * 6; b.sigue = n.nave; b.off.set(m.x, m.y, m.z + .4); b.sp.material.color.copy(col).multiplyScalar(1.15); });
+    flash(_Y.set(0, 1.4, n.nave.userData.largo * .5 + 1.2).applyMatrix4(n.nave.userData.cuerpo.matrixWorld).clone(), n.nave.userData.colFlama || 0x7affe0, n.yo ? 35 : 22, .4);
+  }
+  function moverChispazos(dt) {
+    for (const c of chispazos) { if (c.vida <= 0) continue; c.vida -= dt; if (c.vida <= 0) { c.sp.visible = false; continue; } const k = 1 - c.vida / c.max; c.sp.scale.setScalar(c.e0 + (c.e1 - c.e0) * Math.sqrt(k)); c.sp.material.opacity = Math.min(1, (1 - k) * 1.6); }
+    for (const b of boosts) {
+      if (b.vida <= 0) continue; b.vida -= dt; if (b.vida <= 0) { b.sp.visible = false; continue; }
+      const k = 1 - b.vida / b.max, fr = Math.min(63, Math.floor(k * 64));
+      b.sp.material.map.offset.set((fr % 8) / 8, 1 - (Math.floor(fr / 8) + 1) / 8);
+      if (b.sigue) b.sp.position.copy(b.off).applyMatrix4(b.sigue.userData.cuerpo.matrixWorld);
+      b.sp.scale.setScalar(b.e * (.7 + k * .6)); b.sp.material.opacity = Math.min(1, (1 - k) * 2.2);
+    }
+    for (const d of destellos) { if (d.vida <= 0) { d.l.intensity = 0; continue; } d.vida -= dt; d.l.intensity = d.i0 * Math.max(0, d.vida / d.max) ** 1.5; }
+  }
+  /* luces que acompañan a tu nave: la del campo magnético (abajo) y la de las flamas (atrás) */
+  const luzCampo = new THREE.PointLight(new THREE.Color(jugador.userData.acento), 0, 9, 2), luzFlama = new THREE.PointLight(jugador.userData.colFlama || 0x7ab0ff, 0, 14, 2);
+  scene.add(luzCampo, luzFlama);
+  /* en los circuitos oscuros, las naves rivales cercanas también iluminan la pista y a las demás:
+     dos luces reales que se pasan a las rivales más cercanas a la cámara (con el color de sus flamas) */
+  const lucesRiv = OSCURO ? [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0, 16, 2); scene.add(l); return l; }) : [];
+  /* bajo el agua: cardúmenes y tiburones nadando alrededor del tubo */
+  let peces = null;
+  if (M0.submarino) {
+    const cuerpo = new THREE.OctahedronGeometry(1, 0).scale(.45, .55, 1.6).toNonIndexed(), cola = new THREE.ConeGeometry(.6, 1, 3).rotateX(Math.PI / 2).scale(.15, 1, 1).translate(0, 0, 2).toNonIndexed();
+    const geo = mergeGeometries([cuerpo, cola]); geo.computeVertexNormals();
+    const NPZ = Math.round(160 * Math.max(.6, D)), im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4, metalness: .3 }), NPZ);
+    const datos = [], kc = new THREE.Color();
+    for (let i = 0; i < NPZ; i++) {
+      const tib = i < 8, c = curva.getPointAt(Math.random()), lado = new THREE.Vector3(rnd(-1, 1), rnd(-.3, .6), rnd(-1, 1)).normalize();
+      datos.push({ c: c.clone().addScaledVector(lado, rnd(30, 90)), r: tib ? rnd(30, 60) : rnd(6, 22), y: rnd(-12, 30), w: (tib ? .15 : .4) * (Math.random() < .5 ? 1 : -1), f: Math.random() * 6.28, e: tib ? rnd(3.5, 5) : rnd(.5, 1.1) });
+      im.setColorAt(i, tib ? kc.set(0x5a6a7a) : kc.setHSL(rnd(.5, .6) + (Math.random() < .2 ? -.45 : 0), .7, rnd(.45, .65)));
+    }
+    im.frustumCulled = false; scene.add(im); peces = { im, datos, o: new THREE.Object3D() };
+  }
   const cintaJ = crearCinta(0xff3040); yo.cinta = cintaJ;
 
   /* curvatura lateral del circuito (para derrapes y para abrirse en las curvas) */
@@ -727,7 +875,7 @@ export function crearPista(ctx) {
     chispas.emitir(p, dir, abajo, Math.round(22 * k), 16);
   }
   function chocar(p, dir, abajo) {
-    chispas.emitir(p, dir, abajo, 70, 24);
+    chispas.emitir(p, dir, abajo, 90, 26); chispazo(p, 1.3, 40);
     lanzar(bolas, iB++, p, dir.clone().multiplyScalar(3), .18, .4, 1.8);
     for (let i = 0; i < 6; i++) { const r = rdat[iR++ % rdat.length]; r.vida = rnd(.6, 1.2); r.p.copy(p); r.v.set(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8)).addScaledVector(dir, 6); r.g = abajo.clone().multiplyScalar(30); r.r.set(rnd(0, 6), rnd(0, 6), 0); }
   }
@@ -758,10 +906,10 @@ export function crearPista(ctx) {
     const hist = [], c = new THREE.Color(color);
     return {
       update(p, lado, fuerza) {
-        hist.unshift({ a: p.clone().addScaledVector(lado, .55), b: p.clone().addScaledVector(lado, -.55) }); if (hist.length > N) hist.pop();
+        hist.unshift({ a: p.clone().addScaledVector(lado, .3), b: p.clone().addScaledVector(lado, -.3) }); if (hist.length > N) hist.pop();
         m.visible = fuerza > .02; if (!m.visible) return;
         for (let i = 0; i < N; i++) {
-          const h = hist[Math.min(i, hist.length - 1)], al = fuerza * (1 - i / N) * Math.min(1, i / 4) * .38;
+          const h = hist[Math.min(i, hist.length - 1)], al = fuerza * (1 - i / N) * Math.min(1, i / 4) * .26;
           pos.set([h.a.x, h.a.y, h.a.z, h.b.x, h.b.y, h.b.z], i * 6); col.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], i * 8);
         }
         g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
@@ -820,14 +968,14 @@ export function crearPista(ctx) {
         b0.set(0, .2, -dA.largo * .5).applyMatrix4(nA.matrixWorld); b2.set(0, .3, dB.largo * .45).applyMatrix4(nB.matrixWorld);
         bv.set(0, 1, 0).applyQuaternion(nA.quaternion);
         const dist = b0.distanceTo(b2);
-        b1.copy(b0).lerp(b2, .5).addScaledVector(bv, Math.min(8, dist * .38) + Math.sin(t * 7) * .4);
-        const c = COL_LOCK[L0.fase], ancho = (L0.fase === 'busca' ? .42 : L0.fase === 'fija' ? .7 : .95 + Math.sin(t * 30) * .2) * L0.fuerza;
+        b1.copy(b0).lerp(b2, .5).addScaledVector(bv, Math.min(3.5, dist * .2) + Math.sin(t * 7) * .25);   // arco bajo: ya no cruza la vista
+        const c = COL_LOCK[L0.fase], ancho = (L0.fase === 'busca' ? .16 : L0.fase === 'fija' ? .26 : .36 + Math.sin(t * 30) * .07) * L0.fuerza;   // haz delgado
         for (let i = 0; i < NH; i++) {
           const k = i / (NH - 1); bez(k, bq); bez(Math.min(1, k + .02), bt).sub(bq); bs.copy(cam.position).sub(bq); bs.crossVectors(bt, bs).normalize().multiplyScalar(ancho * (1 - k * .35));
           pos.set([bq.x + bs.x, bq.y + bs.y, bq.z + bs.z, bq.x - bs.x, bq.y - bs.y, bq.z - bs.z], i * 6);
         }
         g.attributes.position.needsUpdate = true;
-        mat.color.copy(c).multiplyScalar(L0.fase === 'busca' ? (.7 + Math.random() * .5) : 1.4);
+        mat.color.copy(c).multiplyScalar(L0.fase === 'busca' ? (.55 + Math.random() * .35) : 1.05);
         mat.map.offset.x = -t * (L0.fase === 'roba' || L0.fase === 'reves' ? -3 : 2.4);       // la energía corre hacia el atacante
         haz.visible = true;
         // anillos de aproximación alrededor del rival (verde: se cierran; rojo/amarillo: laten)
@@ -861,7 +1009,7 @@ export function crearPista(ctx) {
   const colLamp = new THREE.Color(), colTema = new THREE.Color(c[0]);
   function elegirClima(M, pref) {
     if (pref && pref !== 'auto') {
-      if (M === MUNDOS.espacio) return pref === 'lluvia' || pref === 'tormenta' || pref === 'meteoros' ? 'meteoros' : 'despejado';
+      if (M === MUNDOS.espacio || M.base === 'espacio') return pref === 'lluvia' || pref === 'tormenta' || pref === 'meteoros' ? 'meteoros' : 'despejado';
       return pref === 'meteoros' ? 'despejado' : pref;
     }
     return Math.random() < .35 ? 'despejado' : M.climas[Math.floor(Math.random() * M.climas.length)];
@@ -884,8 +1032,30 @@ export function crearPista(ctx) {
       }
     });
   }
+  /* fondos de los mundos (tus imágenes): un anillo lejano alrededor de todo el circuito que se
+     funde con el cielo arriba y con la niebla abajo; en el Espacio, la galaxia como cielo; y bajo
+     el agua, tu foto submarina de fondo */
+  const FONDOS = { nocturna: 'fondo-nocturna', ciudad: 'fondo-megaciudad', fabrica: 'fondo-fabrica', aeronoche: 'fondo-neociudad' };
+  const fondoDe = n => MUNDOS[n].fondo || FONDOS[n];
+  const texMapa = n => { const t = new THREE.TextureLoader().load('texturas/mapas/' + n + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const fondoCache = {};
+  const anillo = (() => {
+    const bb = new THREE.Box3(); for (let i = 0; i < 64; i++) bb.expandByPoint(curva.getPointAt(i / 64));
+    const c = bb.getCenter(new THREE.Vector3()), rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 + 1500, alto = rad * .55;
+    const g = new THREE.CylinderGeometry(rad, rad, alto, 64, 1, true);
+    const deg = document.createElement('canvas'); deg.width = 4; deg.height = 128; const dx = deg.getContext('2d'), gr = dx.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, '#000'); gr.addColorStop(.28, '#fff'); gr.addColorStop(.86, '#fff'); gr.addColorStop(1, '#000'); dx.fillStyle = gr; dx.fillRect(0, 0, 4, 128);
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, alphaMap: new THREE.CanvasTexture(deg), side: THREE.BackSide, fog: false, depthWrite: false });
+    const m = new THREE.Mesh(g, mat); m.position.set(c.x, bb.min.y - 60 + alto * .42, c.z); m.renderOrder = -5; m.frustumCulled = false; m.visible = false; scene.add(m);
+    return m;
+  })();
+  const galaxia = new THREE.Mesh(new THREE.SphereGeometry(2400, 48, 24), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false }));
+  galaxia.renderOrder = -8; galaxia.frustumCulled = false; galaxia.visible = false; scene.add(galaxia);
+  let aguaFondo = null;
   let mundoAnterior = '';
+  let rearmar = null;
   function ponerMundo(nombre, climaPref) {
+    if (mundo && MUNDOS[nombre].trazado !== M.trazado) { rearmar = { mundo: nombre, clima: climaPref }; return; }   // otro circuito: se arma de nuevo
     if (mundo && mundo !== nombre) mundoAnterior = mundo;
     mundo = nombre; M = MUNDOS[nombre];
     climaAct = elegirClima(M, climaPref);
@@ -903,31 +1073,47 @@ export function crearPista(ctx) {
     scene.fog.color.set(M.niebla).lerp(gris, oscuro * .6); scene.fog.density = M.densidad * (cl === 'niebla' ? 4.5 : cl === 'nieve' ? 2.2 : 1 + oscuro * 1.4);
     niebla0.copy(scene.fog.color); dens0 = scene.fog.density; hemi0.copy(hemi.color); bajoAgua = null; cielo.visible = true; scene.background = null;
     moldearTerreno(M, cl === 'nieve');
-    const t = tuboTex(nombre, M.alambre, Q.tex || 1024), rep = L / 16;
-    for (const k of ['map', 'normalMap', 'ormMap']) t[k].repeat.set(rep, 1);
+    { const f = fondoDe(nombre);
+      anillo.visible = !!f;
+      if (f) { const t = fondoCache[f] || (fondoCache[f] = texMapa(f)); t.wrapS = THREE.RepeatWrapping; t.repeat.set(5, 1); anillo.material.map = t; anillo.material.color.set(M.noche ? 0xffffff : 0xe8e8e8).lerp(new THREE.Color(M.niebla), .18); anillo.material.needsUpdate = true; }
+      galaxia.visible = nombre === 'espacio' || M.base === 'espacio';
+      if (galaxia.visible && !galaxia.material.map) { galaxia.material.map = texMapa('fondo-espacio'); galaxia.material.needsUpdate = true; }
+      if (M.agua && !aguaFondo) aguaFondo = texMapa('fondo-agua');
+    }
+    const t = M.estilo ? tuboRemake(nombre, M.estilo, Q.tex || 1024) : tuboTex(nombre, M.alambre, Q.tex || 1024), rep = L / 16;
+    for (const k of ['map', 'normalMap', 'ormMap', 'emissiveMap']) if (t[k]) t[k].repeat.set(rep, 1);
+    tubeMat.emissiveMap = t.emissiveMap || null; tubeMat.emissive.set(t.emissiveMap ? 0xffffff : 0x000000); tubeMat.emissiveIntensity = OSCURO ? 1.1 : .55;
+    if (M.estilo) { vidrioMat.uniforms.col.value.set(M.estilo.vidrio); vidrioMat.uniforms.k.value = OSCURO ? .55 : .4; lucesNeon = new THREE.Color(M.estilo.neon); }
     tubeMat.map = t.map; tubeMat.normalMap = t.normalMap; tubeMat.roughnessMap = t.ormMap; tubeMat.metalnessMap = t.ormMap;
     tubeMat.roughness = mojado ? .5 : 1; tubeMat.color.setScalar(mojado ? .78 : 1); tubeMat.envMapIntensity = mojado ? 1.25 : .75; tubeMat.needsUpdate = true;
     tubeSombra.map = t.map; tubeSombra.needsUpdate = true;
     terrMat.roughness = mojado ? .45 : .95;
     colLamp.set(M.lampara); if (typeof semVer !== 'undefined') semVer = -1;
-    pool.forEach(l => l.color.set(M.lampara));
+    pool.forEach(l => l.color.set(M.lampara)); conoMat.uniforms.col.value.set(M.lampara);
     clima.poner(cl);
     // reflejos: el cielo de este mundo y clima como mapa de entorno
     const sk = new THREE.Scene(), cc = cielo.clone(); cc.material = cielo.material; cc.position.set(0, 0, 0); sk.add(cc);
+    // iluminación global: el reflejo también trae el fondo del circuito y anillos de neón alrededor,
+    // así la pintura y el metal de las naves reflejan la ciudad y las luces del tubo
+    const extra = [];
+    if (anillo.visible && anillo.material.map) { const a2 = new THREE.Mesh(anillo.geometry, anillo.material); a2.position.set(0, anillo.position.y - (curva.getPointAt(0).y), 0); sk.add(a2); extra.push(a2); }
+    if (galaxia.visible) { sk.add(galaxia.clone()); }
+    if (M.estilo) for (const [y, c, r] of [[-6, M.estilo.neon, 30], [-6, M.estilo.chev, 26], [10, M.estilo.neon, 34]]) { const n = new THREE.Mesh(new THREE.TorusGeometry(r, .9, 4, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3) })); n.position.y = y; sk.add(n); extra.push(n); }
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(sk, 0, .1, 3000); scene.environment = envRT.texture;
-    if (!hechos[nombre]) { hechos[nombre] = CONSTRUIR[nombre](K); if (M.terreno) hechos[nombre].add(relleno(nombre)); scene.add(hechos[nombre]); hechos[nombre].userData.despejados = despejar(hechos[nombre]); }
+    extra.forEach(o => { if (o.geometry !== anillo.geometry) { o.geometry.dispose(); o.material.dispose(); } });
+    scene.environmentIntensity = OSCURO ? 1.35 : 1.05;
+    // rebote de luz del piso iluminado hacia las naves (el suelo del hemisferio toma el color del neón)
+    if (M.estilo) { hemi.groundColor.set(M.hemiB).lerp(new THREE.Color(M.estilo.neon), OSCURO ? .45 : .25); hemi0.copy(hemi.color); }
+    if (!hechos[nombre]) { hechos[nombre] = CONSTRUIR[nombre](K); if (M.terreno) hechos[nombre].add(relleno(M.base || nombre)); scene.add(hechos[nombre]); hechos[nombre].userData.despejados = despejar(hechos[nombre]); }
     for (const k in hechos) { if (k !== nombre && k !== mundoAnterior) liberarMundo(k); else hechos[k].visible = k === nombre; }
   }
   function siguienteMundo() {
     const p = ctx.pref ? ctx.pref() : {};
-    const nombre = p.mundo && MUNDOS[p.mundo] ? p.mundo : ORDEN_MUNDOS[(ORDEN_MUNDOS.indexOf(mundo) + 1) % ORDEN_MUNDOS.length];
+    const nombre = valido(p.mundo) ? p.mundo : ORDEN_MUNDOS[(ORDEN_MUNDOS.indexOf(mundo) + 1) % ORDEN_MUNDOS.length];
     ponerMundo(nombre, p.clima);
   }
-  {
-    const p = ctx.pref ? ctx.pref() : {};
-    ponerMundo(p.mundo && MUNDOS[p.mundo] ? p.mundo : ORDEN_MUNDOS[Math.floor(Math.random() * ORDEN_MUNDOS.length)], p.clima);
-  }
+  ponerMundo(mundo0, ctx.climaInicial || pref0.clima);
 
   /* ======================= Cámara ======================= */
   let u = 0, vel = 70, angulo = 0, sacudida = 0, destello = 0, fUlt = 0, turbo = 0, enfriar = 3, vitrina = null;
@@ -943,13 +1129,13 @@ export function crearPista(ctx) {
   const ruido = (t, k) => Math.sin(t * .13 + k) * .6 + Math.sin(t * .31 + k * 2.3) * .3 + Math.sin(t * .057 + k * 4.1) * .5;
   const sepLat = (a, b) => (a.nave.userData.hw + b.nave.userData.hw + .4) / R;              // separación mínima (en ángulo) lado a lado
   const largoPar = (a, b) => (a.nave.userData.largo + b.nave.userData.largo) * .5;
-  let rankSuave = TOTAL, avisoT = 0; const diag = { lat: 0, tras: 0, latYo: 0, trasYo: 0 };
+  let rankSuave = TOTAL, avisoT = 0, embT = rnd(14, 22); const diag = { lat: 0, tras: 0, latYo: 0, trasYo: 0 };
   const avisar = txt => { carrera.aviso = { txt, t: performance.now() }; };
   function disparar(n, abajo) {
     if (n.cargas <= 0) return false;
     n.cargas--; n.turbo = 1; n.empujon = .5; n.enfr = rnd(2.2, 4);
     marco(uDe(n.s)); const atras = Tg.clone().negate();
-    if (n.nave.visible) toberasMundo(n.nave, tob).forEach(p => explotar(p, atras, abajo, n.yo ? .75 : .6));
+    if (n.nave.visible) { toberasMundo(n.nave, tob).forEach(p => explotar(p, atras, abajo, n.yo ? .55 : .45)); boostEn(n); }
     if (n.yo) { carrera.turbos++; sacudida = Math.max(sacudida, .8); destello = Math.max(destello, .03); }
     return true;
   }
@@ -959,6 +1145,12 @@ export function crearPista(ctx) {
     // el director decide a qué lugar "debería" ir tu nave en este momento; la física hace el resto
     const meta = director.inicio + (director.final - director.inicio) * sm(.04, .9, f);
     rankSuave += (yo.rango - rankSuave) * Math.min(1, dt * 1.2);
+    // de vez en cuando una rival que va a tu lado se te echa encima (impacto lateral)
+    embT -= dt;
+    if (embT <= 0) {
+      const rv = rivales.find(o => !o.embiste && Math.abs(o.s - yo.s) < largoPar(o, yo) * .7 && Math.abs(o.a - yo.a) < sepLat(o, yo) * 2.6);
+      if (rv) { rv.embiste = .7; embT = rnd(18, 32); } else embT = .8;
+    }
     for (const n of naves) {
       const d = n.nave.userData;
       if (n.yo) n.ritmo += (Math.max(.95, Math.min(1.1 + f * .08, 1 + (rankSuave - meta) * (.03 + f * .03))) - n.ritmo) * Math.min(1, dt * .8);
@@ -1006,8 +1198,9 @@ export function crearPista(ctx) {
       let aObj = n.yo ? Math.sin(t * .45) * .5 + Math.sin(t * 1.3) * au.mid * .35 : n.carril + Math.sin(t * (.35 + n.i * .06) + n.fase) * .3;
       aObj += Math.max(-.32, Math.min(.32, -k * n.v * n.v * .0011));
       if (n.rebase > 0 && n.contra) { aObj = n.contra.a + n.ladoRebase * sepLat(n, n.contra) * 1.05; n.rebase -= dt; if (n.s - n.contra.s > largoPar(n, n.contra) + 2) n.rebase = Math.min(n.rebase, .4); }
+      if (n.embiste > 0) { aObj = yo.a; n.embiste -= dt; }
       // evasión: si alguien va a mi lado, mantengo la distancia en vez de chocarlo
-      for (const o of naves) {
+      for (const o of (n.embiste > 0 ? [] : naves)) {
         if (o === n) continue;
         const ds = o.s - n.s, lp = largoPar(n, o) + 4; if (Math.abs(ds) > lp) continue;
         const sl = sepLat(n, o) * 1.18, da = aObj - o.a;
@@ -1058,7 +1251,7 @@ export function crearPista(ctx) {
       const am = n.nave.userData.angMax;
       if (Math.abs(n.a) > am) {
         const sg = Math.sign(n.a); n.a = sg * am;
-        if (n.va * sg > 0) { if (n.va * sg > .35 && n.nave.visible) { enPared(uDe(n.s), n.a + sg * .2, R - .3, tmp2); chispas.emitir(tmp2, Tg.clone().multiplyScalar(-1), n.nave.up.clone().negate(), 26, 16); } n.va = -n.va * .3; n.v *= .985; }
+        if (n.va * sg > 0) { if (n.va * sg > .35 && n.nave.visible) { enPared(uDe(n.s), n.a + sg * .2, R - .3, tmp2); chispas.emitir(tmp2, Tg.clone().multiplyScalar(-1), n.nave.up.clone().negate(), 30, 18); chispazo(tmp2.clone(), .9, 55); } n.va = -n.va * .3; n.v *= .985; }
       }
     }
     // Lock On
@@ -1240,6 +1433,7 @@ export function crearPista(ctx) {
     scene, cam, tono: true, bloom: brilloBloom, lente, carrera,
     setColores(cs) { colTema.set(cs[0]); },
     get _medidas() { return [jugador, ...rivales.map(r => r.nave)].map(n => [n.userData.diseno, +n.userData.hw.toFixed(2), +n.userData.hb.toFixed(2), +n.userData.largo.toFixed(2), +n.userData.angMax.toFixed(2), +alturaNave(n).toFixed(2)].join(" ")); },
+    _niveles() { return naves.filter(n => !n.yo).map(n => n.nave.userData.diseno + ':' + n.nave.userData.nivel + ':' + n.nave.position.distanceTo(cam.position).toFixed(0)).join(' '); },
     _escena() { let m = 0, v = 0; scene.traverse(o => { if (o.isMesh) m++; }); scene.traverseVisible(o => { if (o.isMesh) v++; }); return { hijos: scene.children.length, mallas: m, visibles: v, hechos: Object.keys(hechos), tipos: scene.children.slice(-6).map(o => o.type + ':' + (o.name || '') + ':' + (o.children ? o.children.length : 0)) }; },
     _perfil() {
       // triángulos por objeto visible (con instancias), para saber dónde se va el GPU
@@ -1311,6 +1505,9 @@ export function crearPista(ctx) {
       out.orden = naves.slice().sort((a, b) => b.s - a.s).map(n => n.nombre.split(' ')[0] + (n.yo ? '*' : '')).join(' ');
       return out;
     },
+    _irA(uu) { const ds = uu * L - (((yo.s % L) + L) % L); naves.forEach(n => { n.s += ds; }); },
+    _chispazo() { chocar(jugador.position.clone().add(new THREE.Vector3(0, .5, 0)), Tg.clone().negate(), jugador.up.clone().negate()); },
+    _boost() { yo.cargas = Math.max(1, yo.cargas); disparar(yo, jugador.up.clone().negate()); },
     _lockPrueba(fase = 'fija', d = 22) {
       const r = rivales[0]; r.s = yo.s + d; r.a = yo.a; r.v = yo.v; r.va = 0; r.lockCd = 99; yo.lockCd = 0;
       locks.forEach(l => l.fin()); const l = locks[0]; l.empezar(yo, r); l.fase = fase; l.t = { busca: .1, fija: 1.1, roba: 2.6, reves: 2.6 }[fase] || 1;
@@ -1318,10 +1515,18 @@ export function crearPista(ctx) {
     },
     get _carrera() { return naves.slice().sort((a, b) => b.s - a.s).map(n => [n.nombre, Math.round(n.s - yo.s), +n.a.toFixed(2), Math.round(n.v), n.cargas, n.lock ? n.lock.fase : ''].join(' ')); },
     onTrack(n) {
-      if (MUNDOS[n]) ponerMundo(n, ctx.pref ? ctx.pref().clima : 'auto'); else siguienteMundo();
+      if (valido(n)) ponerMundo(n, ctx.pref ? ctx.pref().clima : 'auto'); else siguienteMundo();
       nuevaCarrera(n || Math.random());
     },
-    irMundo(n, cl) { ponerMundo(MUNDOS[n] ? n : mundo, cl || 'auto'); },
+    irMundo(n, cl) { ponerMundo(valido(n) ? n : mundo, cl || 'auto'); },
+    plano: (() => {   // el circuito visto desde arriba, para el minimapa (cabe en 100 × 140)
+      const N = 160, pt = []; for (let i = 0; i < N; i++) { const q = curva.getPointAt(i / N); pt.push([q.x, q.z]); }
+      const xs = pt.map(p => p[0]), zs = pt.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      const rot = x1 - x0 > z1 - z0, w = rot ? z1 - z0 : x1 - x0, h = rot ? x1 - x0 : z1 - z0, k = Math.min(84 / w, 124 / h);
+      return 'M' + pt.map(([x, z]) => { const a = rot ? z - z0 : x - x0, b = rot ? x - x0 : z - z0; return (8 + (84 - w * k) / 2 + a * k).toFixed(1) + ' ' + (8 + (124 - h * k) / 2 + b * k).toFixed(1); }).join(' L') + ' Z';
+    })(),
+    _ver(k) { const o = []; scene.traverse(x => { if (x.material && (k === 'vidrio' ? x.material === vidrioMat : k === 'campo' ? x.renderOrder === 2 && x.material.isShaderMaterial : k === 'cinta' ? x.material.vertexColors && x.isMesh && x.material.blending === THREE.AdditiveBlending : false)) o.push(x); }); o.forEach(x => { x.visible = false; x.userData.oculto = 1; }); return o.length; },
+    get rearmar() { return rearmar; }, get trazado() { return M.trazado; }, trazadoDe(n) { return MUNDOS[n] ? MUNDOS[n].trazado : M.trazado; },
     reiniciar(c) { nuevaCarrera(c || Math.random()); },
     dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); },
     update(dt, au, t) {
@@ -1344,7 +1549,10 @@ export function crearPista(ctx) {
       const modoCam = toma, cintasVisibles = !ABORDO.has(modoCam) && modoCam !== 'persecucion';
       for (const n of naves) {
         const nv = n.nave, uu = uDe(n.s);
-        if (!n.yo) { nv.visible = nv.position.distanceToSquared(cam.position) < 620 * 620 || Math.abs(n.s - yo.s) < 200; }
+        if (!n.yo) { const d2 = nv.position.distanceToSquared(cam.position); nv.visible = d2 < 620 * 620 || Math.abs(n.s - yo.s) < 200; nivelNave(nv, Math.sqrt(d2)); }
+        // luces de freno: se encienden al bajar la velocidad
+        const desac = n.vPrev != null ? (n.vPrev - n.v) / Math.max(dt, 1e-3) : 0; n.vPrev = n.v;
+        nv.userData.freno += (Math.min(1, Math.max(0, desac / 35)) - nv.userData.freno) * Math.min(1, dt * 8);
         colocar(nv, uu, n.a, alturaNave(nv, n.giro));
         nv.rotateY(n.deriva); nv.rotateZ(n.giro);
         animarNave(nv, dt, n.yo ? Math.min(1.4, empuje + n.turbo * .5) : .4 + au.bass * .6 + n.turbo * .6, t + n.i, n.turbo);
@@ -1355,11 +1563,26 @@ export function crearPista(ctx) {
         if (nv.visible && Math.abs(n.deriva) > .13 && Math.random() < dt * 14) {
           const d = nv.userData, sg = -Math.sign(n.deriva);
           tmp2.set(sg * d.hw * .9, 0, d.largo * .2).applyMatrix4(nv.matrixWorld);
-          chispas.emitir(tmp2.clone(), lado3.clone().multiplyScalar(sg), upJ.clone().negate(), 5, 9);
+          chispas.emitir(tmp2.clone(), lado3.clone().multiplyScalar(sg), upJ.clone().negate(), 6, 10);
+          if (Math.random() < .12) chispazo(tmp2.clone(), .45, n.yo ? 25 : 0);
         }
         if (n.lento > 0 && nv.visible && Math.random() < dt * 10) chispas.emitir(nv.position.clone(), upJ.clone(), upJ.clone().negate(), 3, 6);   // le robaron energía
       }
+      for (const n of naves) ponerCampo(n, dt, au);
+      if (lucesRiv.length) {
+        const cerca = rivales.filter(r => r.nave.visible && r.nave.userData.nivel < 2).sort((a, b) => a.nave.position.distanceToSquared(cam.position) - b.nave.position.distanceToSquared(cam.position));
+        lucesRiv.forEach((l, i) => { const r = cerca[i]; if (!r) { l.intensity = 0; return; } const d = r.nave.userData; l.color.copy(d.colFlama || l.color); l.position.set(0, .4, d.largo * .5 + 1.2).applyMatrix4(d.cuerpo.matrixWorld); l.intensity = 9 + au.bass * 6 + r.turbo * 12; });
+      }
+      if (peces) {
+        const { im, datos, o } = peces;
+        datos.forEach((d, i) => { const a = d.f + t * d.w; o.position.set(d.c.x + Math.cos(a) * d.r, d.c.y + d.y + Math.sin(t * .7 + d.f) * 2, d.c.z + Math.sin(a) * d.r); o.rotation.set(0, -a + (d.w > 0 ? Math.PI : 0), Math.sin(t * 6 + d.f) * .15); o.scale.setScalar(d.e); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+        im.instanceMatrix.needsUpdate = true;
+      }
       u = uDe(yo.s); vel = yo.v; angulo = yo.a; turbo = yo.turbo;
+      // luces de tu nave: el campo magnético ilumina la panza y las flamas la pista detrás
+      enPared(u, yo.a, R - .35, luzCampo.position); luzCampo.intensity = 3 + au.bass * 4 + turbo * 4;
+      luzFlama.position.set(0, .3, jugador.userData.largo * .5 + 1.4).applyMatrix4(jugador.userData.cuerpo.matrixWorld); luzFlama.intensity = 4 + empuje * 5 + turbo * 14;
+      conoMat.uniforms.t.value = t; conoMat.uniforms.k.value = (M.noche ? .17 : .1) * (1 + au.bass * .45 + au.pulse * .25);
       J.copy(jugador.position); marco(u);
       upJ.set(0, 0, 0).addScaledVector(Nn, -Math.cos(angulo)).addScaledVector(Bn, -Math.sin(angulo));
       for (const l of locks) if (l.activo) l.dibujar(dt, t);
@@ -1375,7 +1598,7 @@ export function crearPista(ctx) {
       }
       if (au.beat) { sacudida = Math.max(sacudida, .3); enPared(u, angulo, R - .2, tmp2); marco(u); chispas.emitir(tmp2.addScaledVector(Tg, 2.4), Tg.clone().multiplyScalar(-1), upJ.clone().negate(), 12, 10); }
       sacudida *= .9; destello *= .85;
-      chispas.update(dt); moverFX(dt);
+      chispas.update(dt); moverFX(dt); moverChispazos(dt);
 
       /* cámara */
       const modo = camara(dt, t, au, f);
@@ -1395,20 +1618,21 @@ export function crearPista(ctx) {
       hemi.intensity = M.hemi * (climaAct === 'tormenta' ? .4 : 1) + rel * 3;
 
       /* luces de la pista y post-proceso */
-      lucesM.material.color.copy(colTema).multiplyScalar(.45 + au.pulse * 1.1 + au.treble * .5);
+      lucesM.material.color.copy(lucesNeon || colTema).multiplyScalar((lucesNeon ? .9 : .45) + au.pulse * 1.1 + au.treble * .5);
+      vidrioMat.uniforms.t.value = t;
       lampM.material.color.copy(colLamp).multiplyScalar(.95 + au.bass * .5);
       brilloBloom.fuerza = (M.noche ? .22 : .14) + au.pulse * .12; brilloBloom.umbral = M.noche ? .9 : .96;
       lente.vel = (modo === 'persecucion' || modo === 'baja' || ABORDO.has(modo)) && modo !== 'retro' ? Math.max(0, (vel - 120) / 90) * .5 + turbo * .3 : 0;
       lente.gotas = mojado ? (climaAct === 'tormenta' ? 1 : .7) : 0;
       lente.destello = rel * .5 + destello;
       lente.aberr = .0007 + empuje * .001 + turbo * .0006;
-      cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
+      cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position); if (galaxia.visible) galaxia.position.copy(cam.position);
       /* bajo el agua: niebla azul profunda y sin cielo; al salir a la superficie vuelve todo */
       if (M.agua) {
         const bajo = cam.position.y < M.agua.nivel;
         if (bajo !== bajoAgua) {
           bajoAgua = bajo; colAgua.set(M.agua.color);
-          if (bajo) { scene.fog.color.copy(colAgua); scene.fog.density = M.agua.densidad; cielo.visible = false; scene.background = colAgua; hemi.color.set('#7ad8ff'); }
+          if (bajo) { scene.fog.color.copy(colAgua); scene.fog.density = M.agua.densidad; cielo.visible = false; scene.background = aguaFondo || colAgua; hemi.color.set('#7ad8ff'); }
           else { scene.fog.color.copy(niebla0); scene.fog.density = dens0; cielo.visible = true; scene.background = null; hemi.color.copy(hemi0); }
         }
         if (bajo) lente.vineta = .5;
