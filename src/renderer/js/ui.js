@@ -294,7 +294,7 @@ function act(a, el, e) {
   if (a.startsWith('go:')) return go(a.slice(3));
   if (a.startsWith('theme:')) {
     const id = a.slice(6);
-    if (SKINS[id] && ESCENAS_OK.includes(SKINS[id].scene) && setting('scene') !== 'ninguna') { setting('scene', SKINS[id].scene); const sel = $('scene'); if (sel) sel.value = SKINS[id].scene; }
+    if (SKINS[id] && ESCENAS_OK.includes(SKINS[id].scene) && (setting('scene') !== 'ninguna' || id === 'tuboalter')) { setting('scene', SKINS[id].scene); const sel = $('scene'); if (sel) sel.value = SKINS[id].scene; }
     return renderSkin(id);
   }
   switch (a) {
@@ -487,6 +487,7 @@ function buildOptions() {
   bind('letras', 'letras', 'checked'); bind('cinematica', 'cinematica', 'checked'); bind('letrasWeb', 'letrasWeb', 'checked'); bind('visCover', 'visCover', 'checked');
   const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; const po = $('paseoOpts'); if (po) po.hidden = setting('scene') !== 'paseo'; };
   $('scene').addEventListener('change', opcionesTubo); App.on('escena', opcionesTubo); opcionesTubo();
+  bind('claMedidor', 'claMedidor', 'checked'); bind('claTelefono', 'claTelefono', 'checked');
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
   root.dataset.beatfx = setting('beatFx') ? 'on' : 'off';
   bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });

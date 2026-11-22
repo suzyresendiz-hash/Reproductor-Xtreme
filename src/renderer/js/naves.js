@@ -597,7 +597,14 @@ for (const k of ['turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto']) 
 }
 FORMAS.turbogx.azul = false;
 
+/* ClaEngineMobile (Tubo GrandPrix Alter): las naves hechas por código de las primeras versiones,
+   en lugar de los modelos .glb, para medir el rendimiento real del motor ligero */
+let SIN_MODELOS = false;
+const NAVES_VIEJAS = { delta: 'delta', turbogx: 'pixie', xeno: 'viper', bastion: 'bulldog', aracnia: 'mantis', zumbon: 'orbital', cobalto: 'silver' };
+export function navesSinModelos(on) { SIN_MODELOS = !!on; }
+
 export function crearNave(diseno, librIdx, numero, ctx, paleta = null, conNiveles = false) {
+  if (SIN_MODELOS && NAVES_VIEJAS[diseno]) diseno = NAVES_VIEJAS[diseno];
   if (!FORMAS[diseno]) diseno = DISENOS[0];
   const T = texturas(), C = paleta || COLORES[diseno];   // paleta: decoración alterna (otro equipo con la misma nave)
   const pintura = (color, rug = .38) => new THREE.MeshPhysicalMaterial({ color, map: T.pin, normalMap: T.nrm, normalScale: new THREE.Vector2(.6, .6), roughnessMap: T.rgh, roughness: rug * 2.2, metalness: .35, metalnessMap: T.rgh, clearcoat: .6, clearcoatRoughness: .25, envMapIntensity: 1.1 });
@@ -619,7 +626,7 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null, conNivele
   const info = FORMAS[diseno](K);
   // con modelo .glb completo (y la decoración original): se usa el modelo en vez de las piezas por código
   const variante = paleta && VARIANTES[diseno] && VARIANTES[diseno].colores === paleta ? VARIANTES[diseno] : null;
-  const modelo = MODELOS[diseno] ? (variante && variante.tono != null ? modeloRecoloreado(diseno, variante) : MODELOS[diseno]) : null;
+  const modelo = !SIN_MODELOS && MODELOS[diseno] ? (variante && variante.tono != null ? modeloRecoloreado(diseno, variante) : MODELOS[diseno]) : null;
   if (modelo) { for (const k of Object.keys(partes)) delete partes[k]; decas.length = 0; calcas.length = 0; info.cab = null; motores.length = 0; MODELOS[diseno].userData.motores.forEach(m => motores.push(m)); }
   if (info.cab) { const [cx, cy, cz, cs] = info.cab; K.domo('vidrio', .42, cx, cy - .05, cz, cs, 1.0, 1.5 * cs); K.anillo('cromo', .42, .03, cx, cy - .05, cz, { rx: Math.PI / 2, seg: 40 }); }
   const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
@@ -649,7 +656,7 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null, conNivele
       cuerpo.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: tx, transparent: true, alphaTest: .3, roughness: .45, polygonOffset: true, polygonOffsetFactor: -2 })));
     }
   }
-  const flama = MODELOS[diseno] ? (variante ? FLAMA_VARIANTE[diseno] : NAVES3D[diseno].flama) : (FORMAS[diseno].azul ? 'azul' : 'amarillo');
+  const flama = !SIN_MODELOS && MODELOS[diseno] ? (variante ? FLAMA_VARIANTE[diseno] : NAVES3D[diseno].flama) : (FORMAS[diseno].azul ? 'azul' : 'amarillo');
   const colFlama = new THREE.Color(COLOR_FLAMA[flama]);
   /* flamas: la textura de flama (corta y larga) en planos cruzados desde cada tobera, más un
      destello en la boca; se alargan con el empuje y el turbo */
@@ -668,7 +675,7 @@ export function crearNave(diseno, librIdx, numero, ctx, paleta = null, conNivele
   }
   cuerpo.add(flamas);
   /* luces de freno: rojas, en la parte de atrás; se encienden fuerte al frenar */
-  const fr = MODELOS[diseno] ? NAVES3D[diseno].frenos.map(([x, y]) => [x, y, NAVES3D[diseno].z - .05]) : [[.6, .2, 2], [-.6, .2, 2]];
+  const fr = !SIN_MODELOS && MODELOS[diseno] ? NAVES3D[diseno].frenos.map(([x, y]) => [x, y, NAVES3D[diseno].z - .05]) : [[.6, .2, 2], [-.6, .2, 2]];
   const frenoMat = new THREE.SpriteMaterial({ map: ctx.brillo, color: 0xff1a1a, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   const frenos = fr.map(([x, y, z]) => { const sp = new THREE.Sprite(frenoMat); sp.position.set(x, y, z); sp.scale.setScalar(.45); cuerpo.add(sp); return sp; });
   // fuego de los propulsores: una sola nube de puntos

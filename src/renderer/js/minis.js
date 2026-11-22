@@ -217,6 +217,7 @@
 
   /* Tubo GP y Rally 64: sus barras de carrera, ahora con volumen */
   if (SKINS.tubo && SKINS.tubo.mini) SKINS.tubo.mini = SKINS.tubo.mini.replace(`${B('normal', 'restore', 'tg-cap', 'Volver')}`, `<span class="mn-vol tgm-vol">${ic('vol')}${VOL()}</span>${B('normal', 'restore', 'tg-cap', 'Volver')}`);
+  if (SKINS.tuboalter && SKINS.tubo) SKINS.tuboalter.mini = SKINS.tubo.mini;
   if (SKINS.rally && SKINS.rally.mini) SKINS.rally.mini = SKINS.rally.mini.replace(`${B('normal', 'restore', 'rl-cap', 'Volver')}`, `<span class="mn-vol rlm-vol">${ic('vol')}${VOL()}</span>${B('normal', 'restore', 'rl-cap', 'Volver')}`);
 
   for (const k in M) if (SKINS[k]) SKINS[k].mini = M[k];

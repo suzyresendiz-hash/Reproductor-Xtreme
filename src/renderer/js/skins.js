@@ -713,7 +713,7 @@ SKINS.tubo = {
     const p2 = n => String(Math.floor(n)).padStart(2, '0');
     let vel = 0;
     const tick = t => {
-      if (root.dataset.theme !== 'tubo') return;
+      if (root.dataset.theme !== 'tubo' && root.dataset.theme !== 'tuboalter') return;
       SKINS.tubo._raf = requestAnimationFrame(tick);
       if (window.CarreraFx && CarreraFx.libre) return;          // el HUD de la carrera no trabaja mientras estás en la selección
       revisarPlano();
@@ -764,6 +764,13 @@ SKINS.tubo = {
     SKINS.tubo._raf = requestAnimationFrame(tick);
   }
 };
+
+/* Tubo GrandPrix Alter: el mismo Tubo GP, dibujado con ClaEngineMobile (estilo PS2, sin efectos) */
+SKINS.tuboalter = Object.assign({}, SKINS.tubo, {
+  name: 'Tubo GrandPrix Alter',
+  card: 'linear-gradient(135deg,#2a3cff 0 30%,#f2f2f2 30% 38%,#14161e 38% 68%,#19e0ff 68% 74%,#14161e 74%)',
+  html: SKINS.tubo.html.replace('<small>CAMPEONATO DE FÓRMULA SONORA</small>', '<small>ALTER · CLAENGINE MOBILE</small>')
+});
 
 /* ───────────────────────────── Rally 64: HUD de carreras de consola de 64 bits ───────────────────────────── */
 const RL_VEL = 'M10 92 C12 52 40 30 112 24';

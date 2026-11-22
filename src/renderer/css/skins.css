@@ -1034,7 +1034,7 @@ button svg{pointer-events:none}
 [data-theme=cromo] .dw-head{justify-content:center;font:700 11px Tahoma;letter-spacing:2px}
 
 /* ───────────── Tubo GP ───────────── */
-[data-theme=tubo]{
+:is([data-theme=tubo],[data-theme=tuboalter]){
  --font:"Segoe UI","Arial",sans-serif;
  --p-font:"Segoe UI",Arial,sans-serif;--p-bg:transparent;--p-ink:#eaf6f8;--p-muted:#8fb4bc;--p-edge:#2c5a66;--p-field:rgba(2,14,18,.75);--p-sel:#2a6fb0;--p-sel-ink:#fff;--p-accent:#5fd4e8;--p-rad:2px;
  --p-btn-bg:linear-gradient(#5a6068,#2a2e36);--p-btn-ink:#fff;--p-btn-bd:1px solid #9aa0aa;--p-btn-rad:2px;--p-btn-sh:inset 0 1px 0 rgba(255,255,255,.25);
@@ -1120,8 +1120,8 @@ button svg{pointer-events:none}
 .tg-pages>.panel{position:relative;padding:44px 14px 40px;background:linear-gradient(90deg,rgba(4,26,30,.93),rgba(6,36,42,.88)),repeating-linear-gradient(0deg,transparent 0 22px,rgba(95,212,232,.06) 22px 23px);border:1px solid rgba(95,212,232,.35);overflow:hidden}
 .tg-pages>.panel::before{content:attr(data-title);position:absolute;left:14px;top:6px;font:400 26px "Segoe UI Light","Segoe UI",Arial;letter-spacing:4px;text-transform:uppercase;color:#fff;text-shadow:0 0 10px rgba(95,212,232,.6)}
 .tg-pages>.panel::after{content:"";position:absolute;right:-60px;top:-40px;width:260px;height:260px;border-radius:50%;border:18px solid rgba(95,212,232,.06);box-shadow:0 0 0 30px rgba(95,212,232,.03);pointer-events:none}
-[data-theme=tubo] .tg-pages .pbtn,[data-theme=tubo] .tg-pages button:not(.tg-card){font-style:normal}
-[data-theme=tubo] .tg-pages li[aria-selected=true],[data-theme=tubo] .tg-pages .cur{background:#2a6fb0;color:#fff}
+:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages .pbtn,:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages button:not(.tg-card){font-style:normal}
+:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages li[aria-selected=true],:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages .cur{background:#2a6fb0;color:#fff}
 .tg-legend{position:absolute;right:20px;bottom:18px;z-index:6;display:none;align-items:center;gap:6px;font:700 12px Arial;letter-spacing:1px;color:#fff}
 [data-page]:not([data-page=now]) .tg-legend{display:flex}
 .tg-ga,.tg-gb{width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;font:900 11px Arial;color:#fff}

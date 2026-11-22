@@ -88,7 +88,7 @@
 .tg-pages>.panel{background:none;border:0 solid transparent;border-image:url("../skins/tubogp/panel-grande.webp") 50 70 50 70 fill / 18px 24px 18px 24px / 0 stretch;padding:46px 18px 42px}
 .tg-pages>.panel::after{display:none}
 .tg-pages>.panel::before{left:58px;top:9px;font:italic 900 22px "Arial Black",Arial;letter-spacing:2px;text-shadow:2px 2px 0 #000}
-[data-theme=tubo] .tg-pages li[aria-selected=true],[data-theme=tubo] .tg-pages .cur{background:url("../skins/tubogp/menu-rojo.webp") center/100% 100% no-repeat;color:#fff}
+:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages li[aria-selected=true],:is([data-theme=tubo],[data-theme=tuboalter]) .tg-pages .cur{background:url("../skins/tubogp/menu-rojo.webp") center/100% 100% no-repeat;color:#fff}
 
 /* ── miniatura: botones y título del kit ── */
 .tgm-mid .tg-title{height:26px;border-image-width:8px 16px}

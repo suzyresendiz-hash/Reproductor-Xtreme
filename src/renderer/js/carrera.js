@@ -18,7 +18,7 @@ const CarreraFx = window.CarreraFx = (() => {
   let fase = null, el = null, tms = [], esperaHasta = 0, ultClave = null;
   let inicioIdx = -1, inicioPos = 0, elegido = null, datos = null, corriendo = false, quieto = 0, pausaT = 0;
   const vueltas = [[], [], []], registro = [];
-  const activo = () => root.dataset.theme === 'tubo' && setting('scene') === 'tubo' && setting('cinematica') !== false && !!window.Scenes;
+  const activo = () => (root.dataset.theme === 'tubo' || root.dataset.theme === 'tuboalter') && setting('scene') === 'tubo' && setting('cinematica') !== false && !!window.Scenes;
   const limpiar = () => { tms.forEach(clearTimeout); tms = []; };
   const luego = (ms, fn) => { const t = setTimeout(fn, ms); tms.push(t); return t; };
   const p2 = n => String(Math.floor(n)).padStart(2, '0');

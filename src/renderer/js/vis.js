@@ -188,7 +188,7 @@ const Vis = (() => {
 
   let last = 0, medioCuadro = false;
   // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
-  const intervalo = () => { const f = setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
+  const intervalo = () => { const f = window.ClaEngine && ClaEngine.activo && ClaEngine.fps ? ClaEngine.fps : setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden || now - last < intervalo()) return;
