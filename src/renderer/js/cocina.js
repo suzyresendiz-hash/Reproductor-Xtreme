@@ -9,6 +9,7 @@ import { bocanada } from './texturas.js';
 import { cargaPancho, crearPancho, JUNTAS, cieloEn } from './paseo.js';
 import { lienzo, ruido, juntador, cil, caja } from './paseo-arenas.js';
 import { crearMundoHormiga } from './cocina-hormigas.js';
+import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -17,11 +18,11 @@ const suave = t => t * t * (3 - 2 * t);
 const mezclaV = (o, a, b, k) => o.copy(a).lerp(b, k);
 
 /* medidas de la cocina (metros; Pancho mide 1.78) */
-const PLANCHA_Y = .985, MESA_Y = .93;
-const CARNES = [[-.27, .44], [0, .44], [.27, .44], [-.27, .64], [0, .64], [.27, .64]];      // lugares en la plancha
+const PLANCHA_Y = .925, MESA_Y = .9;                                                         // parrilla del asador y mesa de armar (modelos)
+const CARNES = [[-.27, .4], [0, .4], [.27, .4], [-.27, .6], [0, .6], [.27, .6]];      // lugares en la plancha
 const MESA_Z = -.55;                                                                          // la mesa de armar, detrás
 const ARMAR = V(0, MESA_Y, -.45);
-const FUENTES = { panAbajo: V(-.34, MESA_Y, -.5), carne: V(.36, MESA_Y, -.48), queso: V(-.24, MESA_Y, -.68), lechuga: V(.22, MESA_Y, -.68), jitomate: V(.42, MESA_Y, -.64), panArriba: V(-.46, MESA_Y, -.64) };
+const FUENTES = { panAbajo: V(-.38, MESA_Y, -.5), carne: V(.38, MESA_Y, -.48), queso: V(-.3, MESA_Y, -.74), lechuga: V(.08, MESA_Y, -.78), jitomate: V(.4, MESA_Y, -.74), panArriba: V(-.52, MESA_Y, -.7) };
 // qué mano usa en cada capa (1 = izquierda de Pancho; volteado hacia la mesa su izquierda queda en x<0)
 const CAPAS = [['panAbajo', 1], ['carne', -1], ['queso', 1], ['lechuga', -1], ['jitomate', -1], ['panArriba', 1]];
 
@@ -47,8 +48,35 @@ const GEO = {
   panArriba: new THREE.SphereGeometry(.07, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .62, 1),
   lechuga: (() => { const g = new THREE.CircleGeometry(.078, 24, 0, Math.PI * 2); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z); p.setY(i, Math.sin(Math.atan2(z, x) * 9) * .006 * (r / .078)); } g.computeVertexNormals(); return g; })()
 };
-const ALTO_CAPA = { panAbajo: .028, carne: .02, queso: .006, lechuga: .008, jitomate: .01, panArriba: .045 };
+const ALTO_CAPA = { panAbajo: .028, carne: .025, queso: .009, lechuga: .008, jitomate: .01, panArriba: .048 };
+GEO.panAbajo.translate(0, .014, 0); GEO.carne.translate(0, .01, 0); GEO.queso.translate(0, .003, 0); GEO.jitomate.translate(0, .005, 0);   // todas las piezas con el origen abajo
+
+/* ---------- modelos de DRPIELZ (modelos/cocina/*.glb) ---------- */
+const CARGADOR = new GLTFLoader(), CACHE_M = {};
+export const modeloCocina = n => CACHE_M[n] || (CACHE_M[n] = CARGADOR.loadAsync('modelos/cocina/' + n + '.glb').then(g => g.scene).catch(() => null));
+// la malla del modelo en metros: del ancho (x) o alto (y) pedido, centrada, con la base en y=0 (o el centro)
+export function geoDe(esc, { ancho, alto, centro = false, giroX = 0 }) {
+  esc.updateMatrixWorld(true); let geo = null, mat = null;
+  esc.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); mat = o.material; } });
+  if (!geo) return null;
+  if (giroX) geo.rotateX(giroX);
+  geo.computeBoundingBox(); const b = geo.boundingBox, k = ancho ? ancho / (b.max.x - b.min.x) : alto / (b.max.y - b.min.y);
+  geo.translate(-(b.min.x + b.max.x) / 2, centro ? -(b.min.y + b.max.y) / 2 : -b.min.y, -(b.min.z + b.max.z) / 2); geo.scale(k, k, k);
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+  return { geo, mat };
+}
+// piezas de comida con los modelos: pan (arriba y, volteado y más delgado, abajo), carne y queso
+const PZ = {};
+const piezasListas = Promise.all(['pan-chico', 'carne-chica', 'queso-chico', 'carne'].map(modeloCocina)).then(([pan, carne, queso, carneGrande]) => {
+  if (pan) { PZ.panArriba = geoDe(pan, { ancho: .135 }); const a = geoDe(pan, { ancho: .13, giroX: Math.PI }); a.geo.scale(1, .58, 1); a.geo.computeBoundingBox(); PZ.panAbajo = a; }
+  if (carne) { PZ.carne = geoDe(carne, { ancho: .125 }); } if (carneGrande) PZ.carneCentro = geoDe(carneGrande, { ancho: .125, centro: true });
+  if (queso) PZ.queso = geoDe(queso, { ancho: .12 });
+});
+// tono de cocción sobre la textura de la carne: cruda (más roja y clara) → dorada → quemada
+const TONO_CRUDO = new THREE.Color(1.5, .92, .92), TONO_QUEMADO = new THREE.Color(.5, .44, .4), BLANCO = new THREE.Color(1, 1, 1);
+function tonoCoccion(k, out) { return k < 1 ? out.copy(TONO_CRUDO).lerp(BLANCO, suave(Math.min(1, k))) : out.copy(BLANCO).lerp(TONO_QUEMADO, Math.min(1, (k - 1) * .6)); }
 function crearPieza(tipo) {
+  if (PZ[tipo]) { const m = new THREE.Mesh(PZ[tipo].geo, PZ[tipo].mat); m.castShadow = m.receiveShadow = true; if (tipo === 'queso') m.rotation.y = Math.PI / 4; m.userData.tipo = tipo; return m; }
   const m = new THREE.Mesh(GEO[tipo], MAT[tipo === 'panAbajo' || tipo === 'panArriba' ? 'pan' : tipo]); m.castShadow = true;
   if (tipo === 'queso') m.rotation.y = Math.PI / 4;
   if (tipo === 'panArriba') for (let i = 0; i < 9; i++) { const s = new THREE.Mesh(GEO.ajonjoli || (GEO.ajonjoli = new THREE.SphereGeometry(.006, 6, 4).scale(1.6, .6, 1)), MAT.ajonjoli); const a = i * 2.4, r = .02 + (i % 3) * .015; s.position.set(Math.cos(a) * r, .043 - r * r * 1.6, Math.sin(a) * r); s.rotation.y = a; m.add(s); }
@@ -63,7 +91,14 @@ function crearEspatula() {
   g.add(mango, cuello, pala); g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
-const PUNTA = .245, BAJA = -.03;   // centro de la pala respecto al agarre
+let PUNTA = .245, BAJA = -.03;   // centro de la pala respecto al agarre
+// la espátula del modelo: 34 cm, la pala hacia +z y el agarre (el mango) en el origen
+const espatulaLista = modeloCocina('espatula').then(esc => {
+  if (!esc) return null;
+  const { geo, mat } = geoDe(esc, { ancho: .34, centro: true });
+  geo.rotateY(Math.PI / 2); geo.translate(0, 0, .11); PUNTA = .2; BAJA = 0;
+  return { geo, mat };
+});
 
 /* ======================= Escena ======================= */
 export function crearCocina(ctx) {
@@ -72,8 +107,9 @@ export function crearCocina(ctx) {
   scene.fog = new THREE.FogExp2(0xbfe8ff, .012);
   const cielo = crearCielo(); cielo.scale.setScalar(.12); scene.add(cielo);
   const sol = new THREE.DirectionalLight(0xffffff, 2.4); scene.add(sol, sol.target);
-  if (sombras) { sol.castShadow = true; sol.shadow.mapSize.set(Q.sombras, Q.sombras); const sc = sol.shadow.camera; sc.left = -7; sc.right = 7; sc.top = 7; sc.bottom = -7; sc.near = 1; sc.far = 60; sol.shadow.bias = -.0004; sol.shadow.normalBias = .02; }
+  if (sombras) { sol.castShadow = true; sol.shadow.mapSize.set(Q.sombras, Q.sombras); const sc = sol.shadow.camera; sc.left = -4.6; sc.right = 4.6; sc.top = 4.6; sc.bottom = -4.6; sc.near = 18; sc.far = 44; sol.shadow.bias = -.0003; sol.shadow.normalBias = .015; sol.shadow.radius = 3; }
   const hemi = new THREE.HemisphereLight(0xcfefff, 0x5a7a3a, 1); scene.add(hemi);
+  const rebote = new THREE.DirectionalLight(0xffd8b0, .3); scene.add(rebote, rebote.target);   // luz cálida que rebota del piso y la casa (sin sombra)
   const foco = new THREE.PointLight(0xffc27a, 0, 7, 1.6); foco.position.set(0, 2.15, .1); scene.add(foco);
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null, actualizarEnv = true;
 
@@ -89,43 +125,25 @@ export function crearCocina(ctx) {
   const matPared = new THREE.MeshStandardMaterial({ map: texPared, roughness: .9 });
   const matMadera = new THREE.MeshStandardMaterial({ color: '#7a4a24', roughness: .7 }), matMaderaClara = new THREE.MeshStandardMaterial({ color: '#b07a44', roughness: .7 });
   const matVidrio = new THREE.MeshStandardMaterial({ color: '#9ad0f0', roughness: .1, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
-  JP.add(caja(10, 3.2, .25), matPared, 0, 1.6, -3.3);
-  JP.add(caja(1.3, 1, .06), matVidrio, -1.8, 1.65, -3.16); JP.add(caja(1.42, .08, .1), matMadera, -1.8, 1.12, -3.14); JP.add(caja(1.42, .08, .1), matMadera, -1.8, 2.18, -3.14); JP.add(caja(.06, 1, .08), matMadera, -1.8, 1.65, -3.14);
-  JP.add(caja(.95, 2.1, .08), matMadera, 1.9, 1.05, -3.15); JP.add(cil(.03, .03, .05, 8), new THREE.MeshStandardMaterial({ color: '#d8b040', metalness: .8, roughness: .3 }), 1.6, 1.05, -3.1);
-  JP.add(caja(10.4, .12, .9), new THREE.MeshStandardMaterial({ color: '#a8402a', roughness: .8 }), 0, 3.25, -3.1);
-  JP.add(caja(1.4, .04, .22), matMaderaClara, .1, 1.55, -3.07);
   // barda de block a los lados y una reja de madera al frente a lo lejos
   const matBlock = new THREE.MeshStandardMaterial({ color: '#cfc8bc', roughness: .95 });
   JP.add(caja(.2, 1.9, 9), matBlock, -5, .95, 1.2); JP.add(caja(.2, 1.9, 9), matBlock, 5, .95, 1.2);
   for (let x = -4.8; x <= 4.8; x += .32) JP.add(caja(.12, 1.2, .04), matMaderaClara, x, .6, 5.6);
   JP.add(caja(9.8, .08, .06), matMadera, 0, .95, 5.62); JP.add(caja(9.8, .08, .06), matMadera, 0, .3, 5.62);
-  // postes y vigas de la cocinita
-  for (const [x, z] of [[-1.75, 1.3], [1.75, 1.3], [-1.75, -1.35], [1.75, -1.35]]) J.add(caja(.1, 2.5, .1), matMadera, x, 1.25, z);
-  J.add(caja(3.7, .12, .1), matMadera, 0, 2.46, 1.3); J.add(caja(3.7, .12, .1), matMadera, 0, 2.32, -1.35);
   // plancha: base de ladrillo, placa de acero y lumbre abajo
   const texLadrillo = lienzo(256, 128, (c, w, h) => { c.fillStyle = '#8a8076'; c.fillRect(0, 0, w, h); for (let y = 0, f = 0; y < h; y += 21, f++) for (let x = (f % 2) * -22; x < w; x += 44) { c.fillStyle = ['#b2502e', '#a4462a', '#c05a34', '#9a4026'][(x + y) % 4 === 0 ? 0 : Math.floor(Math.random() * 4)]; c.fillRect(x + 2, y + 2, 40, 17); } }, [2, 2]);
   const matLadrillo = new THREE.MeshStandardMaterial({ map: texLadrillo, roughness: .9 });
-  J.add(caja(1.1, .92, .16), matLadrillo, 0, .46, .9); J.add(caja(.16, .92, .62), matLadrillo, -.55, .46, .6); J.add(caja(.16, .92, .62), matLadrillo, .55, .46, .6); J.add(caja(1.1, .3, .62), matLadrillo, 0, .15, .6);
-  const placa = new THREE.Mesh(caja(1.06, .03, .62), new THREE.MeshStandardMaterial({ color: '#2a2c30', metalness: .8, roughness: .38 })); placa.position.set(0, PLANCHA_Y - .015, .56); placa.receiveShadow = sombras; placa.castShadow = sombras; scene.add(placa);
-  const borde = new THREE.Mesh(caja(1.08, .06, .03), new THREE.MeshStandardMaterial({ color: '#1a1a1c', metalness: .7, roughness: .4 })); borde.position.set(0, PLANCHA_Y + .015, .87); scene.add(borde);
+  const placa = new THREE.Mesh(caja(1.06, .03, .62), new THREE.MeshStandardMaterial({ color: '#2a2c30', metalness: .8, roughness: .38 })); placa.position.set(0, PLANCHA_Y - .015, .56); placa.visible = false;
+  const borde = new THREE.Mesh(caja(1.08, .06, .03), new THREE.MeshStandardMaterial({ color: '#1a1a1c', metalness: .7, roughness: .4 })); borde.visible = false;
   const lumbre = new THREE.Mesh(new THREE.PlaneGeometry(.8, .25), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, .9, .2), transparent: true, opacity: .8, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false }));
-  lumbre.position.set(0, .48, .3); scene.add(lumbre);
-  // tanque de gas con su manguera
-  const matTanque = new THREE.MeshStandardMaterial({ color: '#d8dade', metalness: .5, roughness: .4 });
-  J.add(cil(.17, .17, .9, 20), matTanque, .95, .45, .95); J.add(new THREE.SphereGeometry(.17, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), matTanque, .95, .9, .95); J.add(cil(.05, .05, .1, 10), new THREE.MeshStandardMaterial({ color: '#b02020' }), .95, 1.02, .95);
-  J.add(cil(.012, .012, .5, 6), new THREE.MeshStandardMaterial({ color: '#1a1a1a' }), .75, .7, .8, 0, 0, 1.1);
-  // mesa de armar detrás (tablón y patas) y repisita con frascos
-  J.add(caja(2.3, .05, .62), matMaderaClara, 0, MESA_Y - .025, MESA_Z - .12); for (const x of [-1.05, 1.05]) for (const z of [MESA_Z + .12, MESA_Z - .38]) J.add(caja(.07, MESA_Y - .05, .07), matMadera, x, (MESA_Y - .05) / 2, z);
+  lumbre.material.opacity = .35; lumbre.rotation.x = -Math.PI / 2; lumbre.scale.set(1.05, 1.4, 1); lumbre.position.set(0, PLANCHA_Y - .12, .5); scene.add(lumbre);   // brasas debajo de la parrilla
   // tablas para picar, canasta de pan, charola y tazones (las fuentes de cada capa)
   J.add(caja(.32, .02, .24), new THREE.MeshStandardMaterial({ color: '#d8b07a', roughness: .7 }), ARMAR.x, MESA_Y + .01, ARMAR.z);
   const matTazon = new THREE.MeshStandardMaterial({ color: '#2a7ad8', roughness: .3 }), matCanasta = new THREE.MeshStandardMaterial({ color: '#c89a4a', roughness: .8 });
-  J.add(cil(.13, .1, .07, 16), matCanasta, -.4, MESA_Y + .035, -.57); J.add(caja(.26, .02, .2), new THREE.MeshStandardMaterial({ color: '#cfd6dc', metalness: .7, roughness: .3 }), .36, MESA_Y + .01, -.48);
-  for (const k of ['queso', 'lechuga', 'jitomate']) J.add(cil(.09, .06, .05, 16), matTazon, FUENTES[k].x, MESA_Y + .025, FUENTES[k].z);
-  J.add(caja(.5, .03, .32), new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: .3 }), .82, MESA_Y + .015, -.62);
+  J.add(cil(.13, .1, .07, 16), matCanasta, FUENTES.panAbajo.x, MESA_Y + .035, FUENTES.panAbajo.z - .04); J.add(caja(.26, .02, .2), new THREE.MeshStandardMaterial({ color: '#cfd6dc', metalness: .7, roughness: .3 }), FUENTES.carne.x, MESA_Y + .01, FUENTES.carne.z);
+  for (const k of ['queso', 'lechuga']) J.add(cil(.09, .06, .05, 16), matTazon, FUENTES[k].x, MESA_Y + .025, FUENTES[k].z);
+  J.add(caja(.5, .03, .32), new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: .3 }), .36, MESA_Y + .015, -1.08);   // platón de las listas
   // mesa de plástico con sillas, hielera y macetas
-  const matPlastico = new THREE.MeshStandardMaterial({ color: '#d8202a', roughness: .45 });
-  JP.add(caja(.9, .04, .9), matPlastico, 3, .74, 2.2); for (const [x, z] of [[2.6, 1.8], [3.4, 1.8], [2.6, 2.6], [3.4, 2.6]]) JP.add(caja(.04, .72, .04), matPlastico, x, .36, z);
-  for (const [x, z, r] of [[3, 1.4, 0], [3, 3, Math.PI], [2.2, 2.2, Math.PI / 2], [3.8, 2.2, -Math.PI / 2]]) { JP.add(caja(.42, .04, .42), matPlastico, x, .45, z, r); JP.add(caja(.42, .45, .04), matPlastico, x - Math.sin(r) * .2, .68, z - Math.cos(r) * .2, r); }
   JP.add(caja(.6, .4, .38), new THREE.MeshStandardMaterial({ color: '#1e6ad8', roughness: .4 }), -2.3, .2, 1.4); JP.add(caja(.62, .06, .4), new THREE.MeshStandardMaterial({ color: '#f4f4f4' }), -2.3, .42, 1.4);
   const matMaceta = new THREE.MeshStandardMaterial({ color: '#b8562a', roughness: .8 }), matPlanta = new THREE.MeshStandardMaterial({ color: '#2e9a3a', roughness: .7 });
   for (const [x, z, s] of [[-4.4, -2.6, 1.2], [-3.6, -2.8, .9], [4.3, -2.7, 1.1], [3.5, -2.9, .8], [-4.5, 3, 1]]) { JP.add(cil(.2 * s, .14 * s, .32 * s, 12), matMaceta, x, .16 * s, z); JP.add(new THREE.IcosahedronGeometry(.32 * s, 1), matPlanta, x, .5 * s, z); }
@@ -140,25 +158,22 @@ export function crearCocina(ctx) {
   for (let i = 0; i < lp.count; i++) lp.setZ(i, Math.sin(lp.getX(i) * Math.PI * 2 / .076) * .014);
   lamG.computeVertexNormals();
   const lamina = new THREE.Mesh(lamG, new THREE.MeshStandardMaterial({ map: texLamina, metalness: .6, roughness: .45, side: THREE.DoubleSide }));
-  lamina.rotation.x = -Math.PI / 2 + .05; lamina.position.set(0, 2.43, -.02); lamina.castShadow = sombras; lamina.receiveShadow = sombras; scene.add(lamina);
+  lamina.visible = false;   // la pérgola de troncos (modelo) es el techo ahora
   // foco colgando y una tira de foquitos de colores
   const matBombilla = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.8, 1.2), toneMapped: false });
-  const bombilla = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), matBombilla); bombilla.position.set(0, 2.15, .1); scene.add(bombilla);
-  const cable = new THREE.Mesh(cil(.004, .004, .25, 4), new THREE.MeshStandardMaterial({ color: '#111' })); cable.position.set(0, 2.29, .1); scene.add(cable);
+  const bombilla = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), matBombilla); bombilla.position.set(0, 2.18, -.1); scene.add(bombilla);
+  const cable = new THREE.Mesh(cil(.004, .004, .25, 4), new THREE.MeshStandardMaterial({ color: '#111' })); cable.position.set(0, 2.33, -.1); cable.scale.y = 1.2; scene.add(cable);
   const NF = 34, foquitos = new THREE.InstancedMesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), NF), colFoq = [];
   const dd = new THREE.Object3D();
+  const ESQ = [V(-1.85, 2.34, 1.4), V(1.85, 2.34, 1.4), V(1.85, 2.34, -1.6), V(-1.85, 2.34, -1.6)];
   for (let i = 0; i < NF; i++) {
-    const t = i / (NF - 1), x = -1.75 + t * 3.5, y = 2.36 - Math.sin(t * Math.PI) * .25;
-    const tramo = i < NF / 2 ? [V(-1.75, 2.36, 1.3), V(-4.2, 2.1, -3.1)] : [V(1.75, 2.36, 1.3), V(4.2, 2.1, -3.1)];
-    const k = (i % (NF / 2)) / (NF / 2 - 1), p = mezclaV(V(), tramo[0], tramo[1], k); p.y -= Math.sin(k * Math.PI) * .3;
-    dd.position.copy(i < 6 ? V(x, y, 1.32) : p); dd.updateMatrix(); foquitos.setMatrixAt(i, dd.matrix);
+    const t = i / NF * 4, lado = Math.floor(t), k = t - lado, p = mezclaV(V(), ESQ[lado], ESQ[(lado + 1) % 4], k); p.y -= Math.sin(k * Math.PI) * .22;
+    dd.position.copy(p); dd.updateMatrix(); foquitos.setMatrixAt(i, dd.matrix);
     colFoq.push(new THREE.Color().setHSL(i * .13 % 1, 1, .55)); foquitos.setColorAt(i, colFoq[i]);
   }
   scene.add(foquitos);
   // radio en la mesa: las bocinas laten con el bajo
-  const radio = new THREE.Group(); radio.position.set(-.9, MESA_Y, -.75); radio.rotation.y = .5; scene.add(radio);
-  const rc = new THREE.Mesh(caja(.3, .17, .1), new THREE.MeshStandardMaterial({ color: '#c8202a', roughness: .4 })); rc.position.y = .085; radio.add(rc);
-  const bocinas = [-.08, .08].map(x => { const b = new THREE.Mesh(cil(.045, .045, .012, 16), new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: .6 })); b.rotation.x = Math.PI / 2; b.position.set(x, .085, .052); radio.add(b); return b; });
+  const bocinas = [];
 
   /* ---------- humo de la plancha y chispas de grasa ---------- */
   const NH = 60, humoPos = new Float32Array(NH * 3), humoDat = [];
@@ -170,22 +185,30 @@ export function crearCocina(ctx) {
   /* ---------- comida ---------- */
   const carnes = CARNES.map(([x, z]) => { const c = crearCarne(); c.position.set(x, PLANCHA_Y + .01, z); c.userData.base = V(x, PLANCHA_Y + .01, z); c.userData.ocupada = false; scene.add(c); return c; });
   carnes.forEach(c => { c.userData.abajo = rnd(.35, .9); c.userData.arriba = rnd(.2, .7); });
-  // fuentes visibles en la mesa (un poco de cada cosa)
-  for (const [tipo, n] of [['panAbajo', 3], ['panArriba', 2], ['carne', 4], ['queso', 3], ['lechuga', 3], ['jitomate', 4]]) for (let i = 0; i < n; i++) { const p = crearPieza(tipo), f = FUENTES[tipo]; p.position.set(f.x + rnd(-.03, .03), f.y + .02 + i * ALTO_CAPA[tipo] * 1.2, f.z + rnd(-.03, .03)); p.rotation.y += rnd(0, 1); scene.add(p); }
+  // fuentes visibles en la mesa (un poco de cada cosa); se rehacen cuando llegan los modelos
+  let fuentesPz = [];
+  function armarFuentes() {
+    fuentesPz.forEach(p => scene.remove(p)); fuentesPz = [];
+    for (const [tipo, n] of [['panAbajo', 3], ['panArriba', 2], ['carne', 4], ['queso', 3], ['lechuga', 3], ['jitomate', 4]]) for (let i = 0; i < n; i++) {
+      if (tipo === 'jitomate' && jitomatesM) continue;
+      const p = crearPieza(tipo), f = FUENTES[tipo]; p.position.set(f.x + rnd(-.03, .03), f.y + .02 + i * ALTO_CAPA[tipo] * 1.05, f.z + rnd(-.03, .03)); p.rotation.y += rnd(0, 1); scene.add(p); fuentesPz.push(p);
+    }
+  }
+  let jitomatesM = null; armarFuentes();
   let pila = [], alturaPila = 0;                   // la hamburguesa que se está armando
   const listas = [];                               // hamburguesas terminadas en el platón
-  const LUGARES = [[.68, -.55], [.82, -.55], [.96, -.55], [.68, -.7], [.82, -.7], [.96, -.7]];
+  const LUGARES = [[.2, -1.01], [.36, -1.01], [.52, -1.01], [.2, -1.15], [.36, -1.15], [.52, -1.15]];
 
   // una hamburguesa completa (para las hormigas que ya están comiendo al empezar)
   function hamburguesaEntera() {
     const gr = new THREE.Group(); let y = 0;
-    for (const [tipo] of CAPAS) { const p = crearPieza(tipo); p.position.y = y + (tipo === 'panArriba' ? 0 : ALTO_CAPA[tipo] / 2); gr.add(p); y += ALTO_CAPA[tipo]; }
+    for (const [tipo] of CAPAS) { const p = crearPieza(tipo); p.position.y = y; gr.add(p); y += ALTO_CAPA[tipo]; }
     return gr;
   }
   // la hormiga de la fila se lleva la hamburguesa más vieja del platón
   function tomarLista() {
     const l = listas[0]; if (!l || l.some(p => p.userData.mover && p.userData.mover.t < 1)) return null;
-    listas.shift(); const gr = new THREE.Group(), b = l[0].position.clone(); b.y -= ALTO_CAPA.panAbajo / 2; gr.position.copy(b);
+    listas.shift(); const gr = new THREE.Group(), b = l[0].position.clone(); gr.position.copy(b);
     l.forEach(p => { scene.remove(p); p.position.sub(b); gr.add(p); }); scene.add(gr); return gr;
   }
   /* ---------- escenarios: el patio de la casa, o Pancho del tamaño de un insecto ---------- */
@@ -201,6 +224,42 @@ export function crearCocina(ctx) {
   /* ---------- Pancho ---------- */
   let pancho = null; const esp = { 1: crearEspatula(), [-1]: crearEspatula() }; scene.add(esp[1], esp[-1]);
   cargaPancho.then(() => { if (!pancho) { pancho = crearPancho(sombras); if (pancho) scene.add(pancho); } });
+
+  /* ---------- los modelos de DRPIELZ en su lugar ---------- */
+  let vivo = true; const modelos = {};
+  // pone un modelo: alto o ancho en metros, girado, con la base en y y su centro (o su frente) en x/z
+  function colocar(n, o) {
+    return modeloCocina(n).then(esc => {
+      if (!esc || !vivo) return null;
+      const g = new THREE.Group(), m = o.clonar ? esc.clone(true) : esc; m.rotation.y = o.giro || 0; g.add(m);
+      const b = new THREE.Box3().setFromObject(g), t = b.getSize(V());
+      const k = o.alto ? o.alto / t.y : o.ancho / t.x; g.scale.set(k * (o.ex || 1), k, k * (o.ez || 1));
+      b.setFromObject(g); const c = b.getCenter(V());
+      g.position.set((o.x || 0) - c.x, (o.y || 0) - b.min.y, o.frente !== undefined ? o.frente - b.max.z : (o.z || 0) - c.z);
+      if (o.ry) { const p = new THREE.Group(); p.position.set(o.x || 0, 0, o.frente !== undefined ? o.frente : o.z || 0); g.position.x -= p.position.x; g.position.z -= p.position.z; p.rotation.y = o.ry; p.add(g); (o.padre || scene).add(p); }
+      else (o.padre || scene).add(g);
+      g.traverse(x => { if (x.isMesh) { x.castShadow = sombras && o.sombra !== false; x.receiveShadow = sombras; if (x.material) x.material.envMapIntensity = o.env ?? 1; } });
+      return g;
+    });
+  }
+  colocar('parrilla', { alto: 1.3, giro: Math.PI, z: .5 }).then(g => modelos.parrilla = g);
+  colocar('mesa', { alto: MESA_Y, ex: 1.25, ez: 1.25, z: -.8 }).then(g => modelos.mesa = g);
+  colocar('techo', { alto: 2.5, z: -.1 }).then(g => { modelos.techo = g; });
+  colocar('casa', { ancho: 10, frente: -3.4, padre: patio, env: .6 });
+  colocar('tanque', { alto: .95, x: 1.18, z: -.05, giro: -.4 });
+  colocar('radio', { ancho: .3, x: -.48, y: MESA_Y, z: -1.12, giro: .35 }).then(g => modelos.radio = g);
+  colocar('coca-600', { alto: .235, x: -.58, y: MESA_Y, z: -.24 }).then(g => modelos.coca = g);
+  colocar('mesa-parque', { ancho: 1.76, x: 3, z: 2.2, giro: Math.PI / 2 + .2, padre: patio });
+  // tarimas de cocas: dos pilas para dar el ambiente
+  for (const [x, z, n, r] of [[-1.55, -1.35, 3, .1], [-1.12, -1.42, 2, -.15], [1.5, -1.3, 2, .3]]) for (let i = 0; i < n; i++) colocar('coca-paquete-chico', { ancho: .42, x, z, y: i * .255, giro: r + (i % 2) * Math.PI, clonar: true, padre: patio });
+  // hamburguesas listas (modelo) en una charolita junto al platón, y la pila de jitomates como fuente
+  colocar('hamburguesa-chica', { ancho: .13, x: .02, y: MESA_Y + .015, z: -1.12, clonar: true });
+  colocar('jitomates', { ancho: .16, x: FUENTES.jitomate.x, y: MESA_Y, z: FUENTES.jitomate.z }).then(g => { if (g) { jitomatesM = g; armarFuentes(); } });
+  piezasListas.then(() => {
+    if (!vivo) return; armarFuentes();
+    if (PZ.carneCentro) for (const c of carnes) { c.geometry = PZ.carneCentro.geo; c.material = PZ.carneCentro.mat.clone(); c.userData.modelo = true; }
+  });
+  espatulaLista.then(m => { if (!m || !vivo) return; for (const sg of [1, -1]) { const e = esp[sg]; e.clear(); const malla = new THREE.Mesh(m.geo, m.mat); malla.castShadow = sombras; e.add(malla); } });
   let mira = 0, miraObj = 0, giro = null;          // hacia dónde ve (0 = plancha, π = mesa)
   const mano = { 1: { act: null, pala: V(), dir: V(0, -.25, 1).normalize(), incl: 0 }, [-1]: { act: null, pala: V(), dir: V(0, -.25, 1).normalize(), incl: 0 } };
   let modo = 'plancha', vueltasPlancha = 0, metaPlancha = 8, capa = 0;
@@ -356,6 +415,7 @@ export function crearCocina(ctx) {
     scene.fog.color.copy(k.horiz); if (escenario === 'hormiga') { scene.fog.color.lerp(new THREE.Color('#9ad08a'), .35); scene.fog.density = .022; } else scene.fog.density = .012;
     const noche = sst(.78, .9, hora) + sst(.2, .1, hora) * (hora < .5 ? 1 : 0);
     sol.position.copy(u.solDir.value).multiplyScalar(30); sol.target.position.set(0, 0, 0);
+    rebote.position.set(-u.solDir.value.x * 10, 2, -u.solDir.value.z * 10); rebote.intensity = k.luz * .16; rebote.color.copy(k.sol).lerp(new THREE.Color('#ffcfa0'), .6);
     return noche;
   }
   const lente = { vel: 0, gotas: 0, destello: 0, aberr: .0004, vineta: .22 }, bloom = { fuerza: .2, radio: .5, umbral: .88 };
@@ -377,6 +437,7 @@ export function crearCocina(ctx) {
   { const e = quiere('cEscenario'); ponerEscenario(e && e !== 'auto' ? e : 'patio'); }
   return {
     scene, cam, tono: true, bloom, lente, expo: .95,
+    ao: { fuerza: .9, radio: .28, grosor: 1, exponente: 1.6, muestras: 12 },   // oclusión ambiental: rincones y contactos más oscuros
     get mundo() { return 'Cocina al aire libre'; }, get mundoClave() { return 'cocina:' + escenario; }, get clima() { return 'despejado'; },
     setColores() {},
     irMapa(k, cl, hr) { if (k) ponerEscenario(k); if (hr) ponerHora(hr); },
@@ -384,7 +445,7 @@ export function crearCocina(ctx) {
     get escenario() { return escenario; }, get _mundoH() { return mundoH; },
     set toma(k) { ponerToma(typeof k === 'string' ? k : ORDEN_TOMAS[k % ORDEN_TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _meta(v) { metaPlancha = v; }, get _cuenta() { return Object.assign({ modo, mira }, cuenta); },
-    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); if (hud) hud.remove(); hud = null; },
+    dispose() { vivo = false; if (envRT) envRT.dispose(); pmrem.dispose(); if (hud) hud.remove(); hud = null; },
     update(dt, au, t) {
       // ritmo: tiempo entre golpes (si no hay golpes, un pulso propio)
       latido += dt; desdeAccion += dt;
@@ -394,7 +455,7 @@ export function crearCocina(ctx) {
       // cocción de las carnes en la plancha (la cara de abajo)
       for (const c of carnes) {
         const u = c.userData; if (!u.ocupada) u.abajo += dt * .07;
-        colorCoccion(u.arriba, c.material[1].color); colorCoccion(u.abajo, c.material[2].color);
+        if (u.modelo) tonoCoccion(u.arriba, c.material.color); else { colorCoccion(u.arriba, c.material[1].color); colorCoccion(u.abajo, c.material[2].color); }
         c.scale.lerp(V(1, 1, 1), Math.min(1, dt * 10));
         if (!u.ocupada && u.arriba > 1.15 && u.abajo > 1.15) { u.arriba = 0; u.abajo = 0; soplo(c.position, 4); }   // ya quedó: sale y entra una cruda
         if (!u.ocupada && Math.random() < dt * (.6 + au.bass * 2)) soplo(c.position, 1);
@@ -425,9 +486,9 @@ export function crearCocina(ctx) {
       // humo y chispas
       for (let i = 0; i < NH; i++) { const h = humoDat[i]; if (h.v < 0) { humoPos[i * 3 + 1] = -99; continue; } h.v -= dt * .5; h.x += h.vx * dt; h.y += h.vy * dt; h.z += dt * .02; humoPos.set([h.x, h.y, h.z], i * 3); }
       humoGeo.attributes.position.needsUpdate = true; chispas.update(dt);
-      lumbre.material.opacity = .55 + Math.random() * .25 + au.bass * .2; lumbre.scale.y = .8 + Math.random() * .4;
+      lumbre.material.opacity = .25 + Math.random() * .12 + au.bass * .15; lumbre.scale.y = 1.25 + Math.random() * .2;
       // radio y foquitos con la música
-      bocinas.forEach(b => b.scale.set(1 + au.bass * .35, 1, 1 + au.bass * .35));
+      if (modelos.radio) { const r = modelos.radio, k = r.userData.k ??= r.scale.y; r.scale.setScalar(k * (1 + au.bass * .04)); }   // la radio late con el bajo
       hora = (hora + dt * horaVel) % 1; const noche = ambiente();
       const kf = .3 + noche * 1.7 + au.pulse * .6;
       for (let i = 0; i < NF; i++) { tmp.set(colFoq[i].r, colFoq[i].g, colFoq[i].b).multiplyScalar(kf * (((i + Math.floor(t * 2)) % 3 === 0) ? 1.4 : 1)); foquitos.setColorAt(i, new THREE.Color(tmp.x, tmp.y, tmp.z)); }
@@ -448,28 +509,28 @@ export function crearCocina(ctx) {
       const fw = adelante(mira), M = mano[mano[1].act ? 1 : -1];
       let fov = 50;
       switch (toma) {
-        case 'frente': pos.set(ladoCam * (.4 + Math.sin(enToma * .25) * .5), 1.55, 0).addScaledVector(fw, modo === 'mesa' ? 2.1 : 2.5 - enToma * .04); mir.set(0, 1.12, 0).addScaledVector(fw, .2); fov = 46; break;
+        case 'frente': pos.set(ladoCam * (.4 + Math.sin(enToma * .25) * .5), modo === 'mesa' ? 1.55 : 1.92, 0).addScaledVector(fw, modo === 'mesa' ? 2.1 : 2.5 - enToma * .04); mir.set(0, 1.12, 0).addScaledVector(fw, .2); fov = 46; break;
         case 'lado': pos.set(ladoCam * 2.4, 1.4, .5 + Math.sin(enToma * .3) * .4); mir.set(0, 1.1, .25); fov = 48; break;
         case 'tercera': pos.set(ladoCam * .55, 2.05, -1.25); mir.set(0, PLANCHA_Y, .5); if (modo === 'mesa') { pos.set(ladoCam * .55, 2.05, 1.15); mir.set(0, MESA_Y, -.55); } fov = 55; break;
         case 'cara': pos.copy(cabeza).addScaledVector(fw, .75).add(V(ladoCam * .15, .02, 0)); mir.copy(cabeza); fov = 42; break;
         case 'zoomCara': pos.copy(cabeza).addScaledVector(fw, 2.6).add(V(ladoCam * .3, -.1, 0)); mir.copy(cabeza); fov = 46 - 34 * sst(.4, 4, enToma); break;
-        case 'orbita': { const an = enToma * .45 + (ladoCam > 0 ? 0 : Math.PI), rr = 1.1 + 2.3 * sst(0, 7, enToma); pos.set(Math.sin(an) * rr, 1.3 + rr * .15, Math.cos(an) * rr + .2); mir.set(0, 1.05, .2); fov = 52; break; }
+        case 'orbita': { const an = enToma * .45 + (ladoCam > 0 ? 0 : Math.PI), rr = 1.1 + 2.3 * sst(0, 7, enToma); pos.set(Math.sin(an) * rr, 1.55 + rr * .15, Math.cos(an) * rr + .2); mir.set(0, 1.05, .2); fov = 52; break; }
         case 'arriba': pos.set(ladoCam * .3, 4.5 + enToma * .2, .6); mir.set(0, .95, .15); fov = 48; break;
-        case 'cerca': pos.set(ladoCam * 1.1, 1.3, 0).addScaledVector(fw, 1); mir.set(0, 1.05, 0).addScaledVector(fw, .3); fov = 46; break;
-        case 'plancha': pos.set(ladoCam * .45 + Math.sin(enToma * .4) * .15, 1.4, 1.35); mir.set(0, PLANCHA_Y + .05, .52); fov = 42; break;
-        case 'manos': pos.copy(M.pala).addScaledVector(fw, .5).add(V(ladoCam * .4, .32, 0)); mir.copy(M.pala); fov = 46; break;
+        case 'cerca': pos.set(ladoCam * 1.1, modo === 'mesa' ? 1.3 : 1.75, 0).addScaledVector(fw, 1); mir.set(0, 1.05, 0).addScaledVector(fw, .3); fov = 46; break;
+        case 'plancha': pos.set(ladoCam * (.62 + Math.sin(enToma * .4) * .12), 1.62, -.42); mir.set(0, PLANCHA_Y + .02, .5); fov = 44; break;
+        case 'manos': pos.copy(M.pala).addScaledVector(fw, modo === 'mesa' ? .5 : -.38).add(V(ladoCam * .4, modo === 'mesa' ? .32 : .42, 0)); mir.copy(M.pala); fov = 46; break;
         case 'debug': pos.copy(window.__cd.p); mir.copy(window.__cd.m); fov = 40; break;
-        case 'hormigas': pos.set(ladoCam * 1.2 + Math.sin(enToma * .2) * .6, 1.2, 5.2); mir.set(ladoCam * .4, .35, 2.9); fov = 44; break;
-        case 'fila': pos.set(3.3, .55, .9 + Math.sin(enToma * .3) * .2); mir.set(1.5, .25, -.62); fov = 46; break;
+        case 'hormigas': pos.set(ladoCam * 1.4 + Math.sin(enToma * .2) * .6, 1.75, 6.6); mir.set(ladoCam * .6, .75, 3); fov = 44; break;
+        case 'fila': pos.set(3.9, 1.25, 1.5 + Math.sin(enToma * .3) * .2); mir.set(1.7, .85, -.62); fov = 46; break;
         case 'gigante': pos.set(ladoCam * 2.2, .35, 3.6); mir.set(-ladoCam * 1.5, 5.5, -6); fov = 62; break;
-        case 'lejos': pos.set(ladoCam * 3.9, 2.1, 4.9); mir.set(0, 1.15, -.2); fov = 40; break;
+        case 'lejos': pos.set(ladoCam * 3.9, 2.45, 4.9); mir.set(0, 1.15, -.2); fov = 40; break;
         case 'grua': pos.set(ladoCam * (1.5 + enToma * .35), 1.2 + enToma * .5, 2.4 + enToma * .3); mir.set(0, 1.1, 0); fov = 50; break;
       }
       if (camPos.x > 1e8) { camPos.copy(pos); camMira.copy(mir); }
       camPos.lerp(pos, Math.min(1, dt * (toma === 'manos' ? 6 : 4))); camMira.lerp(mir, Math.min(1, dt * 6));
       cam.position.copy(camPos); cam.up.set(0, 1, 0); cam.lookAt(camMira);
       if (toma === 'zoomCara' && enToma > .3) cam.fov = fov; else if (Math.abs(cam.fov - fov) > .1) cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
-      lamina.visible = cam.position.y < 2.38;                         // desde arriba se quita el techo para ver la plancha
+      if (modelos.techo) modelos.techo.visible = cam.position.y < 3.2;   // desde arriba se quita la pérgola para ver la parrilla
       cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
       bloom.fuerza = .16 + au.pulse * .12 + noche * .25; bloom.umbral = noche > .5 ? .8 : .88;
       lente.destello = au.pulse * .05; lente.vineta = .2 + noche * .15;

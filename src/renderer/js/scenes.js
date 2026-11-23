@@ -8,6 +8,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from '../vendor/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { crearPista } from './pista.js';
@@ -29,7 +30,7 @@ const CALIDAD = {
   media: { escala: .8, max: 1280, bloom: true,  msaa: 2, densidad: .85, seg: 1300, radial: 36, terreno: 100, sombras: 1024, luces: 4, lluvia: 3500, naves: 12, lente: true, tex: 1024 },
   alta:  { escala: 1,  max: 1920, bloom: true,  msaa: 4, densidad: 1.15, seg: 2400, radial: 48, terreno: 140, sombras: 2048, luces: 8, lluvia: 7000, naves: 12, lente: true, tex: 2048 }
 };
-let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null;
+let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null, pasoAO = null;
 /* ClaEngineMobile (tema Tubo GrandPrix Alter): la misma pista con menos de todo; los detalles finos los pone claengine.js */
 const Q_ALTER = { escala: 1, max: 854, bloom: false, msaa: 0, densidad: .2, seg: 600, radial: 16, terreno: 32, sombras: 0, luces: 0, lluvia: 200, naves: 6, lente: false, tex: 512 };
 let motorAlter = false;
@@ -198,7 +199,11 @@ function armarComposer() {
   const limpiar = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.,0.,0.,1.); gl_FragColor = vec4(min(c.rgb, vec3(60.)), c.a); }' });
-  composer.addPass(pasoRender); composer.addPass(limpiar); composer.addPass(pasoBloom);
+  // oclusión ambiental (GTAO): oscurece rincones y contactos entre objetos. Sólo la usan las escenas que la piden
+  // (actual.ao); se calcula a menos resolución (media 1/2, alta 3/4) y se mezcla suavizada: casi no cuesta.
+  pasoAO = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 16, 16); pasoAO.enabled = false;
+  { const res = calidad === 'alta' ? .75 : .5, tam = pasoAO.setSize.bind(pasoAO); pasoAO.setSize = (w, h) => tam(Math.max(16, Math.round(w * res)), Math.max(16, Math.round(h * res))); }
+  composer.addPass(pasoRender); composer.addPass(pasoAO); composer.addPass(limpiar); composer.addPass(pasoBloom);
   pasoLente = Q.lente ? new ShaderPass(LenteShader) : null; if (pasoLente) composer.addPass(pasoLente);
   composer.addPass(new OutputPass());
 }
@@ -283,6 +288,13 @@ window.Scenes = {
       const b = actual.bloom || { fuerza: .35, radio: .4, umbral: .88 };
       pasoBloom.strength = b.fuerza; pasoBloom.radius = b.radio; pasoBloom.threshold = b.umbral;
       pasoRender.scene = actual.scene; pasoRender.camera = actual.cam;
+      const ao = actual.ao; pasoAO.enabled = !!ao;
+      if (ao) {
+        if (pasoAO.scene !== actual.scene || pasoAO.camera !== actual.cam) { pasoAO.scene = actual.scene; pasoAO.camera = actual.cam; pasoAO.setSize(w, h); pasoAO._clave = ''; }
+        const clave = [ao.radio, ao.grosor, ao.exponente, ao.muestras].join();
+        if (pasoAO._clave !== clave) { pasoAO._clave = clave; pasoAO.updateGtaoMaterial({ radius: ao.radio || .4, thickness: ao.grosor || 1, distanceExponent: ao.exponente || 1.5, scale: 1, samples: ao.muestras || 12 }); pasoAO.updatePdMaterial({ radius: 6, rings: 2, samples: 10, lumaPhi: 8, depthPhi: 2, normalPhi: 4 }); }
+        pasoAO.blendIntensity = ao.fuerza ?? 1;
+      }
       if (pasoLente) {
         const L = actual.lente || { vel: 0, gotas: 0, destello: 0, aberr: 0, vineta: 0 }, U = pasoLente.uniforms;
         U.t.value = reloj.elapsedTime; U.vel.value = L.vel; U.gotas.value = L.gotas; U.destello.value = L.destello; U.aberr.value = L.aberr; U.vineta.value = L.vineta; U.grano.value = actual.lente ? .03 : 0; U.aspecto.value = w / h;
