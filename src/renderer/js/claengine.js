@@ -18,7 +18,7 @@ const LIMITES = { triangulos: 60000, piezas: 80 };       // lo que debe aguantar
 const PC = { ancho: 854, lejos: 240, lod: .35, seg: .5 };
 const TEL = { ancho: 640, lejos: 200, lod: .3, seg: .4 };
 
-let conf = PC, escena = null, cuadros = 0, renderer = null;
+let convertir = true, conf = PC, escena = null, cuadros = 0, renderer = null;
 let pares = [], hechos = new WeakMap(), geoHechas = new Map(), cullables = [], ocultos = new Set();
 const enTelefono = () => !!(window.setting && window.setting('claTelefono'));
 
@@ -199,19 +199,22 @@ export const ClaEngine = {
     escena = actual; pares = []; hechos = new WeakMap(); geoHechas = new Map(); ocultos = new Set(); cuadros = 0;
     actual.sinEfectos = true; actual.bloom = null; actual.maxAncho = conf.ancho;
     if (r) r.shadowMap.enabled = false;
-    revisar(actual.scene);
+    // la pista propia de ClaEngineMobile ya viene armada así; sólo la de Claudengine se convierte
+    convertir = !actual.claEngine;
+    if (convertir) revisar(actual.scene);
   },
   // cada cuadro, antes de mover la escena
   cuadro(actual, r) {
     if (!actual || actual !== escena) return;
     const c = enTelefono() ? TEL : PC;
     if (c !== conf) { conf = c; actual.maxAncho = conf.ancho; }
+    const t0 = performance.now(), p0 = t0 - ultimo; ultimo = t0; if (p0 < 500) pasoMedio = pasoMedio * .9 + p0 * .1;
+    if (!convertir) return;
     const sc = actual.scene, dMin = 1.52 / conf.lejos;
     if (sc.fog && sc.fog.isFogExp2 && sc.fog.density < dMin) sc.fog.density = dMin;
     if (++cuadros % 120 === 0) revisar(sc);           // piezas nuevas (cambio de mundo, de nave…)
     if (cuadros % 6 === 0 && actual.cam) recortar(actual.cam);
     sincronizar();
-    const t = performance.now(), p = t - ultimo; ultimo = t; if (p < 500) pasoMedio = pasoMedio * .9 + p * .1;
   },
   despues(r) { pintarMedidor(r); },
   ocultarMedidor() { if (medidor && !medidor.hidden) medidor.hidden = true; },

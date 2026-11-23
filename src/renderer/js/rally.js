@@ -13,6 +13,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearCielo } from './pista.js';
+import { crearClima } from './clima.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -129,22 +130,25 @@ function geosCoche(tipo) {
   const rueda = new THREE.CylinderGeometry(.37, .37, .3, 12); rueda.rotateZ(Math.PI / 2);
   return (geoCache[tipo] = { cuerpo, cabina, extra, rueda });
 }
+/* Claudengine 2.0: materiales físicos (reflejan el cielo, barniz en la pintura, cromo en los rines)
+   y luces con más brillo que el blanco para que el bloom las haga resplandecer */
 const matsComunes = {
-  vidrio: new THREE.MeshPhongMaterial({ color: 0x10182a, specular: 0x8899bb, shininess: 90 }),
-  llanta: new THREE.MeshLambertMaterial({ color: 0x141416 }),
-  rin: new THREE.MeshPhongMaterial({ color: 0xb8bcc4, specular: 0xffffff, shininess: 60 }),
-  freno: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
-  faro: new THREE.MeshBasicMaterial({ color: 0xfff2c8 })
+  vidrio: new THREE.MeshPhysicalMaterial({ color: 0x0c1220, metalness: 0, roughness: .06, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.5 }),
+  llanta: new THREE.MeshStandardMaterial({ color: 0x151517, roughness: .92, metalness: 0 }),
+  rin: new THREE.MeshStandardMaterial({ color: 0xc4c8d0, metalness: 1, roughness: .22 }),
+  freno: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(2.4), toneMapped: false }),
+  faro: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2c8).multiplyScalar(2.2), toneMapped: false })
 };
 function crearCoche(tipo, color, brillo, flamaTex, sombraTex) {
   const G = geosCoche(tipo), g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
-  const pint = new THREE.MeshPhongMaterial({ color, specular: 0x666666, shininess: 70 });
+  const pint = new THREE.MeshPhysicalMaterial({ color, metalness: .4, roughness: .34, clearcoat: 1, clearcoatRoughness: .07 });
   cuerpo.add(new THREE.Mesh(G.cuerpo, pint), new THREE.Mesh(G.cabina, matsComunes.vidrio));
   if (G.extra) cuerpo.add(new THREE.Mesh(G.extra, pint));
+  cuerpo.children.forEach(m => { m.castShadow = true; m.receiveShadow = true; });
   const ruedas = [];
   for (const [x, z] of [[.86, -1.35], [-.86, -1.35], [.86, 1.35], [-.86, 1.35]]) {
     const r = new THREE.Group(); r.position.set(x, .37, z);
-    r.add(new THREE.Mesh(G.rueda, matsComunes.llanta));
+    const ll = new THREE.Mesh(G.rueda, matsComunes.llanta); ll.castShadow = true; r.add(ll);
     const rin = new THREE.Mesh(new THREE.CircleGeometry(.2, 8), matsComunes.rin); rin.position.x = x > 0 ? .16 : -.16; rin.rotation.y = x > 0 ? Math.PI / 2 : -Math.PI / 2; r.add(rin);
     g.add(r); ruedas.push(r);
   }
@@ -165,13 +169,14 @@ function crearCoche(tipo, color, brillo, flamaTex, sombraTex) {
   // sombra redonda en el piso
   const sombra = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), new THREE.MeshBasicMaterial({ map: sombraTex, transparent: true, depthWrite: false, opacity: .85 }));
   sombra.rotation.x = -Math.PI / 2; sombra.position.y = .04; sombra.renderOrder = 1; g.add(sombra);
-  g.userData = { cuerpo, ruedas, luces, flamas, pint };
+  g.userData = { cuerpo, ruedas, luces, flamas, pint, sombra };
   return g;
 }
 
 /* ======================================================================= */
 export function crearRally(ctx) {
-  const Q = ctx.Q, brillo = ctx.brillo;
+  const Q = ctx.Q, brillo = ctx.brillo, renderer = ctx.renderer;
+  const aniso = renderer ? Math.min(Q.tex >= 2048 ? 16 : Q.tex >= 1024 ? 8 : 4, renderer.capabilities.getMaxAnisotropy()) : 1;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 4 / 3, .3, 5200);
   const curva = trazado(), L = curva.getLength();
 
@@ -218,18 +223,47 @@ export function crearRally(ctx) {
   const CIELOS = [
     { arriba: '#3a78d8', horiz: '#c8dcf0', abajo: '#7a8a70', sol: '#fff4dc', nubes: .52, niebla: '#b8cce0', luz: 2.1, hemi: [ '#dceaff', '#5a6a40' ], solDir: [.5, .5, -.7] },
     { arriba: '#4a5ab0', horiz: '#f0b890', abajo: '#7a6a5a', sol: '#ffd8a0', nubes: .45, niebla: '#d8b8a8', luz: 1.7, hemi: ['#ffd8c0', '#4a4030'], solDir: [-.7, .22, -.6] },
-    { arriba: '#8a96a8', horiz: '#d4d8de', abajo: '#8a8a84', sol: '#ffffff', nubes: .85, niebla: '#c4c8d0', luz: 1.3, hemi: ['#e8ecf2', '#5a6050'], solDir: [.2, .7, -.5] }
+    { arriba: '#8a96a8', horiz: '#d4d8de', abajo: '#8a8a84', sol: '#ffffff', nubes: .85, niebla: '#c4c8d0', luz: 1.3, hemi: ['#e8ecf2', '#5a6050'], solDir: [.2, .7, -.5] },
+    { arriba: '#3a4250', horiz: '#7a828e', abajo: '#4a4e50', sol: '#c8d0dc', nubes: .95, niebla: '#6a727e', luz: .75, hemi: ['#9aa4b4', '#2a3028'], solDir: [.1, .8, -.4], lluvia: true }
   ];
+  const EXPO = [1.05, .98, .95, .9], BLOOM = [{ fuerza: .3, radio: .45, umbral: .9 }, { fuerza: .42, radio: .55, umbral: .82 }, { fuerza: .3, radio: .45, umbral: .88 }, { fuerza: .5, radio: .6, umbral: .72 }];
   scene.fog = new THREE.Fog(0xb8cce0, 160, 1100);
   const hemi = new THREE.HemisphereLight(0xdceaff, 0x5a6a40, 1.15); scene.add(hemi);
   const sol = new THREE.DirectionalLight(0xffffff, 2); scene.add(sol, sol.target);
+  // sombras reales (las mismas de Tubo GP): un cuadro de sombra que sigue a tu coche
+  if (Q.sombras) {
+    sol.castShadow = true; sol.shadow.mapSize.set(Q.sombras, Q.sombras);
+    const sc = sol.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 1100;
+    sol.shadow.bias = -.0005; sol.shadow.normalBias = .05;
+  }
+  // iluminación global: el cielo se refleja en la pintura, el vidrio y el metal (como en Tubo GP)
+  const pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
+  let envRT = null;
+  function reflejos() {
+    if (!pmrem) return;
+    const sk = new THREE.Scene(), cc = cielo.clone(); cc.material = cielo.material; cc.position.set(0, 0, 0); sk.add(cc);
+    if (envRT) envRT.dispose();
+    envRT = pmrem.fromScene(sk, 0, .1, 3000); scene.environment = envRT.texture; scene.environmentIntensity = cieloAct === 3 ? .7 : .95;
+  }
+  // clima: lluvia de verdad (las mismas gotas de Tubo GP) en el cielo nublado oscuro
+  const clima = crearClima(Q.lluvia); scene.add(clima.grupo);
+  // faros de tu coche: al atardecer y con lluvia
+  const faros = Q.luces ? new THREE.SpotLight(0xfff0d0, 0, 90, .5, .5, 1.2) : null;
+  if (faros) scene.add(faros, faros.target);
   let cieloAct = 0;
   function ponerCielo(k) {
     cieloAct = k; const C = CIELOS[k], u = cielo.material.uniforms;
     u.arriba.value.set(C.arriba); u.horizonte.value.set(C.horiz); u.abajo.value.set(C.abajo); u.solCol.value.set(C.sol); u.nubeCol.value.set('#ffffff'); u.nubes.value = C.nubes; u.solTam.value = 700;
     u.solDir.value.set(...C.solDir).normalize(); scene.fog.color.set(C.niebla);
-    hemi.color.set(C.hemi[0]); hemi.groundColor.set(C.hemi[1]); sol.intensity = C.luz; sol.position.copy(u.solDir.value).multiplyScalar(500);
+    hemi.color.set(C.hemi[0]); hemi.groundColor.set(C.hemi[1]); sol.intensity = C.luz * 1.25; sol.position.copy(u.solDir.value).multiplyScalar(500);
+    clima.poner(C.lluvia ? 'lluvia' : 'despejado');
+    if (faros) faros.intensity = k === 1 ? 60 : k === 3 ? 90 : 0;
+    mojar(!!C.lluvia);
+    reflejos();
   }
+  // asfalto mojado: menos áspero, refleja más
+  const mojables = [];
+  function mojar(on) { mojables.forEach(([m, r]) => { m.roughness = on ? r * .38 : r; m.envMapIntensity = on ? 1.8 : 1; }); }
 
   /* ---- asfalto ---- */
   const asf = texAsfalto();
@@ -241,11 +275,13 @@ export function crearRally(ctx) {
     }
     for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: asf })));
+    asf.anisotropy = aniso;
+    const mA = new THREE.MeshStandardMaterial({ map: asf, roughness: .86, metalness: 0 }); mojables.push([mA, .86]);
+    const m = new THREE.Mesh(g, mA); m.receiveShadow = true; scene.add(m);
   }
   /* línea de meta a cuadros */
   {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO * 2, 2.4), new THREE.MeshLambertMaterial({ map: (() => { const t = texMeta(); t.repeat.set(4, 1); return t; })(), polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO * 2, 2.4), new THREE.MeshStandardMaterial({ map: (() => { const t = texMeta(); t.repeat.set(4, 1); t.anisotropy = aniso; return t; })(), roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 }));
     marco(0); m.position.copy(_p).addScaledVector(_u, .05); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(_r, _t.clone(), _u)); scene.add(m);
   }
 
@@ -286,12 +322,13 @@ export function crearRally(ctx) {
       if (lado > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pastoTex, vertexColors: true })));
+    pastoTex.anisotropy = aniso;
+    const mt = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: pastoTex, vertexColors: true, roughness: .96, metalness: 0 })); mt.receiveShadow = true; scene.add(mt);
     datosTerreno.push({ lado, pos, nO });
   }
   const alturaTerreno = (lado, i, j) => { const d = datosTerreno[lado > 0 ? 1 : 0]; return d.pos[(i * d.nO + j) * 3 + 1]; };
   // el valle de fondo
-  { const g = new THREE.CircleGeometry(3200, 48); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x6a8048, map: pastoTex })); pastoTex.repeat.set(1, 1); m.position.y = SUELO - .3; scene.add(m); }
+  { const g = new THREE.CircleGeometry(3200, 48); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x6a8048, map: pastoTex, roughness: 1 })); pastoTex.repeat.set(1, 1); m.position.y = SUELO - .3; scene.add(m); }
 
   /* ---- guardarrieles ---- */
   {
@@ -303,7 +340,8 @@ export function crearRally(ctx) {
       if (i < N) { const a = n; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } n += 2;
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })));
+    t.anisotropy = aniso;
+    const mr = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, metalness: .65, roughness: .38 })); mr.castShadow = !!Q.sombras; mr.receiveShadow = true; scene.add(mr);
   }
 
   /* ---- pinos (instanciados) ---- */
@@ -312,8 +350,9 @@ export function crearRally(ctx) {
     for (let k = 0; k < 3; k++) { const c = new THREE.ConeGeometry(2.6 - k * .7, 3.6, 7); c.translate(0, 3 + k * 2.2, 0); capas.push(c.toNonIndexed()); }
     const tronco = new THREE.CylinderGeometry(.3, .4, 2.2, 6); tronco.translate(0, 1.1, 0);
     const copa = mergeGeometries(capas), tr = tronco.toNonIndexed();
-    const n = Math.round(1700 * Math.max(.5, Q.densidad));
-    const imC = new THREE.InstancedMesh(copa, new THREE.MeshLambertMaterial({ color: 0xffffff }), n), imT = new THREE.InstancedMesh(tr, new THREE.MeshLambertMaterial({ color: 0x5a3a22 }), n);
+    const n = Math.round(1700 * Math.max(.5, Q.densidad));   // la densidad de cada calidad, como en Tubo GP
+    const imC = new THREE.InstancedMesh(copa, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .88 }), n), imT = new THREE.InstancedMesh(tr, new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: .95 }), n);
+    imC.castShadow = imT.castShadow = Q.sombras >= 2048; imC.receiveShadow = !!Q.sombras;
     const d = new THREE.Object3D(), c = new THREE.Color(); let m = 0;
     for (let tries = 0; tries < n * 4 && m < n; tries++) {
       const i = (Math.random() * N) | 0, lado = Math.random() < .5 ? -1 : 1, j = 2 + ((Math.random() * (OFF.length - 3)) | 0), f = Math.random();
@@ -340,18 +379,18 @@ export function crearRally(ctx) {
       geos.push(g.toNonIndexed());
     }
     const g = mergeGeometries(geos); g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false })));
+    scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, fog: false, roughness: .9 })));
   }
 
   /* ---- letreros: START en la meta, NITRO y CASH a lo largo del circuito ---- */
   const LETREROS = [{ s: 0, tipo: 'START' }, { s: .14, tipo: 'NITRO' }, { s: .29, tipo: 'CASH' }, { s: .46, tipo: 'NITRO' }, { s: .61, tipo: 'CASH' }, { s: .77, tipo: 'NITRO' }, { s: .9, tipo: 'CASH' }];
   const texL = { START: texLetrero('START'), NITRO: texLetrero('NITRO'), CASH: texLetrero('CASH') };
-  const matPoste = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
+  const matPoste = new THREE.MeshStandardMaterial({ color: 0x3a3e46, metalness: .6, roughness: .45 });
   const focos = [];
   for (const Lt of LETREROS) {
     marco(Lt.s * L - (Lt.s ? 0 : -1.5));
     const g = new THREE.Group(); g.position.copy(_p); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(_r, _u, _t.clone().negate()));
-    for (const x of [-ANCHO - 2.6, ANCHO + 2.6]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.5, 8.2, .5), matPoste); p.position.set(x, 4.1, 0); g.add(p); }
+    for (const x of [-ANCHO - 2.6, ANCHO + 2.6]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.5, 8.2, .5), matPoste); p.position.set(x, 4.1, 0); p.castShadow = !!Q.sombras; g.add(p); }
     const viga = new THREE.Mesh(new THREE.BoxGeometry(ANCHO * 2 + 5.8, .45, .45), matPoste); viga.position.y = 7.6; g.add(viga);
     const tablero = new THREE.Mesh(new THREE.PlaneGeometry(Lt.tipo === 'START' ? 12 : 9, Lt.tipo === 'START' ? 3 : 2.25), new THREE.MeshBasicMaterial({ map: texL[Lt.tipo], side: THREE.DoubleSide, toneMapped: false }));
     tablero.position.set(0, Lt.tipo === 'START' ? 6.1 : 6.4, .36); g.add(tablero);
@@ -374,7 +413,7 @@ export function crearRally(ctx) {
       const m = new THREE.Matrix4().makeBasis(rh, new THREE.Vector3(0, 1, 0), th); m.setPosition(p); g.applyMatrix4(m);
       geos.push(g);
     }
-    if (geos.length) scene.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide })));
+    if (geos.length) scene.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: .6 })));
   }
 
   /* ---- premios en la pista: latas de nitro y monedas de dinero bajo sus letreros ---- */
@@ -396,6 +435,7 @@ export function crearRally(ctx) {
     for (let g = 1; g <= TOTAL; g++) {
       const yo = g === TOTAL, fila = Math.floor((g - 1) / 2), carril = (g % 2 ? -1 : 1) * 3.6 + (azar() - .5) * .6;
       const obj = crearCoche(tipos[Math.floor(azar() * tipos.length)], yo ? '#d8261e' : cols[g - 1], brillo, flamaTex, sombraTex);
+      if (Q.sombras) obj.userData.sombra.material.opacity = .45;   // con sombras reales, la mancha sólo hace de contacto
       scene.add(obj);
       // el momento (fracción de la canción) en que te lo topas y lo rebasas: primero los de atrás, al final el líder
       const orden = TOTAL - 1 - g;     // 0 = el que va justo delante de ti
@@ -424,6 +464,7 @@ export function crearRally(ctx) {
     const e = Math.max(x1 - x0, z1 - z0); for (let i = 0; i < N; i += 10) carrera.trazo.push([(P[i].x - x0) / e, (P[i].z - z0) / e]);
     carrera._caja = { x0, z0, e };
   }
+  const lente = { vel: 0, gotas: 0, destello: 0, aberr: .0008, vineta: .26 };
   const avisar = (txt, k) => { aviso = txt; avisoT = performance.now(); carrera.aviso = txt; carrera.avisoK = k || ''; carrera.avisoN = (carrera.avisoN || 0) + 1; };
 
   function lanzamiento(fe) { const a = .012; return (fe - a * (1 - Math.exp(-fe / a))) / (1 - a * (1 - Math.exp(-1 / a))); }
@@ -447,12 +488,12 @@ export function crearRally(ctx) {
   }
 
   return {
-    scene, cam, tono: false, expo: 1, bloom: { fuerza: .12, radio: .3, umbral: .97 }, lente: null, maxAncho: 720,
-    get mundo() { return 'Circuito de montaña'; }, get mundoClave() { return 'rally:montana'; }, get clima() { return ['despejado', 'atardecer', 'nublado'][cieloAct]; },
+    scene, cam, tono: true, get expo() { return EXPO[cieloAct]; }, get bloom() { return BLOOM[cieloAct]; }, lente, maxAncho: null,
+    get mundo() { return 'Circuito de montaña'; }, get mundoClave() { return 'rally:montana'; }, get clima() { return ['despejado', 'atardecer', 'nublado', 'lluvia'][cieloAct]; },
     carrera, setColores() {},
     onTrack(clave) { nuevaCancion(String(clave || '')); },
     _irA(f) { this._f = f; },
-    dispose() { Object.values(texL).forEach(t => t.dispose()); asf.dispose(); pastoTex.dispose(); },
+    dispose() { Object.values(texL).forEach(t => t.dispose()); asf.dispose(); pastoTex.dispose(); if (envRT) envRT.dispose(); if (pmrem) pmrem.dispose(); },
     update(dt, au, t) {
       const Pl = typeof Player !== 'undefined' && Player.now ? Player.now() : { pos: 0, dur: 0, playing: false };
       const dur = Pl.dur > T0 + 8 ? Pl.dur : 200, pos = this._f != null ? this._f * dur : (Pl.pos || 0);
@@ -534,6 +575,15 @@ export function crearRally(ctx) {
       cam.position.copy(camPos); cam.up.set(0, 1, 0); cam.lookAt(camMira);
       fov += ((nitroT > 0 ? 74 : 62) - fov) * Math.min(1, dt * 3); if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cielo.position.copy(cam.position); cielo.material.uniforms.t.value = t;
+      // sombras, faros, lluvia y lente (Claudengine 2.0)
+      if (Q.sombras) { sol.target.position.copy(pc); sol.position.copy(pc).addScaledVector(cielo.material.uniforms.solDir.value, 500); }
+      if (faros && faros.intensity > 0) { marco(dYo); faros.position.copy(pc).addScaledVector(_u, 1.1).addScaledVector(_t, 1.5); faros.target.position.copy(pc).addScaledVector(_t, 30); }
+      const rel = clima.update(dt, t, cam.position, au.beat);
+      lente.vel = nitroT > 0 ? .55 : Math.max(0, (vel - 40) / 50) * .22;
+      lente.gotas = cieloAct === 3 ? .7 : 0;
+      lente.destello = rel * .5 + (au.beat && nitroT > 0 ? .15 : 0);
+      lente.aberr = .0007 + (nitroT > 0 ? .0012 : 0);
+      lente.vineta = .24 + (nitroT > 0 ? .1 : 0);
     }
   };
 }

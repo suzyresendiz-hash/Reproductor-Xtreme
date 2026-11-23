@@ -13,6 +13,7 @@ import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { crearPista } from './pista.js';
 import { modelosListos, navesSinModelos } from './naves.js';
 import { ClaEngine } from './claengine.js';
+import { crearPistaCla } from './claengine/pista-cla.js';
 import { imagenesMapas } from './texturas.js';
 import { crearPaseo } from './paseo.js';
 import { crearRally } from './rally.js';
@@ -147,8 +148,8 @@ let setTrackUlt = null;
 const ESCENAS = {
   /* ---------- Pista de tubos: motor propio en pista.js ---------- */
   tubo(c) {
-    navesSinModelos(motorAlter);
-    return crearPista({ c, Q: motorAlter ? Q_ALTER : CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), titulo: () => tituloAct, video: () => window.Videos && window.Videos.pantalla ? window.Videos.pantalla() : null, pref: () => pista, mundoInicial: armar ? armar.mundo : null, climaInicial: armar ? armar.clima : null });
+    // Tubo GrandPrix Alter: misma carrera, motor gráfico propio (ClaEngineMobile)
+    return (motorAlter ? crearPistaCla : crearPista)({ c, Q: motorAlter ? Q_ALTER : CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, letra: () => ({ v: letraVer, l: letraAct }), titulo: () => tituloAct, video: () => window.Videos && window.Videos.pantalla ? window.Videos.pantalla() : null, pref: () => pista, mundoInicial: armar ? armar.mundo : null, climaInicial: armar ? armar.clima : null });
   },
 
   /* ---------- Paseo Frutiger Aero: motor propio en paseo.js ---------- */
