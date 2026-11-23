@@ -211,3 +211,12 @@ canvas[data-vis].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transfor
 .paseoHud .ph-dist { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
 .paseoHud .ph-dist span { color: #2a6aa8; font-weight: 600; } .paseoHud .ph-dist b { font-size: 15px; }
 .paseoHud .ph-est { font-size: 11px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #5fd0ff, #1a8ad8); border-color: #9fe0ff; text-shadow: 0 1px 1px rgba(0,40,90,.5); }
+
+/* Casino: apuestas en el marcador y avisos grandes ("¡No va más!", número ganador) */
+.paseoHud .ph-ap { flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; max-width: 220px; }
+.paseoHud .ph-ap:empty { display: none; }
+.casinoAviso { position: absolute; z-index: 7; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; white-space: nowrap;
+  font: 900 22px "Arial Black", Arial, sans-serif; letter-spacing: 1px; text-shadow: 0 0 10px rgba(0,0,0,.9), 0 2px 0 #000, 0 0 22px currentColor; }
+.casinoAviso.grande { font-size: 40px; }
+.casinoAviso.ver { animation: casinoAviso 2.6s ease-out forwards; }
+@keyframes casinoAviso { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }

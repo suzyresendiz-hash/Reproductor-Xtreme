@@ -208,7 +208,17 @@
         <label class="pchk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo</label>
       </div>
       <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
-        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option><option value="cocina">Cocina al aire libre (Pancho hace hamburguesas)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option><option value="cocina">Cocina al aire libre (Pancho hace hamburguesas)</option><option value="casino">Casino (Pancho juega ruleta)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div id="casinoOpts" class="tuboopts" hidden>
+        <p class="pmuted small"><b>Casino</b> · Pancho juega ruleta: apuesta, gana o pierde y reacciona</p>
+        <div class="pbox-sub">
+        <p class="pmuted small"><b>Personajes</b> · cómo juega Pancho</p>
+        <div class="prow"><label>Estilo <select id="rEstilo"><option value="prudente">Prudente (colores, par/impar)</option><option value="normal">Normal</option><option value="arriesgado">Arriesgado (muchos plenos)</option></select></label>
+        <label>Fichas al empezar <select id="rSaldo"><option value="500">$500</option><option value="1000">$1,000</option><option value="5000">$5,000</option><option value="20000">$20,000</option></select></label></div>
+        <div class="prow"><label>Cámara <select id="rToma"><option value="auto">Automática (sigue el juego)</option><option value="mesa">La mesa (desde el crupier)</option><option value="fichas">Las fichas</option><option value="ruleta">La ruleta</option><option value="bola">Sigue la bola</option><option value="arriba">Desde arriba</option><option value="cara">Cara (reacciones)</option><option value="zoomCara">Zoom a la cara</option><option value="orbita">Vuelta alrededor</option><option value="lado">De lado</option><option value="tercera">Tercera persona</option><option value="lejos">El casino</option></select></label></div>
+        <label class="pchk"><input type="checkbox" id="casinoHud" checked> Mostrar saldo, apuesta, ganado y perdido</label>
+        </div>
+        </div>
         <div id="cocinaOpts" class="tuboopts" hidden>
         <p class="pmuted small"><b>Cocina al aire libre</b> · Pancho voltea, lanza y arma hamburguesas al ritmo</p>
         <div class="pbox-sub">
