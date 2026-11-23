@@ -8,6 +8,7 @@ import { crearCielo, crearChispas } from './pista.js';
 import { bocanada } from './texturas.js';
 import { cargaPancho, crearPancho, JUNTAS, cieloEn } from './paseo.js';
 import { lienzo, ruido, juntador, cil, caja } from './paseo-arenas.js';
+import { crearMundoHormiga } from './cocina-hormigas.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -77,26 +78,27 @@ export function crearCocina(ctx) {
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null, actualizarEnv = true;
 
   /* ---------- patio, casa y cocinita ---------- */
-  const J = juntador();
+  const J = juntador(), JP = juntador();
+  const patio = new THREE.Group(); scene.add(patio);
   const texPasto = lienzo(256, 256, (c, w, h) => { c.fillStyle = '#4caa34'; c.fillRect(0, 0, w, h); ruido(c, w, h, 2500, ['#3a8a28', '#6ac84a', '#2e7a20', '#88d860'], [1, 3]); }, [30, 30]);
-  const pasto = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: texPasto, roughness: .95 })); pasto.rotation.x = -Math.PI / 2; pasto.receiveShadow = sombras; scene.add(pasto);
+  const pasto = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: texPasto, roughness: .95 })); pasto.rotation.x = -Math.PI / 2; pasto.receiveShadow = sombras; patio.add(pasto);
   const texPiso = lienzo(256, 256, (c, w, h) => { c.fillStyle = '#b8b0a4'; c.fillRect(0, 0, w, h); ruido(c, w, h, 1600, ['#a49c90', '#c8c2b8', '#8e877c'], [1, 2.5]); c.strokeStyle = 'rgba(80,70,60,.35)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); }, [3, 3]);
-  const losa = new THREE.Mesh(caja(7, .06, 6.2), new THREE.MeshStandardMaterial({ map: texPiso, roughness: .9 })); losa.position.set(0, .0, -.9); losa.receiveShadow = sombras; scene.add(losa);
+  const losa = new THREE.Mesh(caja(7, .06, 6.2), new THREE.MeshStandardMaterial({ map: texPiso, roughness: .9 })); losa.position.set(0, .0, -.9); losa.receiveShadow = sombras; patio.add(losa);
   // casa de atrás: pared pintada, ventana, puerta y repisa
   const texPared = lienzo(512, 256, (c, w, h) => { c.fillStyle = '#f0b44a'; c.fillRect(0, 0, w, h); ruido(c, w, h, 900, ['#e8a438', '#f6c460', '#d89a30'], [2, 6]); c.fillStyle = '#c0532a'; c.fillRect(0, h - 26, w, 26); }, [2, 1]);
   const matPared = new THREE.MeshStandardMaterial({ map: texPared, roughness: .9 });
   const matMadera = new THREE.MeshStandardMaterial({ color: '#7a4a24', roughness: .7 }), matMaderaClara = new THREE.MeshStandardMaterial({ color: '#b07a44', roughness: .7 });
   const matVidrio = new THREE.MeshStandardMaterial({ color: '#9ad0f0', roughness: .1, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
-  J.add(caja(10, 3.2, .25), matPared, 0, 1.6, -3.3);
-  J.add(caja(1.3, 1, .06), matVidrio, -1.8, 1.65, -3.16); J.add(caja(1.42, .08, .1), matMadera, -1.8, 1.12, -3.14); J.add(caja(1.42, .08, .1), matMadera, -1.8, 2.18, -3.14); J.add(caja(.06, 1, .08), matMadera, -1.8, 1.65, -3.14);
-  J.add(caja(.95, 2.1, .08), matMadera, 1.9, 1.05, -3.15); J.add(cil(.03, .03, .05, 8), new THREE.MeshStandardMaterial({ color: '#d8b040', metalness: .8, roughness: .3 }), 1.6, 1.05, -3.1);
-  J.add(caja(10.4, .12, .9), new THREE.MeshStandardMaterial({ color: '#a8402a', roughness: .8 }), 0, 3.25, -3.1);
-  J.add(caja(1.4, .04, .22), matMaderaClara, .1, 1.55, -3.07);
+  JP.add(caja(10, 3.2, .25), matPared, 0, 1.6, -3.3);
+  JP.add(caja(1.3, 1, .06), matVidrio, -1.8, 1.65, -3.16); JP.add(caja(1.42, .08, .1), matMadera, -1.8, 1.12, -3.14); JP.add(caja(1.42, .08, .1), matMadera, -1.8, 2.18, -3.14); JP.add(caja(.06, 1, .08), matMadera, -1.8, 1.65, -3.14);
+  JP.add(caja(.95, 2.1, .08), matMadera, 1.9, 1.05, -3.15); JP.add(cil(.03, .03, .05, 8), new THREE.MeshStandardMaterial({ color: '#d8b040', metalness: .8, roughness: .3 }), 1.6, 1.05, -3.1);
+  JP.add(caja(10.4, .12, .9), new THREE.MeshStandardMaterial({ color: '#a8402a', roughness: .8 }), 0, 3.25, -3.1);
+  JP.add(caja(1.4, .04, .22), matMaderaClara, .1, 1.55, -3.07);
   // barda de block a los lados y una reja de madera al frente a lo lejos
   const matBlock = new THREE.MeshStandardMaterial({ color: '#cfc8bc', roughness: .95 });
-  J.add(caja(.2, 1.9, 9), matBlock, -5, .95, 1.2); J.add(caja(.2, 1.9, 9), matBlock, 5, .95, 1.2);
-  for (let x = -4.8; x <= 4.8; x += .32) J.add(caja(.12, 1.2, .04), matMaderaClara, x, .6, 5.6);
-  J.add(caja(9.8, .08, .06), matMadera, 0, .95, 5.62); J.add(caja(9.8, .08, .06), matMadera, 0, .3, 5.62);
+  JP.add(caja(.2, 1.9, 9), matBlock, -5, .95, 1.2); JP.add(caja(.2, 1.9, 9), matBlock, 5, .95, 1.2);
+  for (let x = -4.8; x <= 4.8; x += .32) JP.add(caja(.12, 1.2, .04), matMaderaClara, x, .6, 5.6);
+  JP.add(caja(9.8, .08, .06), matMadera, 0, .95, 5.62); JP.add(caja(9.8, .08, .06), matMadera, 0, .3, 5.62);
   // postes y vigas de la cocinita
   for (const [x, z] of [[-1.75, 1.3], [1.75, 1.3], [-1.75, -1.35], [1.75, -1.35]]) J.add(caja(.1, 2.5, .1), matMadera, x, 1.25, z);
   J.add(caja(3.7, .12, .1), matMadera, 0, 2.46, 1.3); J.add(caja(3.7, .12, .1), matMadera, 0, 2.32, -1.35);
@@ -122,15 +124,16 @@ export function crearCocina(ctx) {
   J.add(caja(.5, .03, .32), new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: .3 }), .82, MESA_Y + .015, -.62);
   // mesa de plástico con sillas, hielera y macetas
   const matPlastico = new THREE.MeshStandardMaterial({ color: '#d8202a', roughness: .45 });
-  J.add(caja(.9, .04, .9), matPlastico, 3, .74, 2.2); for (const [x, z] of [[2.6, 1.8], [3.4, 1.8], [2.6, 2.6], [3.4, 2.6]]) J.add(caja(.04, .72, .04), matPlastico, x, .36, z);
-  for (const [x, z, r] of [[3, 1.4, 0], [3, 3, Math.PI], [2.2, 2.2, Math.PI / 2], [3.8, 2.2, -Math.PI / 2]]) { J.add(caja(.42, .04, .42), matPlastico, x, .45, z, r); J.add(caja(.42, .45, .04), matPlastico, x - Math.sin(r) * .2, .68, z - Math.cos(r) * .2, r); }
-  J.add(caja(.6, .4, .38), new THREE.MeshStandardMaterial({ color: '#1e6ad8', roughness: .4 }), -2.3, .2, 1.4); J.add(caja(.62, .06, .4), new THREE.MeshStandardMaterial({ color: '#f4f4f4' }), -2.3, .42, 1.4);
+  JP.add(caja(.9, .04, .9), matPlastico, 3, .74, 2.2); for (const [x, z] of [[2.6, 1.8], [3.4, 1.8], [2.6, 2.6], [3.4, 2.6]]) JP.add(caja(.04, .72, .04), matPlastico, x, .36, z);
+  for (const [x, z, r] of [[3, 1.4, 0], [3, 3, Math.PI], [2.2, 2.2, Math.PI / 2], [3.8, 2.2, -Math.PI / 2]]) { JP.add(caja(.42, .04, .42), matPlastico, x, .45, z, r); JP.add(caja(.42, .45, .04), matPlastico, x - Math.sin(r) * .2, .68, z - Math.cos(r) * .2, r); }
+  JP.add(caja(.6, .4, .38), new THREE.MeshStandardMaterial({ color: '#1e6ad8', roughness: .4 }), -2.3, .2, 1.4); JP.add(caja(.62, .06, .4), new THREE.MeshStandardMaterial({ color: '#f4f4f4' }), -2.3, .42, 1.4);
   const matMaceta = new THREE.MeshStandardMaterial({ color: '#b8562a', roughness: .8 }), matPlanta = new THREE.MeshStandardMaterial({ color: '#2e9a3a', roughness: .7 });
-  for (const [x, z, s] of [[-4.4, -2.6, 1.2], [-3.6, -2.8, .9], [4.3, -2.7, 1.1], [3.5, -2.9, .8], [-4.5, 3, 1]]) { J.add(cil(.2 * s, .14 * s, .32 * s, 12), matMaceta, x, .16 * s, z); J.add(new THREE.IcosahedronGeometry(.32 * s, 1), matPlanta, x, .5 * s, z); }
+  for (const [x, z, s] of [[-4.4, -2.6, 1.2], [-3.6, -2.8, .9], [4.3, -2.7, 1.1], [3.5, -2.9, .8], [-4.5, 3, 1]]) { JP.add(cil(.2 * s, .14 * s, .32 * s, 12), matMaceta, x, .16 * s, z); JP.add(new THREE.IcosahedronGeometry(.32 * s, 1), matPlanta, x, .5 * s, z); }
   // árboles
   const matTronco = new THREE.MeshStandardMaterial({ color: '#6a4428', roughness: .9 }), matHojas = new THREE.MeshStandardMaterial({ color: '#3aa034', roughness: .8 });
-  for (const [x, z, s] of [[-6.5, 4, 1.3], [7, 3, 1.1], [-8, -5, 1.5], [8.5, -6, 1.4], [0, 12, 1.6], [-12, 8, 1.8], [12, 10, 1.7]]) { J.add(cil(.15 * s, .22 * s, 2.6 * s, 8), matTronco, x, 1.3 * s, z); J.add(new THREE.IcosahedronGeometry(1.4 * s, 1), matHojas, x, 3 * s, z); J.add(new THREE.IcosahedronGeometry(1 * s, 1), matHojas, x + .8 * s, 2.6 * s, z + .4); }
+  for (const [x, z, s] of [[-6.5, 4, 1.3], [7, 3, 1.1], [-8, -5, 1.5], [8.5, -6, 1.4], [0, 12, 1.6], [-12, 8, 1.8], [12, 10, 1.7]]) { JP.add(cil(.15 * s, .22 * s, 2.6 * s, 8), matTronco, x, 1.3 * s, z); JP.add(new THREE.IcosahedronGeometry(1.4 * s, 1), matHojas, x, 3 * s, z); JP.add(new THREE.IcosahedronGeometry(1 * s, 1), matHojas, x + .8 * s, 2.6 * s, z + .4); }
   J.mallas(sombras).forEach(m => { m.castShadow = sombras; scene.add(m); });
+  JP.mallas(sombras).forEach(m => { m.castShadow = sombras; patio.add(m); });
   // techo de lámina acanalada (un poco oxidada), inclinado hacia atrás
   const texLamina = lienzo(256, 256, (c, w, h) => { c.fillStyle = '#9aa2a8'; c.fillRect(0, 0, w, h); ruido(c, w, h, 260, ['#8a5a3a', '#a86a40', '#b8c0c4', '#7a8288'], [2, 10]); });
   const lamG = new THREE.PlaneGeometry(4, 2.95, 220, 1), lp = lamG.attributes.position;
@@ -172,6 +175,28 @@ export function crearCocina(ctx) {
   let pila = [], alturaPila = 0;                   // la hamburguesa que se está armando
   const listas = [];                               // hamburguesas terminadas en el platón
   const LUGARES = [[.68, -.55], [.82, -.55], [.96, -.55], [.68, -.7], [.82, -.7], [.96, -.7]];
+
+  // una hamburguesa completa (para las hormigas que ya están comiendo al empezar)
+  function hamburguesaEntera() {
+    const gr = new THREE.Group(); let y = 0;
+    for (const [tipo] of CAPAS) { const p = crearPieza(tipo); p.position.y = y + (tipo === 'panArriba' ? 0 : ALTO_CAPA[tipo] / 2); gr.add(p); y += ALTO_CAPA[tipo]; }
+    return gr;
+  }
+  // la hormiga de la fila se lleva la hamburguesa más vieja del platón
+  function tomarLista() {
+    const l = listas[0]; if (!l || l.some(p => p.userData.mover && p.userData.mover.t < 1)) return null;
+    listas.shift(); const gr = new THREE.Group(), b = l[0].position.clone(); b.y -= ALTO_CAPA.panAbajo / 2; gr.position.copy(b);
+    l.forEach(p => { scene.remove(p); p.position.sub(b); gr.add(p); }); scene.add(gr); return gr;
+  }
+  /* ---------- escenarios: el patio de la casa, o Pancho del tamaño de un insecto ---------- */
+  let escenario = 'patio', mundoH = null;
+  function ponerEscenario(k) {
+    if (!k || k === 'auto') k = escenario === 'patio' ? 'hormiga' : 'patio';
+    escenario = k === 'hormiga' ? 'hormiga' : 'patio';
+    if (escenario === 'hormiga' && !mundoH) { mundoH = crearMundoHormiga(Q, { hamburguesaEntera }); mundoH.grupo.traverse(o => { if (o.isMesh) o.receiveShadow = o.receiveShadow || false; }); scene.add(mundoH.grupo); }
+    patio.visible = escenario === 'patio'; if (mundoH) mundoH.grupo.visible = escenario === 'hormiga';
+    camPos.set(1e9, 0, 0);
+  }
 
   /* ---------- Pancho ---------- */
   let pancho = null; const esp = { 1: crearEspatula(), [-1]: crearEspatula() }; scene.add(esp[1], esp[-1]);
@@ -309,12 +334,13 @@ export function crearCocina(ctx) {
   }
 
   /* ---------- cámaras ---------- */
-  const TOMAS = { frente: [6, 9], lado: [6, 9], tercera: [6, 9], cara: [3, 5], zoomCara: [5, 7], orbita: [9, 12], arriba: [6, 8], cerca: [5, 8], plancha: [5, 8], manos: [4, 6], lejos: [6, 9], grua: [6, 9] };
+  const SOLO_HORMIGA = ['hormigas', 'fila', 'gigante'];
+  const TOMAS = { debug: [99, 99], hormigas: [6, 9], fila: [5, 8], gigante: [6, 9], frente: [6, 9], lado: [6, 9], tercera: [6, 9], cara: [3, 5], zoomCara: [5, 7], orbita: [9, 12], arriba: [6, 8], cerca: [5, 8], plancha: [5, 8], manos: [4, 6], lejos: [6, 9], grua: [6, 9] };
   const ORDEN_TOMAS = Object.keys(TOMAS);
   let modoCam = 'plancha', toma = 'frente', enToma = 0, durToma = 8, ladoCam = 1, previas = [];
   const camPos = V(1e9, 0, 0), camMira = V(), pos = V(), mir = V(), cabeza = V();
   function ponerToma(k) { toma = k; enToma = 0; durToma = rnd(...TOMAS[k]); ladoCam = Math.random() < .5 ? -1 : 1; previas.unshift(k); previas.length = Math.min(3, previas.length); camPos.set(1e9, 0, 0); }
-  function elegirToma() { const c = ORDEN_TOMAS.filter(k => !previas.includes(k)); return c[Math.floor(Math.random() * c.length)] || 'frente'; }
+  function elegirToma() { const c = ORDEN_TOMAS.filter(k => !previas.includes(k) && (escenario === 'hormiga' || !SOLO_HORMIGA.includes(k)) && k !== 'debug'); return c[Math.floor(Math.random() * c.length)] || 'frente'; }
   const quiere = k => (window.setting ? window.setting(k) : undefined);
 
   /* ---------- cielo y luz ---------- */
@@ -327,7 +353,7 @@ export function crearCocina(ctx) {
     const ang = (hora - .25) * Math.PI * 2; u.solDir.value.set(Math.cos(ang) * .6, Math.sin(ang), -.55).normalize(); u.solCol.value.copy(k.sol); u.solTam.value = 700;
     u.nubeCol.value.set('#ffffff'); u.nubes.value = .35; u.oscuro.value = 0; u.estrellas.value = k.estrellas;
     sol.color.copy(k.sol); sol.intensity = k.luz; hemi.intensity = k.hemi; hemi.color.copy(k.arriba).lerp(new THREE.Color('#ffffff'), .5);
-    scene.fog.color.copy(k.horiz);
+    scene.fog.color.copy(k.horiz); if (escenario === 'hormiga') { scene.fog.color.lerp(new THREE.Color('#9ad08a'), .35); scene.fog.density = .022; } else scene.fog.density = .012;
     const noche = sst(.78, .9, hora) + sst(.2, .1, hora) * (hora < .5 ? 1 : 0);
     sol.position.copy(u.solDir.value).multiplyScalar(30); sol.target.position.set(0, 0, 0);
     return noche;
@@ -340,20 +366,22 @@ export function crearCocina(ctx) {
     let lz = null; document.querySelectorAll('canvas[data-vis]').forEach(c => { if (c.offsetWidth > 120 && (!lz || c.offsetWidth * c.offsetHeight > lz.offsetWidth * lz.offsetHeight)) lz = c; });
     const padre = lz && lz.parentElement;
     if (quiere('cocinaHud') === false || !padre) { if (hud) hud.style.display = 'none'; return; }
-    if (!hud) { hud = document.createElement('div'); hud.className = 'paseoHud'; hud.innerHTML = '<div class="ph-dist"><span>Volteadas</span><b class="v">0</b></div><div class="ph-dist"><span>Lanzadas</span><b class="l">0</b></div><div class="ph-dist"><span>Armadas</span><b class="a">0</b></div><div class="ph-est"></div>'; }
+    if (!hud) { hud = document.createElement('div'); hud.className = 'paseoHud'; hud.innerHTML = '<div class="ph-dist"><span>Volteadas</span><b class="v">0</b></div><div class="ph-dist"><span>Lanzadas</span><b class="l">0</b></div><div class="ph-dist"><span>Armadas</span><b class="a">0</b></div><div class="ph-dist ph-h"><span>Hormigas atendidas</span><b class="h">0</b></div><div class="ph-est"></div>'; }
     if (hud.parentElement !== padre) { if (getComputedStyle(padre).position === 'static') padre.style.position = 'relative'; padre.appendChild(hud); }
     hud.style.display = ''; hud.style.top = (lz.offsetTop + 10) + 'px'; hud.style.right = Math.max(4, padre.clientWidth - lz.offsetLeft - lz.offsetWidth + 12) + 'px';
-    hud.querySelector('.v').textContent = cuenta.volteadas; hud.querySelector('.l').textContent = cuenta.lanzadas; hud.querySelector('.a').textContent = cuenta.armadas;
+    hud.querySelector('.v').textContent = cuenta.volteadas; hud.querySelector('.l').textContent = cuenta.lanzadas; hud.querySelector('.a').textContent = cuenta.armadas; hud.querySelector('.ph-h').style.display = escenario === 'hormiga' ? '' : 'none'; hud.querySelector('.h').textContent = cuenta.hormigas || 0;
     hud.querySelector('.ph-est').textContent = giro ? '¡Se voltea!' : estado;
   }
 
   ponerToma('frente');
+  { const e = quiere('cEscenario'); ponerEscenario(e && e !== 'auto' ? e : 'patio'); }
   return {
     scene, cam, tono: true, bloom, lente, expo: .95,
-    get mundo() { return 'Cocina al aire libre'; }, get mundoClave() { return 'cocina'; }, get clima() { return 'despejado'; },
+    get mundo() { return 'Cocina al aire libre'; }, get mundoClave() { return 'cocina:' + escenario; }, get clima() { return 'despejado'; },
     setColores() {},
-    irMapa(k, cl, hr) { ponerHora(hr); },
-    onTrack() { ponerHora(quiere('cHora')); },
+    irMapa(k, cl, hr) { if (k) ponerEscenario(k); if (hr) ponerHora(hr); },
+    onTrack() { ponerHora(quiere('cHora')); const e = quiere('cEscenario'); ponerEscenario(e && e !== 'auto' ? e : 'auto'); },
+    get escenario() { return escenario; }, get _mundoH() { return mundoH; },
     set toma(k) { ponerToma(typeof k === 'string' ? k : ORDEN_TOMAS[k % ORDEN_TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _meta(v) { metaPlancha = v; }, get _cuenta() { return Object.assign({ modo, mira }, cuenta); },
     dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); if (hud) hud.remove(); hud = null; },
@@ -380,8 +408,9 @@ export function crearCocina(ctx) {
         } else if (modo === 'mesa') {
           if (capa >= CAPAS.length && !mano[1].act && !mano[-1].act) {
             // hamburguesa lista: al platón, y de regreso a la plancha
-            const lugar = LUGARES[cuenta.armadas % LUGARES.length]; const viejas = listas.length >= LUGARES.length ? listas.shift() : null;
-            if (viejas) viejas.forEach(p => scene.remove(p));
+            if (listas.length >= LUGARES.length) { const viejas = listas.shift(); viejas.forEach(p => scene.remove(p)); }
+            const ocupados = new Set(listas.map(l => l.lugar)); let li = 0; while (ocupados.has(li)) li++;
+            const lugar = LUGARES[li]; pila.lugar = li;
             const destino = V(lugar[0], MESA_Y + .03, lugar[1]), off = V().copy(destino).sub(ARMAR).setY(.01); pila.forEach(p => { p.userData.mover = { de: V().copy(p.position), a: V().copy(p.position).add(off), t: 0 }; }); listas.push(pila);
             pila = []; alturaPila = 0; cuenta.armadas++;
             giro = { t: 0, dur: .38, de: mira, a: 0 }; modo = 'plancha'; vueltasPlancha = 0; metaPlancha = 6 + Math.floor(Math.random() * 6);
@@ -391,6 +420,7 @@ export function crearCocina(ctx) {
       for (const lista of listas) for (const p of lista) { const m = p.userData.mover; if (m && m.t < 1) { m.t = Math.min(1, m.t + dt * 3.5); p.position.lerpVectors(m.de, m.a, suave(m.t)); } }
       for (const p of pila) p.scale.lerp(V(1, 1, 1), Math.min(1, dt * 12));
       moverMano(1, dt); moverMano(-1, dt);
+      if (escenario === 'hormiga' && mundoH) cuenta.hormigas = mundoH.actualizar(dt, t, au, tomarLista, Math.exp(-latido * 7));
       if (pancho) posar(dt, au, t);
       // humo y chispas
       for (let i = 0; i < NH; i++) { const h = humoDat[i]; if (h.v < 0) { humoPos[i * 3 + 1] = -99; continue; } h.v -= dt * .5; h.x += h.vx * dt; h.y += h.vy * dt; h.z += dt * .02; humoPos.set([h.x, h.y, h.z], i * 3); }
@@ -411,7 +441,8 @@ export function crearCocina(ctx) {
       enToma += dt;
       if (modo !== modoCam) { modoCam = modo; if (['frente', 'cerca', 'manos', 'cara', 'zoomCara'].includes(toma)) camPos.set(1e9, 0, 0); }   // al voltearse, corte directo
       const fija = quiere('cToma');
-      if (fija && fija !== 'auto' && TOMAS[fija]) { if (toma !== fija || enToma > durToma + 2) ponerToma(fija); }
+      if (escenario !== 'hormiga' && SOLO_HORMIGA.includes(toma)) ponerToma(elegirToma());
+      if (fija && fija !== 'auto' && TOMAS[fija] && (escenario === 'hormiga' || !SOLO_HORMIGA.includes(fija))) { if (toma !== fija || enToma > durToma + 2) ponerToma(fija); }
       else if (enToma > durToma && (au.beat || enToma > durToma + 2)) ponerToma(elegirToma());
       if (pancho) pancho.userData.cabeza.getWorldPosition(cabeza); else cabeza.set(0, 1.6, 0);
       const fw = adelante(mira), M = mano[mano[1].act ? 1 : -1];
@@ -427,6 +458,10 @@ export function crearCocina(ctx) {
         case 'cerca': pos.set(ladoCam * 1.1, 1.3, 0).addScaledVector(fw, 1); mir.set(0, 1.05, 0).addScaledVector(fw, .3); fov = 46; break;
         case 'plancha': pos.set(ladoCam * .45 + Math.sin(enToma * .4) * .15, 1.4, 1.35); mir.set(0, PLANCHA_Y + .05, .52); fov = 42; break;
         case 'manos': pos.copy(M.pala).addScaledVector(fw, .5).add(V(ladoCam * .4, .32, 0)); mir.copy(M.pala); fov = 46; break;
+        case 'debug': pos.copy(window.__cd.p); mir.copy(window.__cd.m); fov = 40; break;
+        case 'hormigas': pos.set(ladoCam * 1.2 + Math.sin(enToma * .2) * .6, 1.2, 5.2); mir.set(ladoCam * .4, .35, 2.9); fov = 44; break;
+        case 'fila': pos.set(3.3, .55, .9 + Math.sin(enToma * .3) * .2); mir.set(1.5, .25, -.62); fov = 46; break;
+        case 'gigante': pos.set(ladoCam * 2.2, .35, 3.6); mir.set(-ladoCam * 1.5, 5.5, -6); fov = 62; break;
         case 'lejos': pos.set(ladoCam * 3.9, 2.1, 4.9); mir.set(0, 1.15, -.2); fov = 40; break;
         case 'grua': pos.set(ladoCam * (1.5 + enToma * .35), 1.2 + enToma * .5, 2.4 + enToma * .3); mir.set(0, 1.1, 0); fov = 50; break;
       }

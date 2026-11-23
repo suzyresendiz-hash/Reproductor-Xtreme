@@ -482,7 +482,7 @@ function buildOptions() {
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   const paseoCambio = () => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }, true); };
   bind('aPersonaje', 'personaje', 'value'); bind('aToma', 'aToma', 'value'); bind('aHud', 'paseoHud', 'checked');
-  bind('cToma', 'cToma', 'value'); bind('cocinaHud', 'cocinaHud', 'checked'); bind('cHora', 'cHora', 'value', () => { const a = window.Scenes && window.Scenes._actual; if (a && a.irMapa && setting('scene') === 'cocina') a.irMapa(null, null, setting('cHora')); });
+  bind('cToma', 'cToma', 'value'); bind('cEscenario', 'cEscenario', 'value', () => { const a = window.Scenes && window.Scenes._actual; if (a && a.irMapa && setting('scene') === 'cocina') a.irMapa(setting('cEscenario'), null, null); }); bind('cocinaHud', 'cocinaHud', 'checked'); bind('cHora', 'cHora', 'value', () => { const a = window.Scenes && window.Scenes._actual; if (a && a.irMapa && setting('scene') === 'cocina') a.irMapa(null, null, setting('cHora')); });
   bind('aMapa', 'aMapa', 'value', paseoCambio); bind('aClima', 'aClima', 'value', paseoCambio); bind('aHora', 'aHora', 'value', paseoCambio);
   setTimeout(() => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }); }, 500);
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
