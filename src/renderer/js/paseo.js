@@ -16,6 +16,62 @@ import { RoundedBoxGeometry } from '../vendor/jsm/geometries/RoundedBoxGeometry.
 import { crearCielo, crearChispas } from './pista.js';
 import { crearClima } from './clima.js';
 import { bocanada, util } from './texturas.js';
+import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
+
+/* ---------------- Personajes: Pancho (modelo de DRPIELZ) ----------------
+   El modelo viene quieto, con los brazos en cruz y sin esqueleto. Aquí se parte en 5 piezas
+   (cuerpo, 2 brazos, 2 piernas) con su articulación, y se anima caminando como en los juegos de antes. */
+const ALTO_PANCHO = 1.78;
+let geoPancho = null, matPancho = null;
+const cargaPancho = new GLTFLoader().loadAsync('modelos/pancho.glb').then(g => {
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse(o => { if (o.isMesh && !geoPancho) { geoPancho = o.geometry.clone().applyMatrix4(o.matrixWorld); matPancho = o.material; } });
+  if (!geoPancho) return;
+  matPancho.side = THREE.DoubleSide;   // al partirlo en piezas quedan bordes abiertos: así no se ve a través
+  geoPancho.computeBoundingBox(); const b = geoPancho.boundingBox, e = ALTO_PANCHO / (b.max.y - b.min.y);
+  geoPancho.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geoPancho.scale(e, e, e);
+}).catch(() => {});
+
+function crearPancho(sombras) {
+  if (!geoPancho) return null;
+  const H = ALTO_PANCHO, k = H / 1.9, P = geoPancho.attributes.position, I = geoPancho.index ? geoPancho.index.array : null;
+  if (!I) return null;
+  const HIP = .45 * H, HOMBRO = .72 * H, TORSO = .25 * k;
+  const partes = { cuerpo: [], brazoI: [], brazoD: [], piernaI: [], piernaD: [] };
+  for (let t = 0; t < I.length; t += 3) {
+    let x = 0, y = 0; for (let j = 0; j < 3; j++) { x += P.getX(I[t + j]); y += P.getY(I[t + j]); } x /= 3; y /= 3;
+    const p = y > .55 * H && Math.abs(x) > TORSO ? (x > 0 ? 'brazoI' : 'brazoD') : y < HIP ? (x > 0 ? 'piernaI' : 'piernaD') : 'cuerpo';
+    partes[p].push(I[t], I[t + 1], I[t + 2]);
+  }
+  const raiz = new THREE.Group(), pieza = (lista, jx, jy, padre) => {
+    const g = new THREE.BufferGeometry(); for (const k2 in geoPancho.attributes) g.setAttribute(k2, geoPancho.attributes[k2]); g.setIndex(lista);
+    const m = new THREE.Mesh(g, matPancho); m.castShadow = !!sombras; m.receiveShadow = !!sombras; m.position.set(-jx, -jy, 0);
+    const art = new THREE.Group(); art.position.set(jx, jy, 0); art.add(m); padre.add(art); return art;
+  };
+  const cuerpo = pieza(partes.cuerpo, 0, HIP, raiz);
+  // los brazos cuelgan: una articulación para bajarlos y otra para balancearlos
+  const hombro = (lista, lado) => {
+    const balanceo = new THREE.Group(); balanceo.position.set(lado * .23 * k, HOMBRO - HIP, 0); cuerpo.add(balanceo);
+    const baja = new THREE.Group(); balanceo.add(baja); baja.rotation.z = -lado * 1.32;
+    const g = new THREE.BufferGeometry(); for (const k2 in geoPancho.attributes) g.setAttribute(k2, geoPancho.attributes[k2]); g.setIndex(lista);
+    const m = new THREE.Mesh(g, matPancho); m.castShadow = !!sombras; m.position.set(-lado * .23 * k, -HOMBRO, 0); baja.add(m);
+    return balanceo;
+  };
+  const brazoI = hombro(partes.brazoI, 1), brazoD = hombro(partes.brazoD, -1);
+  const piernaI = pieza(partes.piernaI, .1 * k, HIP, raiz), piernaD = pieza(partes.piernaD, -.1 * k, HIP, raiz);
+  raiz.userData = { cuerpo, brazoI, brazoD, piernaI, piernaD, fase: 0 };
+  return raiz;
+}
+// caminar: piernas y brazos opuestos, un pequeño rebote y balanceo del cuerpo
+function animarPancho(p, dt, vel, au) {
+  const u = p.userData; u.fase += dt * Math.PI * 2 * Math.max(.4, vel) / 1.5;
+  const a = Math.sin(u.fase), amp = Math.min(.42, .22 + vel * .05);
+  u.piernaI.rotation.x = a * amp; u.piernaD.rotation.x = -a * amp;
+  u.brazoI.rotation.x = -a * amp * .8; u.brazoD.rotation.x = a * amp * .8;
+  u.cuerpo.position.y = .45 * ALTO_PANCHO + Math.abs(Math.cos(u.fase)) * .035;
+  u.cuerpo.rotation.z = a * .03; u.cuerpo.rotation.y = a * .06;
+  u.cuerpo.rotation.x = .04 + au.pulse * .03;   // asiente un poquito con la música
+}
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -374,6 +430,11 @@ export function crearPaseo(ctx) {
 
   /* ---------- Gotita ---------- */
   const gotita = crearGotita(); scene.add(gotita);
+  // personajes (Opciones › Paseo Frutiger Aero › Personajes)
+  let pancho = null;
+  const ponerPancho = () => { if (pancho || !geoPancho) return; pancho = crearPancho(Q.sombras); if (pancho) scene.add(pancho); };
+  ponerPancho(); cargaPancho.then(ponerPancho);
+  const quiere = k => (window.setting ? window.setting(k) : undefined);
   let s = 0, velPaseo = 2.2;
 
   /* ---------- mapa, clima y hora por canción ---------- */
@@ -447,6 +508,17 @@ export function crearPaseo(ctx) {
       const x = xCamino(s), y = alturaCamino(s) + .06; dir.set(xCamino(s + 1) - x, alturaCamino(s + 1) - alturaCamino(s), 1).normalize();
       gotita.position.set(x, y, s); gotita.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
       animarGotita(gotita, dt, velPaseo, au, t);
+      if (pancho) {
+        const on = quiere('pancho') !== false; pancho.visible = on;
+        if (on) {
+          const lugar = quiere('panchoLugar') || 'lado';
+          const sp = s + (lugar === 'detras' ? -2.8 : lugar === 'adelante' ? 3.2 : -.4), lado = lugar === 'lado' ? 1.7 : lugar === 'adelante' ? 1.5 : .9;
+          const dx = xCamino(sp + 1) - xCamino(sp), r = Math.hypot(dx, 1);
+          const px = xCamino(sp) + lado / r, pz = sp - lado * dx / r;
+          pancho.position.set(px, alturaCamino(sp) + .02, pz); pancho.rotation.set(0, Math.atan2(dx, 1), 0);
+          animarPancho(pancho, dt, velPaseo, au);
+        }
+      }
       if (s + 200 - centroZ > 110) rehacerSuelo(s + 200);
       // reciclar el decorado
       for (const T of tipos) {
