@@ -14,6 +14,25 @@ import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearCielo } from './pista.js';
 import { crearClima } from './clima.js';
+import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
+
+/* ---------------- Coches modelados (DRPIELZ), en baja calidad a propósito ----------------
+   Cada uno trae ~1 500 triángulos y el color pintado por zonas (carrocería blanca para pintarla del
+   color de cada corredor, vidrios, llantas y calaveras). Mientras cargan se usan los coches por código. */
+const MODELOS_RALLY = {};
+let modelosRally = false;
+const LARGO_COCHE = 4.5;
+Promise.all(['rally-a', 'rally-b'].map(k => new GLTFLoader().loadAsync('modelos/' + k + '.glb').then(g => {
+  g.scene.updateMatrixWorld(true);
+  let geo = null; g.scene.traverse(o => { if (o.isMesh && !geo) geo = o.geometry.clone().applyMatrix4(o.matrixWorld); });
+  if (!geo) return;
+  geo.rotateY(-Math.PI / 2);                          // en el archivo la cola mira a +X; en el juego, a +Z
+  geo.computeBoundingBox(); const b = geo.boundingBox, e = LARGO_COCHE / (b.max.z - b.min.z);
+  geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geo.scale(e, e, e);
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+  MODELOS_RALLY[k] = geo;
+}))).then(() => { modelosRally = Object.keys(MODELOS_RALLY).length > 0; }).catch(() => {});
+const MODELO_DE_TIPO = { cuna: 'rally-a', burbuja: 'rally-a', muscle: 'rally-b', rally: 'rally-b' };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -140,6 +159,7 @@ const matsComunes = {
   faro: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2c8).multiplyScalar(2.2), toneMapped: false })
 };
 function crearCoche(tipo, color, brillo, flamaTex, sombraTex) {
+  if (modelosRally && MODELOS_RALLY[MODELO_DE_TIPO[tipo]]) return crearCocheModelo(MODELOS_RALLY[MODELO_DE_TIPO[tipo]], color, brillo, flamaTex, sombraTex);
   const G = geosCoche(tipo), g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
   const pint = new THREE.MeshPhysicalMaterial({ color, metalness: .4, roughness: .34, clearcoat: 1, clearcoatRoughness: .07 });
   cuerpo.add(new THREE.Mesh(G.cuerpo, pint), new THREE.Mesh(G.cabina, matsComunes.vidrio));
@@ -170,6 +190,26 @@ function crearCoche(tipo, color, brillo, flamaTex, sombraTex) {
   const sombra = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), new THREE.MeshBasicMaterial({ map: sombraTex, transparent: true, depthWrite: false, opacity: .85 }));
   sombra.rotation.x = -Math.PI / 2; sombra.position.y = .04; sombra.renderOrder = 1; g.add(sombra);
   g.userData = { cuerpo, ruedas, luces, flamas, pint, sombra };
+  return g;
+}
+
+// el coche modelado: una sola pieza; la pintura de cada corredor tiñe la carrocería blanca
+function crearCocheModelo(geo, color, brillo, flamaTex, sombraTex) {
+  const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
+  const pint = new THREE.MeshPhysicalMaterial({ color, vertexColors: true, metalness: .35, roughness: .38, clearcoat: 1, clearcoatRoughness: .08 });
+  const m = new THREE.Mesh(geo, pint); m.castShadow = m.receiveShadow = true; cuerpo.add(m);
+  const b = geo.boundingBox, cola = b.max.z, alto = b.max.y, ancho = b.max.x;
+  const luces = [-ancho * .62, ancho * .62].map(x => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo, color: 0xff3020, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .5 })); s.position.set(x, alto * .45, cola + .2); s.scale.setScalar(.9); cuerpo.add(s); return s; });
+  const flamas = [-.42, .42].map(x => {
+    const grp = new THREE.Group(); grp.position.set(x, alto * .22, cola + .05);
+    const mf = new THREE.MeshBasicMaterial({ map: flamaTex, color: 0x9ac8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false });
+    for (const r of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.55, 2.2), mf); p.rotation.set(Math.PI / 2, r, 0); p.position.z = 1.1; grp.add(p); }
+    const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo, color: 0x6aa8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); fl.scale.setScalar(1.6); grp.add(fl);
+    grp.visible = false; g.add(grp); return grp;
+  });
+  const sombra = new THREE.Mesh(new THREE.PlaneGeometry(ancho * 2 * 1.3, LARGO_COCHE * 1.15), new THREE.MeshBasicMaterial({ map: sombraTex, transparent: true, depthWrite: false, opacity: .85 }));
+  sombra.rotation.x = -Math.PI / 2; sombra.position.y = .04; sombra.renderOrder = 1; g.add(sombra);
+  g.userData = { cuerpo, ruedas: [], luces, flamas, pint, sombra, modelo: true };
   return g;
 }
 
@@ -469,7 +509,9 @@ export function crearRally(ctx) {
 
   function lanzamiento(fe) { const a = .012; return (fe - a * (1 - Math.exp(-fe / a))) / (1 - a * (1 - Math.exp(-1 / a))); }
 
+  let claveAct = '', conModelos = false;
   function nuevaCancion(clave) {
+    claveAct = clave; conModelos = modelosRally;
     armarParrilla(clave); extra = 0; nitros = 1; cash = 0; nitroT = 0; enfriar = 0; yaTomado.clear(); camIni = false;
     ponerCielo(Math.floor(semilla(clave + 'c')() * CIELOS.length));
     premios.forEach(p => { p.carril = [-5.4, -1.8, 1.8, 5.4][Math.floor(azar() * 4)]; });
@@ -495,6 +537,7 @@ export function crearRally(ctx) {
     _irA(f) { this._f = f; },
     dispose() { Object.values(texL).forEach(t => t.dispose()); asf.dispose(); pastoTex.dispose(); if (envRT) envRT.dispose(); if (pmrem) pmrem.dispose(); },
     update(dt, au, t) {
+      if (modelosRally && !conModelos) { conModelos = true; armarParrilla(claveAct); if (Q.sombras) coches.forEach(c => { c.obj.userData.sombra.material.opacity = .45; }); }
       const Pl = typeof Player !== 'undefined' && Player.now ? Player.now() : { pos: 0, dur: 0, playing: false };
       const dur = Pl.dur > T0 + 8 ? Pl.dur : 200, pos = this._f != null ? this._f * dur : (Pl.pos || 0);
       const fe = clamp((pos - T0) / (dur - T0 - 1.2), 0, 1), corriendo = pos > T0 && Pl.playing !== false;
