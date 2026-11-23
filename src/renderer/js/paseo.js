@@ -24,7 +24,7 @@ import { crearArena } from './paseo-arenas.js';
    (cuerpo, 2 brazos, 2 piernas) con su articulación, y se anima caminando como en los juegos de antes. */
 const ALTO_PANCHO = 1.78;
 let geoPancho = null, matPancho = null;
-const cargaPancho = new GLTFLoader().loadAsync('modelos/pancho.glb').then(g => {
+export const cargaPancho = new GLTFLoader().loadAsync('modelos/pancho.glb').then(g => {
   g.scene.updateMatrixWorld(true);
   g.scene.traverse(o => { if (o.isMesh && !geoPancho) { geoPancho = o.geometry.clone().applyMatrix4(o.matrixWorld); matPancho = o.material; } });
   if (!geoPancho) return;
@@ -35,13 +35,13 @@ const cargaPancho = new GLTFLoader().loadAsync('modelos/pancho.glb').then(g => {
 
 // Esqueleto completo (medido sobre el modelo): cadera, columna, pecho, cuello, cabeza,
 // hombros, codos, muñecas, caderas, rodillas y tobillos. Pesos suaves en cada articulación: sin cortes.
-const JUNTAS = {
+export const JUNTAS = {
   cadera: [0, .88], columna: [0, 1.02], pecho: [0, 1.18], cuello: [0, 1.40], cabeza: [0, 1.47],
   hombro: [.19, 1.31], codo: [.415, 1.30], muneca: [.55, 1.29],
   muslo: [.12, .88], rodilla: [.14, .47], tobillo: [.15, .08]
 };
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function crearPancho(sombras) {
+export function crearPancho(sombras) {
   if (!geoPancho) return null;
   const g = geoPancho.clone(), P = g.attributes.position, n = P.count, J = JUNTAS;
   const huesos = [], hueso = (nombre, x, y, padre) => {
@@ -176,7 +176,7 @@ const CIELOS = [
   { h: .86,  arriba: '#0a1240', horiz: '#2a3a7a', sol: '#9ab0ff', luz: .18, hemi: .4,  estrellas: .85 },
   { h: 1,    arriba: '#040a24', horiz: '#0a1e4a', sol: '#8aa0ff', luz: .12, hemi: .35, estrellas: 1 }
 ];
-function cieloEn(h) {
+export function cieloEn(h) {
   h = ((h % 1) + 1) % 1;
   let i = 0; while (i < CIELOS.length - 2 && CIELOS[i + 1].h < h) i++;
   const a = CIELOS[i], b = CIELOS[i + 1], k = sm(0, 1, (h - a.h) / (b.h - a.h));

@@ -208,7 +208,16 @@
         <label class="pchk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo</label>
       </div>
       <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
-        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option><option value="cocina">Cocina al aire libre (Pancho hace hamburguesas)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+        <div id="cocinaOpts" class="tuboopts" hidden>
+        <p class="pmuted small"><b>Cocina al aire libre</b> · Pancho voltea, lanza y arma hamburguesas al ritmo</p>
+        <div class="pbox-sub">
+        <p class="pmuted small"><b>Personajes</b> · Pancho cocina con dos espátulas</p>
+        <div class="prow"><label>Hora <select id="cHora"><option value="auto">Variada</option><option value="amanecer">Amanecer</option><option value="dia">Día</option><option value="atardecer">Atardecer</option><option value="noche">Noche (foquitos)</option></select></label>
+        <label>Cámara <select id="cToma"><option value="auto">Automática (cambia sola)</option><option value="plancha">La plancha</option><option value="manos">Las espátulas</option><option value="zoomCara">Zoom a la cara</option><option value="orbita">Vuelta alrededor</option><option value="frente">De frente</option><option value="lado">De lado</option><option value="tercera">Tercera persona</option><option value="arriba">Desde arriba</option><option value="cerca">De cerca</option><option value="cara">Cara (fija)</option><option value="lejos">El patio</option><option value="grua">Grúa</option></select></label></div>
+        <label class="pchk"><input type="checkbox" id="cocinaHud" checked> Mostrar hamburguesas volteadas, lanzadas y armadas</label>
+        </div>
+        </div>
         <div id="paseoOpts" class="tuboopts" hidden>
         <p class="pmuted small"><b>Paseo Frutiger Aero</b> · tu personaje camina con tu música</p>
         <div class="prow"><label>Mapa <select id="aMapa"><option value="auto">Uno distinto por canción</option><option value="pueblo">Pueblo burbuja</option><option value="ciudad">Ciudad de cristal</option><option value="campos">Campos de energía</option><option value="lago">Orilla del lago</option><option value="parque">Parque del arcoíris</option><option value="hamburguesa">Hamburguesa gigante (restaurante)</option><option value="ruleta">Ruleta gigante (casino)</option></select></label></div>

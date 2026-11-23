@@ -323,3 +323,5 @@ function crearRuleta(Q) {
 
 const FABRICAS = { hamburguesa: crearHamburguesa, ruleta: crearRuleta };
 export function crearArena(tipo, Q) { return FABRICAS[tipo] ? FABRICAS[tipo](Q) : null; }
+
+export { lienzo, ruido, juntador, neon, cil, caja };

@@ -16,6 +16,7 @@ import { ClaEngine } from './claengine.js';
 import { crearPistaCla } from './claengine/pista-cla.js';
 import { imagenesMapas } from './texturas.js';
 import { crearPaseo } from './paseo.js';
+import { crearCocina } from './cocina.js';
 import { crearRally } from './rally.js';
 import { LenteShader } from './efectos.js';
 import { MUNDOS, ORDEN_MUNDOS } from './mundos.js';
@@ -33,7 +34,7 @@ const Q_ALTER = { escala: 1, max: 854, bloom: false, msaa: 0, densidad: .2, seg:
 let motorAlter = false;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
-const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', rally: 'Rally 64 (circuito de montaña)' };
+const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', rally: 'Rally 64 (circuito de montaña)' };
 let paseoPref = { mapa: 'auto', clima: 'auto', hora: 'auto' };
 const ORDEN = Object.keys(NOMBRES);
 
@@ -155,6 +156,10 @@ const ESCENAS = {
   /* ---------- Paseo Frutiger Aero: motor propio en paseo.js ---------- */
   paseo(c) {
     return crearPaseo({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq, pref: () => paseoPref });
+  },
+  /* ---------- Cocina al aire libre: Pancho hace hamburguesas (cocina.js) ---------- */
+  cocina(c) {
+    return crearCocina({ c, Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq });
   },
 
   /* ---------- Rally 64: circuito de montaña al estilo de consola de 64 bits (rally.js) ---------- */
@@ -341,7 +346,7 @@ window.Scenes = {
   async precargar(nombre, mundo, avisar) {
     if (!ESCENAS[nombre]) return false;
     const paso = (p, t) => { if (avisar) avisar(p, t); };
-    await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : 'Armando el paseo…');
+    await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : nombre === 'cocina' ? 'Prendiendo la plancha…' : 'Armando el paseo…');
     await new Promise(r => setTimeout(r, 30));
     const r = asegurarRenderer(); if (!r) return false;
     revisarMotor(nombre);
