@@ -481,7 +481,7 @@ function buildOptions() {
   })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   const paseoCambio = () => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }, true); };
-  bind('aPancho', 'pancho', 'checked'); bind('aPanchoLugar', 'panchoLugar', 'value');
+  bind('aPersonaje', 'personaje', 'value'); bind('aToma', 'aToma', 'value');
   bind('aMapa', 'aMapa', 'value', paseoCambio); bind('aClima', 'aClima', 'value', paseoCambio); bind('aHora', 'aHora', 'value', paseoCambio);
   setTimeout(() => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }); }, 500);
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));

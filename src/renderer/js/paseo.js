@@ -32,45 +32,97 @@ const cargaPancho = new GLTFLoader().loadAsync('modelos/pancho.glb').then(g => {
   geoPancho.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geoPancho.scale(e, e, e);
 }).catch(() => {});
 
+// Esqueleto completo (medido sobre el modelo): cadera, columna, pecho, cuello, cabeza,
+// hombros, codos, muñecas, caderas, rodillas y tobillos. Pesos suaves en cada articulación: sin cortes.
+const JUNTAS = {
+  cadera: [0, .88], columna: [0, 1.02], pecho: [0, 1.18], cuello: [0, 1.40], cabeza: [0, 1.47],
+  hombro: [.19, 1.31], codo: [.415, 1.30], muneca: [.55, 1.29],
+  muslo: [.12, .88], rodilla: [.14, .47], tobillo: [.15, .08]
+};
+const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function crearPancho(sombras) {
   if (!geoPancho) return null;
-  const H = ALTO_PANCHO, k = H / 1.9, P = geoPancho.attributes.position, I = geoPancho.index ? geoPancho.index.array : null;
-  if (!I) return null;
-  const HIP = .45 * H, HOMBRO = .72 * H, TORSO = .25 * k;
-  const partes = { cuerpo: [], brazoI: [], brazoD: [], piernaI: [], piernaD: [] };
-  for (let t = 0; t < I.length; t += 3) {
-    let x = 0, y = 0; for (let j = 0; j < 3; j++) { x += P.getX(I[t + j]); y += P.getY(I[t + j]); } x /= 3; y /= 3;
-    const p = y > .55 * H && Math.abs(x) > TORSO ? (x > 0 ? 'brazoI' : 'brazoD') : y < HIP ? (x > 0 ? 'piernaI' : 'piernaD') : 'cuerpo';
-    partes[p].push(I[t], I[t + 1], I[t + 2]);
+  const g = geoPancho.clone(), P = g.attributes.position, n = P.count, J = JUNTAS;
+  const huesos = [], hueso = (nombre, x, y, padre) => {
+    const b = new THREE.Bone(); b.name = nombre; b.userData.w = new THREE.Vector3(x, y, 0);
+    if (padre) { b.position.copy(b.userData.w).sub(padre.userData.w); padre.add(b); } else b.position.set(x, y, 0);
+    huesos.push(b); return b;
+  };
+  const cadera = hueso('cadera', 0, J.cadera[1]), columna = hueso('columna', 0, J.columna[1], cadera), pecho = hueso('pecho', 0, J.pecho[1], columna);
+  const cuello = hueso('cuello', 0, J.cuello[1], pecho), cabeza = hueso('cabeza', 0, J.cabeza[1], cuello);
+  const lado = (sg) => {
+    const brazo = hueso('brazo', sg * J.hombro[0], J.hombro[1], pecho), ante = hueso('antebrazo', sg * J.codo[0], J.codo[1], brazo), mano = hueso('mano', sg * J.muneca[0], J.muneca[1], ante);
+    const muslo = hueso('muslo', sg * J.muslo[0], J.muslo[1], cadera), pierna = hueso('pierna', sg * J.rodilla[0], J.rodilla[1], muslo), pie = hueso('pie', sg * J.tobillo[0], J.tobillo[1], pierna);
+    return { brazo, ante, mano, muslo, pierna, pie };
+  };
+  const I = lado(1), D = lado(-1);
+  const id = b => huesos.indexOf(b);
+  const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    const x = P.getX(v), y = P.getY(v), ax = Math.abs(x), L = x > 0 ? I : D, w = new Map();
+    const pon = (b, k) => { if (k > 1e-3) w.set(b, (w.get(b) || 0) + k); };
+    // tronco por altura
+    const tronco = (k) => {
+      const a1 = sst(.94, 1.08, y), a2 = sst(1.12, 1.24, y), a3 = sst(1.36, 1.43, y), a4 = sst(1.43, 1.50, y);
+      pon(cadera, k * (1 - a1)); pon(columna, k * (a1 - a2)); pon(pecho, k * (a2 - a3)); pon(cuello, k * (a3 - a4)); pon(cabeza, k * a4);
+    };
+    if (y > 1.12) {
+      // brazos: a partir del hombro, a lo largo de x
+      const br = sst(.15, .23, ax) * sst(1.12, 1.2, y);
+      const e = sst(.38, .45, ax), m = sst(.53, .57, ax);
+      pon(L.brazo, br * (1 - e)); pon(L.ante, br * (e - m)); pon(L.mano, br * m);
+      tronco(1 - br);
+    } else if (y < .98) {
+      // piernas: la que corresponde por lado; arriba se mezcla con la cadera
+      const pierna = (1 - sst(.82, .98, y)) * (ax < .02 ? .5 + .5 * sst(.62, .55, y) : 1);
+      const r = sst(.42, .52, y), t = sst(.06, .11, y);
+      pon(L.pie, pierna * (1 - t)); pon(L.pierna, pierna * (t - r)); pon(L.muslo, pierna * r);
+      tronco(1 - pierna);
+    } else tronco(1);
+    const lista = [...w.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4); let tot = 0; lista.forEach(e => tot += e[1]);
+    lista.forEach((e, k) => { si[v * 4 + k] = id(e[0]); sw[v * 4 + k] = e[1] / (tot || 1); });
   }
-  const raiz = new THREE.Group(), pieza = (lista, jx, jy, padre) => {
-    const g = new THREE.BufferGeometry(); for (const k2 in geoPancho.attributes) g.setAttribute(k2, geoPancho.attributes[k2]); g.setIndex(lista);
-    const m = new THREE.Mesh(g, matPancho); m.castShadow = !!sombras; m.receiveShadow = !!sombras; m.position.set(-jx, -jy, 0);
-    const art = new THREE.Group(); art.position.set(jx, jy, 0); art.add(m); padre.add(art); return art;
-  };
-  const cuerpo = pieza(partes.cuerpo, 0, HIP, raiz);
-  // los brazos cuelgan: una articulación para bajarlos y otra para balancearlos
-  const hombro = (lista, lado) => {
-    const balanceo = new THREE.Group(); balanceo.position.set(lado * .23 * k, HOMBRO - HIP, 0); cuerpo.add(balanceo);
-    const baja = new THREE.Group(); balanceo.add(baja); baja.rotation.z = -lado * 1.32;
-    const g = new THREE.BufferGeometry(); for (const k2 in geoPancho.attributes) g.setAttribute(k2, geoPancho.attributes[k2]); g.setIndex(lista);
-    const m = new THREE.Mesh(g, matPancho); m.castShadow = !!sombras; m.position.set(-lado * .23 * k, -HOMBRO, 0); baja.add(m);
-    return balanceo;
-  };
-  const brazoI = hombro(partes.brazoI, 1), brazoD = hombro(partes.brazoD, -1);
-  const piernaI = pieza(partes.piernaI, .1 * k, HIP, raiz), piernaD = pieza(partes.piernaD, -.1 * k, HIP, raiz);
-  raiz.userData = { cuerpo, brazoI, brazoD, piernaI, piernaD, fase: 0 };
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  const malla = new THREE.SkinnedMesh(g, matPancho); malla.castShadow = !!sombras; malla.frustumCulled = false;
+  malla.add(cadera); malla.bind(new THREE.Skeleton(huesos));
+  const raiz = new THREE.Group(); raiz.add(malla);
+  raiz.userData = { cadera, columna, pecho, cuello, cabeza, I, D, fase: 0, corre: 0, y0: J.cadera[1], piernaL: J.cadera[1] - J.tobillo[1] };
+  animarPancho(raiz, 0, 0, { pulse: 0, beat: false, bass: 0, level: 0 }, 0);
   return raiz;
 }
-// caminar: piernas y brazos opuestos, un pequeño rebote y balanceo del cuerpo
-function animarPancho(p, dt, vel, au) {
-  const u = p.userData; u.fase += dt * Math.PI * 2 * Math.max(.4, vel) / 1.5;
-  const a = Math.sin(u.fase), amp = Math.min(.42, .22 + vel * .05);
-  u.piernaI.rotation.x = a * amp; u.piernaD.rotation.x = -a * amp;
-  u.brazoI.rotation.x = -a * amp * .8; u.brazoD.rotation.x = a * amp * .8;
-  u.cuerpo.position.y = .45 * ALTO_PANCHO + Math.abs(Math.cos(u.fase)) * .035;
-  u.cuerpo.rotation.z = a * .03; u.cuerpo.rotation.y = a * .06;
-  u.cuerpo.rotation.x = .04 + au.pulse * .03;   // asiente un poquito con la música
+// caminar o trotar con articulaciones: pasos, rodillas, codos, columna, cabeza
+function animarPancho(p, dt, vel, au, t) {
+  const u = p.userData;
+  u.corre += (sst(2.7, 3.7, vel) - u.corre) * Math.min(1, dt * 2); const r = u.corre;
+  const zancada = 1.45 + r * .7; u.fase += dt * Math.PI * 2 * vel / zancada;
+  const f = u.fase, sn = Math.sin(f), cs = Math.cos(f);
+  const A = .36 + r * .22, K = .55 + r * .7, quieto = vel < .05 ? 0 : 1;
+  // piernas: muslo adelante/atrás; la rodilla se dobla al pasar la pierna adelante; el pie sigue al suelo
+  const pierna = (Lg, ph) => {
+    const th = -A * Math.sin(ph) * quieto, rod = (.08 + K * Math.max(0, Math.cos(ph)) ** 1.5) * quieto;
+    Lg.muslo.rotation.set(th, 0, 0); Lg.pierna.rotation.set(rod, 0, 0); Lg.pie.rotation.set(-th * .6 - rod * .5, 0, 0);
+    return th;
+  };
+  const a1 = pierna(u.I, f), a2 = pierna(u.D, f + Math.PI);
+  // la cadera baja cuando las piernas se abren (así los pies no flotan) y rebota en cada paso
+  const baja = u.piernaL * (1 - Math.cos(Math.max(Math.abs(a1), Math.abs(a2))));
+  u.cadera.position.y = u.y0 - baja * .9 + Math.abs(cs) * (.012 + r * .03) * quieto;
+  u.cadera.rotation.set(0, sn * .12 * quieto, -sn * .04 * quieto);
+  // columna: contrarresta el giro de la cadera, se inclina al trotar y con el bajo
+  u.columna.rotation.set(.05 + r * .14 + au.bass * .03, -sn * .14 * quieto, sn * .03 * quieto);
+  u.pecho.rotation.set(.02, -sn * .06 * quieto, 0);
+  // cabeza estable, mira al frente; asiente con los golpes de la música
+  u.cabezaNod = Math.max(0, (u.cabezaNod || 0) - dt * 4); if (au.beat) u.cabezaNod = 1;
+  u.cuello.rotation.set(-.04 - r * .1 + u.cabezaNod * .12, sn * .1 * quieto, 0);
+  u.cabeza.rotation.set(u.cabezaNod * .06, Math.sin(t * .37) * .12, Math.sin(t * .23) * .03);
+  // brazos: bajan desde la pose en cruz, se balancean al revés de las piernas y doblan el codo
+  const brazo = (L, sg, ph) => {
+    const sw = A * (.9 + r * .4) * Math.sin(ph) * quieto, codo = .22 + r * 1.1 + Math.max(0, -Math.sin(ph)) * (.25 + r * .2) * quieto;
+    L.brazo.rotation.set(sw, 0, -sg * (1.22 - r * .08));
+    L.ante.rotation.set(0, -sg * codo, 0);
+    L.mano.rotation.set(0, -sg * .1, -sg * .15);
+  };
+  brazo(u.I, 1, f); brazo(u.D, -1, f + Math.PI);
 }
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -430,9 +482,9 @@ export function crearPaseo(ctx) {
 
   /* ---------- Gotita ---------- */
   const gotita = crearGotita(); scene.add(gotita);
-  // personajes (Opciones › Paseo Frutiger Aero › Personajes)
+  // personajes (Opciones › Paseo Frutiger Aero › Personajes): Pancho reemplaza a Gotita
   let pancho = null;
-  const ponerPancho = () => { if (pancho || !geoPancho) return; pancho = crearPancho(Q.sombras); if (pancho) scene.add(pancho); };
+  const ponerPancho = () => { if (pancho || !geoPancho) return; pancho = crearPancho(Q.sombras); if (pancho) { pancho.visible = false; scene.add(pancho); } };
   ponerPancho(); cargaPancho.then(ponerPancho);
   const quiere = k => (window.setting ? window.setting(k) : undefined);
   let s = 0, velPaseo = 2.2;
@@ -471,7 +523,8 @@ export function crearPaseo(ctx) {
   }
 
   /* ---------- cámaras ---------- */
-  const TOMAS = { lado: [7, 11], detras: [6, 10], frente: [5, 8], grua: [6, 9], lejos: [6, 9], cara: [3, 5] };
+  const TOMAS = { lado: [7, 11], detras: [6, 10], frente: [5, 8], grua: [6, 9], lejos: [6, 9], cara: [3, 5],
+    zoomCara: [5, 7], orbita: [9, 12], tercera: [7, 10], arriba: [6, 9], cerca: [5, 8] };
   const ORDEN_TOMAS = Object.keys(TOMAS);
   let toma = 'lado', enToma = 0, durToma = 8, ladoCam = 1, fijo = new THREE.Vector3(), previas = [];
   const pos = new THREE.Vector3(), mira = new THREE.Vector3(), dir = new THREE.Vector3(), der = new THREE.Vector3(), camPos = new THREE.Vector3(), camMira = new THREE.Vector3();
@@ -497,28 +550,21 @@ export function crearPaseo(ctx) {
       const sig = p.mapa && MAPAS[p.mapa] ? p.mapa : ORDEN_MAPAS[(ORDEN_MAPAS.indexOf(mapa) + 1) % ORDEN_MAPAS.length];
       ponerMapa(sig, p.clima, p.hora);
     },
-    set toma(k) { ponerToma(typeof k === 'string' ? k : ORDEN_TOMAS[k % ORDEN_TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); },
+    set toma(k) { ponerToma(typeof k === 'string' ? k : ORDEN_TOMAS[k % ORDEN_TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); },
     update(dt, au, t) {
       // paso al ritmo de la música
       const objetivo = 1.6 + au.level * 2.2 + au.pulse * .6;
       velPaseo += (objetivo - velPaseo) * Math.min(1, dt * 1.5);
       s += velPaseo * dt;
-      if (au.beat && au.bass > .55 && gotita.userData.salto <= 0 && Math.random() < .25) gotita.userData.salto = 1;   // un brinquito con los golpes fuertes
+      if (gotita.visible && au.beat && au.bass > .55 && gotita.userData.salto <= 0 && Math.random() < .25) gotita.userData.salto = 1;   // un brinquito con los golpes fuertes
       const x = xCamino(s), y = alturaCamino(s) + .06; dir.set(xCamino(s + 1) - x, alturaCamino(s + 1) - alturaCamino(s), 1).normalize();
       gotita.position.set(x, y, s); gotita.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
       animarGotita(gotita, dt, velPaseo, au, t);
-      if (pancho) {
-        const on = quiere('pancho') !== false; pancho.visible = on;
-        if (on) {
-          const lugar = quiere('panchoLugar') || 'lado';
-          const sp = s + (lugar === 'detras' ? -2.8 : lugar === 'adelante' ? 3.2 : -.4), lado = lugar === 'lado' ? 1.7 : lugar === 'adelante' ? 1.5 : .9;
-          const dx = xCamino(sp + 1) - xCamino(sp), r = Math.hypot(dx, 1);
-          const px = xCamino(sp) + lado / r, pz = sp - lado * dx / r;
-          pancho.position.set(px, alturaCamino(sp) + .02, pz); pancho.rotation.set(0, Math.atan2(dx, 1), 0);
-          animarPancho(pancho, dt, velPaseo, au);
-        }
-      }
+      const conPancho = !!pancho && quiere('personaje') !== 'gotita';
+      if (pancho) pancho.visible = conPancho;
+      gotita.visible = !conPancho;
+      if (conPancho) { pancho.position.copy(gotita.position); pancho.position.y -= .04; pancho.rotation.copy(gotita.rotation); animarPancho(pancho, dt, velPaseo, au, t); }
       if (s + 200 - centroZ > 110) rehacerSuelo(s + 200);
       // reciclar el decorado
       for (const T of tipos) {
@@ -571,7 +617,9 @@ export function crearPaseo(ctx) {
 
       /* cámara */
       enToma += dt;
-      if (enToma > durToma && (au.beat || enToma > durToma + 2)) ponerToma(elegirToma());
+      const tomaFija = quiere('aToma');
+      if (tomaFija && tomaFija !== 'auto' && TOMAS[tomaFija]) { if (toma !== tomaFija || enToma > durToma + 2) ponerToma(tomaFija); }
+      else if (enToma > durToma && (au.beat || enToma > durToma + 2)) ponerToma(elegirToma());
       const G = gotita.position; der.crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
       let fov = 50;
       switch (toma) {
@@ -581,12 +629,28 @@ export function crearPaseo(ctx) {
         case 'grua': pos.copy(G).addScaledVector(der, ladoCam * (6 + enToma * 1.2)).addScaledVector(dir, -4 + enToma * .4); pos.y = G.y + 2 + enToma * 2.6; mira.copy(G).addScaledVector(dir, 4 + enToma); mira.y += 1; fov = 55; break;
         case 'lejos': pos.copy(fijo); mira.copy(G); mira.y += 1; fov = Math.max(14, Math.min(48, 2 * Math.atan(3.5 / Math.max(1, fijo.distanceTo(G))) * 57.3 * 2.2)); if (G.z - fijo.z > 12) ponerToma('lado'); break;
         case 'cara': pos.copy(G).addScaledVector(dir, 2.1).addScaledVector(der, ladoCam * .6); pos.y = G.y + 1.25; mira.copy(G); mira.y += 1.1; fov = 40; break;
+        // zoom a la cara: arranca de cuerpo entero y se cierra hasta el rostro
+        case 'zoomCara': pos.copy(G).addScaledVector(dir, 3.8).addScaledVector(der, ladoCam * .35); pos.y = G.y + 1.15; mira.copy(G); mira.y += 1.12; fov = 46 - 34 * sst(.4, 4, enToma); break;
+        // vuelta alrededor: empieza pegada al personaje y se abre hasta verlo de cuerpo entero
+        case 'orbita': { const an = enToma * .5 + (ladoCam > 0 ? 0 : Math.PI), rr = 2.1 + 4 * sst(0, 7, enToma);
+          pos.copy(G).addScaledVector(der, Math.cos(an) * rr).addScaledVector(dir, Math.sin(an) * rr); pos.y = Math.max(altura(pos.x, pos.z) + .5, G.y + .75 + rr * .18); mira.copy(G); mira.y += .75 + .2 * (1 - sst(0, 7, enToma)); fov = 52; break; }
+        // tercera persona: sobre el hombro, mirando el camino
+        case 'tercera': pos.copy(G).addScaledVector(dir, -2.6).addScaledVector(der, ladoCam * .55); pos.y = G.y + 1.3; mira.copy(G).addScaledVector(dir, 9); mira.y += .95; fov = 60; break;
+        // desde arriba: casi cenital, subiendo despacio
+        case 'arriba': pos.copy(G).addScaledVector(dir, -2.5 - enToma * .2); pos.y = G.y + 7.5 + enToma * .5; mira.copy(G).addScaledVector(dir, 1.5); fov = 42; break;
+        // de cerca: acompañándolo a un lado, plano medio
+        case 'cerca': pos.copy(G).addScaledVector(der, ladoCam * 1.9).addScaledVector(dir, 1.1 + Math.sin(enToma * .5) * .3); pos.y = Math.max(altura(pos.x, pos.z) + .4, G.y + .85); mira.copy(G).addScaledVector(dir, .3); mira.y += .7; fov = 48; break;
+      }
+      if (pancho && pancho.visible) {   // Pancho es más alto que Gotita: la cámara sube y se aleja un poco
+        const alto = toma === 'cara' ? .55 : .5; pos.y += alto; mira.y += alto;
+        if (toma === 'cara' || toma === 'frente') pos.addScaledVector(dir, toma === 'cara' ? .6 : .8);
       }
       if (camPos.x > 1e8) { camPos.copy(pos); camMira.copy(mira); }
       const k = toma === 'lejos' ? 1 : Math.min(1, dt * 4);
       camPos.lerp(pos, k); camMira.lerp(mira, Math.min(1, dt * 6));
       cam.position.copy(camPos); cam.up.set(0, 1, 0); cam.lookAt(camMira);
-      if (Math.abs(cam.fov - fov) > .1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); }
+      if (toma === 'zoomCara' && enToma > .3) cam.fov = fov;   // el zoom manda: sin suavizado extra
+      else if (Math.abs(cam.fov - fov) > .1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); }
       cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
       bloom.fuerza = .16 + au.pulse * .12 + amb.noche * .18; bloom.umbral = amb.noche > .5 ? .82 : .9;
       lente.gotas = climaAct === 'lluvia' && toma !== 'lejos' ? .5 : 0; lente.destello = au.pulse * .05; lente.vineta = .2 + amb.noche * .15;
