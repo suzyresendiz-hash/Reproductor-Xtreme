@@ -29,7 +29,7 @@ const DEFAULTS = {
   eqOn: true, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pre: 0, preset: 'Plano',
   vt: 'espectro', vc: 'tema', loop: true, useCover: true, image: null,
   desk: false, bg: 'tema', bgImage: null, bgColor: '#245edb',
-  noMix: true, spAuto: true, miniTop: true, miniOpacity: 1, zoom: 1, toggles: {}, scene: 'ninguna', aMapa: 'auto', aClima: 'auto', aHora: 'auto', gfx: 'media', fps: '60', resDin: true, pausa3d: true, letras: true, cinematica: true, letrasWeb: true, visCover: true, carpetas: [], videosRecientes: [], pMundo: 'auto', pClima: 'auto', pNave: 'aurora', scene3dScreen: true, personaje: 'pancho', aToma: 'auto', claMedidor: true, claTelefono: false, sceneAuto: false, beatFx: true
+  noMix: true, spAuto: true, miniTop: true, miniOpacity: 1, zoom: 1, toggles: {}, scene: 'ninguna', aMapa: 'auto', aClima: 'auto', aHora: 'auto', gfx: 'media', fps: '60', resDin: true, pausa3d: true, letras: true, cinematica: true, letrasWeb: true, visCover: true, carpetas: [], videosRecientes: [], pMundo: 'auto', pClima: 'auto', pNave: 'aurora', scene3dScreen: true, personaje: 'pancho', aToma: 'auto', paseoHud: true, claMedidor: true, claTelefono: false, sceneAuto: false, beatFx: true
 };
 function setting(k, v) {
   if (v === undefined) return App.settings[k] !== undefined ? App.settings[k] : DEFAULTS[k];

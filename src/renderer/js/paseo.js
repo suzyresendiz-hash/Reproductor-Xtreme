@@ -17,6 +17,7 @@ import { crearCielo, crearChispas } from './pista.js';
 import { crearClima } from './clima.js';
 import { bocanada, util } from './texturas.js';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
+import { crearArena } from './paseo-arenas.js';
 
 /* ---------------- Personajes: Pancho (modelo de DRPIELZ) ----------------
    El modelo viene quieto, con los brazos en cruz y sin esqueleto. Aquí se parte en 5 piezas
@@ -86,7 +87,7 @@ function crearPancho(sombras) {
   const malla = new THREE.SkinnedMesh(g, matPancho); malla.castShadow = !!sombras; malla.frustumCulled = false;
   malla.add(cadera); malla.bind(new THREE.Skeleton(huesos));
   const raiz = new THREE.Group(); raiz.add(malla);
-  raiz.userData = { cadera, columna, pecho, cuello, cabeza, I, D, fase: 0, corre: 0, y0: J.cadera[1], piernaL: J.cadera[1] - J.tobillo[1] };
+  raiz.userData = { cadera, columna, pecho, cuello, cabeza, I, D, fase: 0, corre: 0, salto: -1, saltoDur: .8, saltoAlto: 1, saltoY: 0, rebote: 1, y0: J.cadera[1], piernaL: J.cadera[1] - J.tobillo[1] };
   animarPancho(raiz, 0, 0, { pulse: 0, beat: false, bass: 0, level: 0 }, 0);
   return raiz;
 }
@@ -123,6 +124,28 @@ function animarPancho(p, dt, vel, au, t) {
     L.mano.rotation.set(0, -sg * .1, -sg * .15);
   };
   brazo(u.I, 1, f); brazo(u.D, -1, f + Math.PI);
+  // rebote: en superficies blandas (el pan) cada paso lo levanta un poquito
+  u.saltoY = Math.max(0, (u.rebote || 1) - 1) * .14 * Math.abs(cs) * quieto;
+  // salto: se agacha, despega con las piernas recogidas y los brazos arriba, y aterriza doblando las rodillas
+  if (u.salto >= 0) {
+    u.salto += dt; const p = u.salto / u.saltoDur;
+    if (p >= 1) { u.salto = -1; return; }
+    const w = sst(0, .08, p) * (1 - sst(.9, 1, p)), mx = (a, b) => a + (b - a) * w;
+    const aire = p > .2 && p < .8 ? Math.sin(Math.PI * (p - .2) / .6) : 0;
+    const agacha = p < .2 ? Math.sin(Math.PI * .5 * p / .2) : p > .8 ? Math.sin(Math.PI * .5 * (1 - p) / .2) : 0;
+    for (const [L, sg, k] of [[u.I, 1, 1], [u.D, -1, .85]]) {
+      L.muslo.rotation.x = mx(L.muslo.rotation.x, -(.6 * agacha + .95 * aire * k));
+      L.pierna.rotation.x = mx(L.pierna.rotation.x, 1.15 * agacha + 1.55 * aire * k);
+      L.pie.rotation.x = mx(L.pie.rotation.x, -.5 * agacha + .25 * aire);
+      L.brazo.rotation.x = mx(L.brazo.rotation.x, .75 * agacha - 1.2 * aire);
+      L.brazo.rotation.z = mx(L.brazo.rotation.z, -sg * (1.22 - .75 * aire));
+      L.ante.rotation.y = mx(L.ante.rotation.y, -sg * (.35 + .5 * aire));
+    }
+    u.cadera.position.y -= w * agacha * .32;
+    u.columna.rotation.x = mx(u.columna.rotation.x, .3 * agacha - .08 * aire);
+    u.cuello.rotation.x = mx(u.cuello.rotation.x, -.15 * aire);
+    u.saltoY += u.saltoAlto * aire;
+  }
 }
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -135,7 +158,9 @@ export const MAPAS = {
   ciudad:  { nombre: 'Ciudad de cristal',   pasto: ['#4cc070', '#86e09a'], relieve: .25, casas: .45, torres: 1.4, arboles: .7, molinos: 0,  flores: .5,  burbujas: 1.4, agua: false, globos: .2, barcos: 0,  lejos: 'ciudad' },
   campos:  { nombre: 'Campos de energía',   pasto: ['#5cc020', '#b0e040'], relieve: 1.3, casas: .3, torres: 0,   arboles: .6, molinos: 1.4, flores: 1.6, burbujas: .6, agua: false, globos: 1,  barcos: 0,  lejos: 'colinas' },
   lago:    { nombre: 'Orilla del lago',     pasto: ['#4ec35a', '#9ee27a'], relieve: .5, casas: .7, torres: .2,  arboles: 1,   molinos: .3, flores: .8,  burbujas: 1,   agua: true,  globos: .4, barcos: 1,  lejos: 'colinas' },
-  parque:  { nombre: 'Parque del arcoíris', pasto: ['#2fc05a', '#86e070'], relieve: .8, casas: .2, torres: .1,  arboles: 1.6, molinos: .2, flores: 1.4, burbujas: 1.8, agua: false, globos: .6, barcos: 0,  lejos: 'colinas', arcoiris: true }
+  parque:  { nombre: 'Parque del arcoíris', pasto: ['#2fc05a', '#86e070'], relieve: .8, casas: .2, torres: .1,  arboles: 1.6, molinos: .2, flores: 1.4, burbujas: 1.8, agua: false, globos: .6, barcos: 0,  lejos: 'colinas', arcoiris: true },
+  hamburguesa: { nombre: 'Hamburguesa gigante', arena: 'hamburguesa', pasto: ['#c8782c', '#e6a554'], relieve: 0, casas: 0, torres: 0, arboles: 0, molinos: 0, flores: 0, burbujas: 0, agua: false, globos: 0, barcos: 0, lejos: 'colinas' },
+  ruleta:      { nombre: 'Ruleta del casino',   arena: 'ruleta',      pasto: ['#0d6a36', '#18a048'], relieve: 0, casas: 0, torres: 0, arboles: 0, molinos: 0, flores: 0, burbujas: 0, agua: false, globos: 0, barcos: 0, lejos: 'colinas' },
 };
 export const ORDEN_MAPAS = Object.keys(MAPAS);
 export const CLIMAS_PASEO = ['despejado', 'nublado', 'lluvia', 'nieve', 'arcoiris'];
@@ -334,7 +359,8 @@ export function crearPaseo(ctx) {
   const xCamino = z => Math.sin(z * .0042) * 38 + Math.sin(z * .011 + 1.3) * 9;
   const alturaBase = (x, z) => M.relieve * (Math.sin(x * .013) * Math.cos(z * .011) * 7 + Math.sin((x + z) * .031) * 2.4 + Math.sin(x * .07 - z * .05) * .5);
   const NIVEL_AGUA = -2.6;
-  function altura(x, z) {
+  function altura(x, z) { return arena ? arena.suelo(x, z) : alturaMundo(x, z); }
+  function alturaMundo(x, z) {
     const xc = xCamino(z), d = x - xc, hc = alturaBase(xc, z);
     let h = mezcla(hc, alturaBase(x, z), sm(4, 14, Math.abs(d)));
     if (M.agua && d < -12) h -= sm(12, 40, -d) * 11;           // el lago a la izquierda del camino
@@ -482,6 +508,27 @@ export function crearPaseo(ctx) {
 
   /* ---------- Gotita ---------- */
   const gotita = crearGotita(); scene.add(gotita);
+  // todo lo del mundo abierto (se oculta dentro de una arena)
+  const mundo = scene.children.filter(o => ![sol, sol.target, hemi, chispas.obj, gotita].includes(o));
+  let arena = null; const arenas = {};
+  // datos del recorrido: velocidad (km/h) y distancia de la canción
+  let distancia = 0, sprint = 0, saltoEspera = 3, hud = null, hudT = 0;
+  function ponerHud(kmh) {
+    // la escena 3D se copia al lienzo del visualizador que se ve: el más grande visible
+    let lz = null; document.querySelectorAll('canvas[data-vis]').forEach(c => { if (c.offsetWidth > 120 && (!lz || c.offsetWidth * c.offsetHeight > lz.offsetWidth * lz.offsetHeight)) lz = c; });
+    const quiereHud = quiere('paseoHud') !== false, padre = lz && lz.parentElement;
+    if (!quiereHud || !padre) { if (hud) hud.style.display = 'none'; return; }
+    if (!hud) {
+      hud = document.createElement('div'); hud.className = 'paseoHud';
+      hud.innerHTML = '<div class="ph-vel"><b>0</b><small>km/h</small></div><div class="ph-dist"><span>Recorrido</span><b>0 m</b></div><div class="ph-est"></div>';
+    }
+    if (hud.parentElement !== padre) { if (getComputedStyle(padre).position === 'static') padre.style.position = 'relative'; padre.appendChild(hud); }
+    hud.style.display = ''; hud.style.top = (lz.offsetTop + 10) + 'px'; hud.style.right = Math.max(4, padre.clientWidth - lz.offsetLeft - lz.offsetWidth + 12) + 'px';
+    hud.querySelector('.ph-vel b').textContent = kmh.toFixed(1);
+    hud.querySelector('.ph-dist b').textContent = distancia < 1000 ? Math.floor(distancia) + ' m' : (distancia / 1000).toFixed(2) + ' km';
+    const u = pancho && pancho.visible ? pancho.userData : null;
+    hud.querySelector('.ph-est').textContent = u && u.salto >= 0 ? '¡Salto!' : sprint > 0 ? '¡Corriendo!' : kmh > 11 ? 'Trotando' : 'Caminando';
+  }
   // personajes (Opciones › Paseo Frutiger Aero › Personajes): Pancho reemplaza a Gotita
   let pancho = null;
   const ponerPancho = () => { if (pancho || !geoPancho) return; pancho = crearPancho(Q.sombras); if (pancho) { pancho.visible = false; scene.add(pancho); } };
@@ -493,6 +540,13 @@ export function crearPaseo(ctx) {
   let climaAct = 'despejado', hora = .45, horaVel = .0006, arcoAlfa = 0;
   function ponerMapa(k, cl, hr) {
     mapa = MAPAS[k] ? k : ORDEN_MAPAS[Math.floor(Math.random() * ORDEN_MAPAS.length)]; M = MAPAS[mapa];
+    if (arena) arena.grupo.visible = false;
+    arena = M.arena ? (arenas[M.arena] || (arenas[M.arena] = crearArena(M.arena, Q))) : null;
+    if (arena && !arena.grupo.parent) scene.add(arena.grupo);
+    if (arena) arena.grupo.visible = true;
+    mundo.forEach(o => { o.visible = !arena; });
+    scene.background = arena ? arena.fondo : null;
+    if (arena) { climaAct = 'despejado'; clima.poner('despejado'); hora = .45; actualizarEnv = true; camPos.set(1e9, 0, 0); return; }
     climaAct = CLIMAS_PASEO.includes(cl) ? cl : (Math.random() < .5 ? 'despejado' : CLIMAS_PASEO[Math.floor(Math.random() * CLIMAS_PASEO.length)]);
     hora = hr === 'dia' ? .42 : hr === 'atardecer' ? .7 : hr === 'noche' ? .9 : hr === 'amanecer' ? .24 : [.3, .45, .55, .7, .88][Math.floor(Math.random() * 5)];
     clima.poner(climaAct === 'lluvia' ? 'lluvia' : climaAct === 'nieve' ? 'nieve' : climaAct === 'nublado' ? 'nublado' : 'despejado');
@@ -530,7 +584,8 @@ export function crearPaseo(ctx) {
   const pos = new THREE.Vector3(), mira = new THREE.Vector3(), dir = new THREE.Vector3(), der = new THREE.Vector3(), camPos = new THREE.Vector3(), camMira = new THREE.Vector3();
   function ponerToma(k) {
     toma = k; enToma = 0; durToma = rnd(...TOMAS[k]); ladoCam = Math.random() < .5 ? -1 : 1; previas.unshift(k); previas.length = Math.min(3, previas.length);
-    if (k === 'lejos') { const z = s + rnd(28, 45); fijo.set(xCamino(z) + ladoCam * rnd(14, 22), 0, z); fijo.y = altura(fijo.x, z) + rnd(3, 7); }
+    if (k === 'lejos' && arena) { fijo.copy(arena.recta ? arena.lejos(s, ladoCam) : arena.lejos(s / arena.R(0) + 1.1, arena.R(0))); }
+    else if (k === 'lejos') { const z = s + rnd(28, 45); fijo.set(xCamino(z) + ladoCam * rnd(14, 22), 0, z); fijo.y = altura(fijo.x, z) + rnd(3, 7); }
     camPos.set(1e9, 0, 0);                                     // corte directo: sin deslizarse desde la toma anterior
   }
   function elegirToma() { const c = ORDEN_TOMAS.filter(k => !previas.includes(k)); return c[Math.floor(Math.random() * c.length)] || 'lado'; }
@@ -546,28 +601,55 @@ export function crearPaseo(ctx) {
     setColores() {},
     irMapa(k, cl, hr) { ponerMapa(k, cl, hr); },
     onTrack() {
-      const p = ctx.pref ? ctx.pref() : {};
+      const p = ctx.pref ? ctx.pref() : {}; distancia = 0;
       const sig = p.mapa && MAPAS[p.mapa] ? p.mapa : ORDEN_MAPAS[(ORDEN_MAPAS.indexOf(mapa) + 1) % ORDEN_MAPAS.length];
       ponerMapa(sig, p.clima, p.hora);
     },
     set toma(k) { ponerToma(typeof k === 'string' ? k : ORDEN_TOMAS[k % ORDEN_TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
-    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); },
+    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); if (hud) hud.remove(); hud = null; },
     update(dt, au, t) {
       // paso al ritmo de la música
-      const objetivo = 1.6 + au.level * 2.2 + au.pulse * .6;
-      velPaseo += (objetivo - velPaseo) * Math.min(1, dt * 1.5);
-      s += velPaseo * dt;
+      // de vez en cuando se echa a correr unos segundos (más seguido si la canción viene fuerte)
+      sprint -= dt; if (sprint <= -4 && Math.random() < dt * (.05 + au.level * .25)) sprint = rnd(2.5, 5);
+      const objetivo = 1.6 + au.level * 2.2 + au.pulse * .6 + (sprint > 0 ? 3 : 0);
+      velPaseo += (objetivo - velPaseo) * Math.min(1, dt * (sprint > 0 ? 2.2 : 1.5));
+      s += velPaseo * dt; distancia += velPaseo * dt;
       if (gotita.visible && au.beat && au.bass > .55 && gotita.userData.salto <= 0 && Math.random() < .25) gotita.userData.salto = 1;   // un brinquito con los golpes fuertes
-      const x = xCamino(s), y = alturaCamino(s) + .06; dir.set(xCamino(s + 1) - x, alturaCamino(s + 1) - alturaCamino(s), 1).normalize();
-      gotita.position.set(x, y, s); gotita.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+      if (arena && arena.recta) {
+        // camino infinito sobre la arena (la hamburguesa)
+        const x = arena.xCam(s), x2 = arena.xCam(s + 1);
+        dir.set(x2 - x, arena.suelo(x2, s + 1) - arena.suelo(x, s), 1).normalize();
+        gotita.position.set(x, arena.suelo(x, s) + .06, s);
+      } else if (arena) {
+        // en la arena da vueltas: el ángulo avanza según la distancia caminada
+        const a = s / arena.R(0), r = arena.R(a), a2 = a + .02, r2 = arena.R(a2);
+        const px = Math.cos(a) * r, pz = Math.sin(a) * r, qx = Math.cos(a2) * r2, qz = Math.sin(a2) * r2;
+        dir.set(qx - px, arena.superficie(r2) - arena.superficie(r), qz - pz).normalize();
+        gotita.position.set(px, arena.superficie(r) + .06, pz);
+      } else {
+        const x = xCamino(s), y = alturaCamino(s) + .06; dir.set(xCamino(s + 1) - x, alturaCamino(s + 1) - alturaCamino(s), 1).normalize();
+        gotita.position.set(x, y, s);
+      }
+      gotita.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
       animarGotita(gotita, dt, velPaseo, au, t);
       const conPancho = !!pancho && quiere('personaje') !== 'gotita';
       if (pancho) pancho.visible = conPancho;
       gotita.visible = !conPancho;
-      if (conPancho) { pancho.position.copy(gotita.position); pancho.position.y -= .04; pancho.rotation.copy(gotita.rotation); animarPancho(pancho, dt, velPaseo, au, t); }
-      if (s + 200 - centroZ > 110) rehacerSuelo(s + 200);
+      if (conPancho) {
+        const u = pancho.userData; u.rebote = arena ? arena.rebote : 1;
+        // saltos: con los golpes fuertes o de vez en cuando
+        saltoEspera -= dt;
+        if (u.salto < 0 && saltoEspera <= 0 && ((au.beat && au.bass > .5 && Math.random() < .35) || Math.random() < dt * .08)) {
+          u.salto = 0; u.saltoDur = .78 + u.corre * .15; u.saltoAlto = (.7 + Math.random() * .5 + u.corre * .4) * (arena ? arena.rebote * .8 : 1); saltoEspera = rnd(2.5, 6);
+        }
+        pancho.position.copy(gotita.position); pancho.position.y -= .04; pancho.rotation.copy(gotita.rotation); animarPancho(pancho, dt, velPaseo, au, t);
+        pancho.position.y += u.saltoY;
+      }
+      hudT -= dt; if (hudT <= 0) { hudT = .1; ponerHud(velPaseo * 3.6); }
+      if (arena) arena.update(dt, t, au, s);
+      if (!arena && s + 200 - centroZ > 110) rehacerSuelo(s + 200);
       // reciclar el decorado
-      for (const T of tipos) {
+      if (!arena) for (const T of tipos) {
         let cambio = false;
         for (let i = 0; i < T.n; i++) if (T.slots[i].s < s - VENTANA.atras) { ponerSlot(T, i, T.slots[i].s + VENTANA.atras + VENTANA.adelante); cambio = true; }
         if (cambio) T.ims.forEach(im => { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
@@ -602,16 +684,22 @@ export function crearPaseo(ctx) {
       // hora: el día avanza poco a poco durante la canción
       hora = (hora + dt * horaVel) % 1;
       const amb = ambiente();
+      if (arena) {
+        sol.color.copy(arena.sol.color); sol.intensity = arena.sol.int; cielo.material.uniforms.solDir.value.copy(arena.sol.dir);
+        hemi.color.copy(arena.hemi.arriba); hemi.groundColor.copy(arena.hemi.abajo); hemi.intensity = arena.hemi.int;
+        scene.fog.color.copy(arena.fondo); scene.fog.density = arena.niebla; amb.noche = arena.noche; halos.visible = false;
+      }
       // arcoíris: en el parque, con el clima "arcoíris" o al despejarse tras la lluvia
       const quiereArco = (climaAct === 'arcoiris' || (M.arcoiris && climaAct !== 'lluvia' && climaAct !== 'nieve')) && amb.noche < .5;
-      arcoAlfa += ((quiereArco ? .55 : 0) - arcoAlfa) * Math.min(1, dt * .5); arco.material.opacity = arcoAlfa; arco.visible = arcoAlfa > .01;
+      arcoAlfa += ((quiereArco ? .55 : 0) - arcoAlfa) * Math.min(1, dt * .5); arco.material.opacity = arcoAlfa; arco.visible = !arena && arcoAlfa > .01;
       const haciaCam = toma === 'frente' || toma === 'cara' ? -1 : 1; arco.position.set(gotita.position.x - 80, -40, s + 700 * haciaCam); arco.rotation.set(0, .35, 0);
       lejos.position.set(gotita.position.x, 0, s);
       nubes.forEach(n => { const u = n.userData; u.a += dt * .004; n.position.set(gotita.position.x + Math.cos(u.a) * u.r, u.h, s + 250 + Math.sin(u.a) * u.r); });
       // sombras y mapa de entorno siguen a Gotita
       if (Q.sombras) { sol.target.position.copy(gotita.position); sol.position.copy(gotita.position).addScaledVector(cielo.material.uniforms.solDir.value, 160); }
+      if (actualizarEnv && arena) { actualizarEnv = false; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(arena.entorno, 0, .1, 1000); scene.environment = envRT.texture; }
       if (actualizarEnv) { actualizarEnv = false; const sk = new THREE.Scene(), cc = cielo.clone(); cc.material = cielo.material; cc.position.set(0, 0, 0); sk.add(cc); if (envRT) envRT.dispose(); envRT = pmrem.fromScene(sk, 0, .1, 3000); scene.environment = envRT.texture; }
-      if (Math.floor(t * 2) !== Math.floor((t - dt) * 2) && Math.random() < .1) actualizarEnv = true;   // refrescar reflejos de vez en cuando (la hora avanza)
+      if (Math.floor(t * 2) !== Math.floor((t - dt) * 2) && Math.random() < .1 && !arena) actualizarEnv = true;   // refrescar reflejos de vez en cuando (la hora avanza)
       chispas.update(dt);
       const rel = clima.update(dt, t, cam.position, au.beat); cielo.material.uniforms.relampago.value = rel || 0;
 
@@ -627,7 +715,7 @@ export function crearPaseo(ctx) {
         case 'detras': pos.copy(G).addScaledVector(dir, -7).addScaledVector(der, ladoCam * 1.6); pos.y = G.y + 3.4; mira.copy(G).addScaledVector(dir, 6); mira.y += 1; fov = 58; break;
         case 'frente': pos.copy(G).addScaledVector(dir, 5.2 - enToma * .05).addScaledVector(der, ladoCam * .8); pos.y = G.y + 1.4; mira.copy(G); mira.y += 1; fov = 44; break;
         case 'grua': pos.copy(G).addScaledVector(der, ladoCam * (6 + enToma * 1.2)).addScaledVector(dir, -4 + enToma * .4); pos.y = G.y + 2 + enToma * 2.6; mira.copy(G).addScaledVector(dir, 4 + enToma); mira.y += 1; fov = 55; break;
-        case 'lejos': pos.copy(fijo); mira.copy(G); mira.y += 1; fov = Math.max(14, Math.min(48, 2 * Math.atan(3.5 / Math.max(1, fijo.distanceTo(G))) * 57.3 * 2.2)); if (G.z - fijo.z > 12) ponerToma('lado'); break;
+        case 'lejos': pos.copy(fijo); mira.copy(G); mira.y += 1; fov = Math.max(14, Math.min(48, 2 * Math.atan(3.5 / Math.max(1, fijo.distanceTo(G))) * 57.3 * 2.2)); if ((!arena || arena.recta) && G.z - fijo.z > 12) ponerToma('lado'); break;
         case 'cara': pos.copy(G).addScaledVector(dir, 2.1).addScaledVector(der, ladoCam * .6); pos.y = G.y + 1.25; mira.copy(G); mira.y += 1.1; fov = 40; break;
         // zoom a la cara: arranca de cuerpo entero y se cierra hasta el rostro
         case 'zoomCara': pos.copy(G).addScaledVector(dir, 3.8).addScaledVector(der, ladoCam * .35); pos.y = G.y + 1.15; mira.copy(G); mira.y += 1.12; fov = 46 - 34 * sst(.4, 4, enToma); break;
@@ -653,6 +741,7 @@ export function crearPaseo(ctx) {
       else if (Math.abs(cam.fov - fov) > .1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); }
       cielo.material.uniforms.t.value = t; cielo.position.copy(cam.position);
       bloom.fuerza = .16 + au.pulse * .12 + amb.noche * .18; bloom.umbral = amb.noche > .5 ? .82 : .9;
+      if (arena) { bloom.fuerza = arena.bloom.fuerza + au.pulse * .15; bloom.umbral = arena.bloom.umbral; }
       lente.gotas = climaAct === 'lluvia' && toma !== 'lejos' ? .5 : 0; lente.destello = au.pulse * .05; lente.vineta = .2 + amb.noche * .15;
     }
   };

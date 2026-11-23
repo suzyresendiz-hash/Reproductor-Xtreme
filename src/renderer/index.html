@@ -211,14 +211,15 @@
         <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
         <div id="paseoOpts" class="tuboopts" hidden>
         <p class="pmuted small"><b>Paseo Frutiger Aero</b> · tu personaje camina con tu música</p>
-        <div class="prow"><label>Mapa <select id="aMapa"><option value="auto">Uno distinto por canción</option><option value="pueblo">Pueblo burbuja</option><option value="ciudad">Ciudad de cristal</option><option value="campos">Campos de energía</option><option value="lago">Orilla del lago</option><option value="parque">Parque del arcoíris</option></select></label></div>
+        <div class="prow"><label>Mapa <select id="aMapa"><option value="auto">Uno distinto por canción</option><option value="pueblo">Pueblo burbuja</option><option value="ciudad">Ciudad de cristal</option><option value="campos">Campos de energía</option><option value="lago">Orilla del lago</option><option value="parque">Parque del arcoíris</option><option value="hamburguesa">Hamburguesa gigante (restaurante)</option><option value="ruleta">Ruleta gigante (casino)</option></select></label></div>
         <div class="prow"><label>Clima <select id="aClima"><option value="auto">Variado</option><option value="despejado">Despejado</option><option value="nublado">Nublado</option><option value="lluvia">Lluvia</option><option value="nieve">Nieve</option><option value="arcoiris">Arcoíris</option></select></label>
         <label>Hora <select id="aHora"><option value="auto">Variada</option><option value="amanecer">Amanecer</option><option value="dia">Día</option><option value="atardecer">Atardecer</option><option value="noche">Noche</option></select></label></div>
         <div class="pbox-sub" id="personajes">
         <p class="pmuted small"><b>Personajes</b> · sólo en el Paseo Frutiger Aero</p>
         <div class="prow"><label>Quién camina <select id="aPersonaje"><option value="pancho">Pancho</option><option value="gotita">Gotita</option></select></label>
         <label>Cámara <select id="aToma"><option value="auto">Automática (cambia sola)</option><option value="zoomCara">Zoom a la cara</option><option value="orbita">Vuelta alrededor</option><option value="lado">Caminando de lado</option><option value="tercera">Tercera persona</option><option value="arriba">Desde arriba</option><option value="cerca">De cerca</option><option value="cara">Cara (fija)</option><option value="frente">De frente</option><option value="detras">Detrás</option><option value="grua">Grúa</option><option value="lejos">Desde lejos</option></select></label></div>
-        <p class="pmuted small">Pancho camina o trota según el ritmo de la canción y asiente con los golpes.</p>
+        <label class="pchk"><input type="checkbox" id="aHud" checked> Mostrar velocidad (km/h) y distancia recorrida</label>
+        <p class="pmuted small">Pancho camina, trota o corre según el ritmo de la canción, rebota, salta con los golpes y asiente con la música.</p>
         </div>
         </div>
         <div id="tuboOpts" class="tuboopts">

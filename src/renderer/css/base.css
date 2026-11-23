@@ -200,3 +200,14 @@ canvas[data-vis].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transfor
 #claMedidor b{color:#19e0ff;letter-spacing:.5px}
 #claMedidor i{opacity:.55;font-style:normal}
 #claMedidor .ok{color:#5dff8a}#claMedidor .medio{color:#ffd24a}#claMedidor .mal{color:#ff5a5a}
+
+/* Paseo Frutiger Aero: velocidad y distancia (estilo cristal) */
+.paseoHud { position: absolute; top: 10px; right: 12px; z-index: 6; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  font-family: "Segoe UI", Tahoma, sans-serif; color: #0b3a6a; }
+.paseoHud > div { background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(200,235,255,.55)); border: 1px solid rgba(255,255,255,.9); border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,60,120,.25), inset 0 1px 0 #fff; padding: 3px 10px; backdrop-filter: blur(4px); }
+.paseoHud .ph-vel b { font-size: 26px; font-weight: 800; text-shadow: 0 1px 0 #fff; letter-spacing: -.5px; }
+.paseoHud .ph-vel small { font-size: 11px; margin-left: 4px; font-weight: 700; color: #2a6aa8; }
+.paseoHud .ph-dist { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+.paseoHud .ph-dist span { color: #2a6aa8; font-weight: 600; } .paseoHud .ph-dist b { font-size: 15px; }
+.paseoHud .ph-est { font-size: 11px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #5fd0ff, #1a8ad8); border-color: #9fe0ff; text-shadow: 0 1px 1px rgba(0,40,90,.5); }
