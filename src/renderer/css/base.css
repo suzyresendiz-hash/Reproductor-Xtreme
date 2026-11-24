@@ -35,6 +35,10 @@ svg{width:1em;height:1em;fill:currentColor;flex:none}
 #stage.dw-right{flex-direction:row}
 #skin{position:relative;flex:none}
 #drawer{flex:none;position:relative}
+/* pantallas chicas: el cajón se abre encima del tema (la ventana no crece) */
+#stage[data-encima="1"] #drawer{position:absolute;z-index:60;right:calc(var(--stage-pad,10px) + 10px);top:calc(var(--stage-pad,10px) + 10px)}
+#stage.dw-bottom[data-encima="1"] #drawer{top:auto;right:auto;bottom:calc(var(--stage-pad,10px) + 10px);left:calc(var(--stage-pad,10px) + 10px)}
+#stage[data-encima="1"] .dw-frame{max-width:calc(var(--skin-w) - 20px);max-height:calc(var(--skin-h) - 20px);box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.15)}
 .dw-frame{width:var(--dw-w);height:var(--dw-h);display:flex;flex-direction:column;background:var(--dw-bg);border:var(--dw-bd);border-radius:var(--dw-rad);box-shadow:var(--dw-sh);overflow:hidden}
 .dw-head{height:var(--dw-head-h);flex:none;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;background:var(--dw-head-bg);color:var(--dw-head-ink);font-weight:700}
 .dw-title{white-space:nowrap}

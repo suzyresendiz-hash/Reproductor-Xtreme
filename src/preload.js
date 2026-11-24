@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('xp', {
     max: v => ipcRenderer.send('win:max', v),
     top: v => ipcRenderer.send('win:top', !!v),
     opacity: v => ipcRenderer.send('win:opacity', v),
-    menu: () => ipcRenderer.send('win:menu')
+    menu: () => ipcRenderer.send('win:menu'),
+    area: () => ipcRenderer.invoke('win:area')
   },
   files: {
     pick: tipo => ipcRenderer.invoke('files:pick', tipo),
@@ -45,6 +46,7 @@ contextBridge.exposeInMainWorld('xp', {
   onMode: cb => on('mode', cb),
   onMax: cb => on('max', cb),
   onZoomLive: cb => on('zoom-live', cb),
+  onArea: cb => on('area', cb),
   onCmd: cb => on('cmd', cb),
   onFiles: cb => on('open-files', cb),
   onMiniTop: cb => on('mini-top', cb),

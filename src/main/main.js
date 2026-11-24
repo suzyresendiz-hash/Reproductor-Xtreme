@@ -96,11 +96,13 @@ function servidorInterfaz() {
 /* ---------- Pantalla de arranque: la imagen del reproductor con su barra de carga ---------- */
 let splash = null, listoYa = false;
 function crearSplash() {
-  splash = new BrowserWindow({ width: 460, height: 598, frame: false, transparent: true, resizable: false, movable: true, skipTaskbar: false,
+  const wa = screen.getPrimaryDisplay().workArea, kS = Math.min(1, (wa.width - 20) / 460, (wa.height - 20) / 598);   // en pantallas chicas se achica
+  splash = new BrowserWindow({ width: Math.round(460 * kS), height: Math.round(598 * kS), frame: false, transparent: true, resizable: false, movable: true, skipTaskbar: false,
     alwaysOnTop: true, show: false, backgroundColor: '#00000000', title: 'Reproductor Xtreme', icon: path.join(ASSETS, 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   splash.setMenuBarVisibility(false);
   splash.loadFile(path.join(RENDERER, 'splash.html'));
+  if (kS < 1) splash.webContents.on('did-finish-load', () => splash && splash.webContents.setZoomFactor(kS));
   splash.once('ready-to-show', () => splash && splash.show());
   splash.on('closed', () => { splash = null; });
 }
@@ -138,7 +140,8 @@ function crearVentana() {
   win.once('ready-to-show', () => { if (!listoYa) cargaSplash(25, 'Abriendo la interfaz…'); setTimeout(mostrarPrincipal, 15000); });
   win.webContents.once('did-fail-load', () => mostrarPrincipal());
   win.on('closed', () => { win = null; pararSeguimiento(); });
-  win.on('moved', guardarPosicion);
+  win.on('moved', () => { guardarPosicion(); enviarArea(); });
+  win.webContents.on('did-finish-load', () => { areaUlt = ''; enviarArea(); });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || input.key !== 'Escape') return;
     if (mode === 'mini' || mode === 'full') { cambiarModo('normal'); e.preventDefault(); }
@@ -155,6 +158,10 @@ function visible(b) {
   });
 }
 const enviar = (canal, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(canal, ...args); };
+/* Cuánto espacio libre hay en la pantalla donde está la ventana (sin la barra de tareas): la interfaz se acomoda a eso */
+let areaUlt = '';
+function areaLibre() { const wa = screen.getDisplayMatching(win ? win.getBounds() : screen.getPrimaryDisplay().bounds).workArea; return { w: wa.width, h: wa.height }; }
+function enviarArea() { if (!win || win.isDestroyed()) return; const a = areaLibre(), k = a.w + 'x' + a.h; if (k !== areaUlt) { areaUlt = k; enviar('area', a); } }
 function guardarPosicion() {
   if (!win || seguir || maximizado) return;
   const b = win.getBounds();
@@ -250,11 +257,12 @@ function empezarRedim(z0) {
   ponerIgnorar(false);
   const c0 = screen.getCursorScreenPoint(), b0 = win.getBounds(), t0 = Date.now();
   z0 = Number(z0) || 1; let ult = z0;
+  const wa = screen.getDisplayMatching(b0).workArea, zTope = Math.min(2.5, z0 * Math.min((wa.x + wa.width - b0.x) / b0.width, (wa.y + wa.height - b0.y) / b0.height));
   redim = setInterval(() => {
     if (!win || Date.now() - t0 > 120000) return pararRedim();
     const c = screen.getCursorScreenPoint();
     const r = ((b0.width + c.x - c0.x) / b0.width + (b0.height + c.y - c0.y) / b0.height) / 2;
-    const z = Math.round(Math.min(2.5, Math.max(.5, z0 * r)) * 100) / 100;
+    const z = Math.round(Math.min(zTope, Math.max(.5, z0 * r)) * 100) / 100;
     if (z !== ult) { ult = z; win.webContents.setZoomFactor(z); enviar('zoom-live', z); }
   }, 16);
 }
@@ -377,6 +385,7 @@ ipcMain.handle('ui:ready', () => { const f = [...new Set(pendientes)]; pendiente
 ipcMain.on('win:min', () => win && win.minimize());
 ipcMain.on('win:mode', (e, m) => cambiarModo(['normal', 'mini', 'full'].includes(m) ? m : 'normal'));
 ipcMain.on('win:quit', () => app.quit());
+ipcMain.handle('win:area', () => areaLibre());
 ipcMain.on('win:fit', (e, w, h, forMode) => { if (forMode === mode) ajustar(w, h); else if (forMode === 'mini' || forMode === 'normal') tamPedido[forMode] = { w: Math.round(w), h: Math.round(h) }; });
 ipcMain.on('win:zoom', (e, z) => { if (win) win.webContents.setZoomFactor(Math.min(2.5, Math.max(0.5, Number(z) || 1))); });
 ipcMain.on('win:resize', (e, on, z0) => { if (on) empezarRedim(z0); else pararRedim(); });
@@ -467,6 +476,7 @@ app.whenReady().then(async () => {
   pendientes = archivosDeArgs(process.argv);
   uiUrl = await servidorInterfaz();
   crearVentana();
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => setTimeout(enviarArea, 300));   // cambió la resolución o el monitor
   crearBandeja();
   spotify.iniciar({ enviar, ipcMain });
   try { globalShortcut.register('CommandOrControl+Alt+M', () => { if (win) cambiarModo(mode === 'mini' ? 'normal' : 'mini'); }); } catch (e) { /* atajo ocupado */ }
