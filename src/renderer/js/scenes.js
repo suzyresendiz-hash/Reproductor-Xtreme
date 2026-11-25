@@ -23,6 +23,19 @@ import { crearRally } from './rally.js';
 import { LenteShader } from './efectos.js';
 import { MUNDOS, ORDEN_MUNDOS } from './mundos.js';
 import { CLIMAS } from './clima.js';
+import { cargarBabylon, babylonListo, Puente, registrarShaders } from './babylon/puente.js';
+
+/* Claudengine 3.0: Babylon.js dibuja las escenas que ya pasaron al motor nuevo (las demás siguen con Three.js).
+   La opción "motor" en Configuración permite volver al motor clásico para comparar. */
+const ESCENAS_BABYLON = ['tubo'];
+let motor3d = 'babylon', puente = null, babylonFallo = false;
+const usaBabylon = nombre => motor3d === 'babylon' && !babylonFallo && ESCENAS_BABYLON.includes(nombre) && !motorAlter && babylonListo();
+function asegurarPuente() {
+  if (!puente) { registrarShaders(); puente = window.__puente = new Puente({ calidad: CALIDAD[calidad] }); }
+  return puente;
+}
+function soltarPuente() { if (puente) { try { puente.dispose(); } catch (e) {} puente = null; } }
+const pedirBabylon = () => cargarBabylon().catch(e => { babylonFallo = true; console.warn(e); });
 
 /* Calidad gráfica: cuánto se dibuja y con qué detalle */
 const CALIDAD = {
@@ -276,11 +289,17 @@ window.Scenes = {
     let k = Math.min(Q.escala * escalaDin, Q.max / w, (Q.max * .6) / h);
     if (actual && actual.maxAncho) k = Math.min(k, actual.maxAncho / w);   // look de consola: menos pixeles, suavizados al estirarse
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
-    if (r.domElement.width !== w || r.domElement.height !== h) { r.setSize(w, h, false); if (composer) composer.setSize(w, h); }
+    const conBabylon = usaBabylon(nombre);
+    if (!conBabylon && puente) soltarPuente();   // la escena ya no usa Babylon: se libera su memoria
+    if (!conBabylon && (r.domElement.width !== w || r.domElement.height !== h)) { r.setSize(w, h, false); if (composer) composer.setSize(w, h); }
     actual.cam.aspect = w / h; actual.cam.updateProjectionMatrix();
     aplicarArranque(); revisarRearmar();
     const dt = Math.min(.05, reloj.getDelta());
     actual.update(dt, audio, reloj.elapsedTime);
+    if (conBabylon) {
+      try { const cv = asegurarPuente().render(actual.scene, actual.cam, w, h, actual); ClaEngine.ocultarMedidor(); return cv; }
+      catch (e) { console.error('Babylon.js falló; vuelvo a Three.js', e); babylonFallo = true; soltarPuente(); }
+    }
     r.toneMapping = actual.tono ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; r.toneMappingExposure = actual.expo || 1;
     r.info.autoReset = false; r.info.reset();
     if (motorAlter) ClaEngine.cuadro(actual, r);
@@ -320,7 +339,7 @@ window.Scenes = {
   _prueba() { return actual && actual._prueba && actual._prueba(); },
   _agua(n) { if (actual) actual._nivelAgua = n; },
   _sem(i, d) { if (actual && actual._saltarSem) actual._saltarSem(i, d); },
-  _info() { const i = renderer.info.render; return { despejados: actual && actual._despejados, medidas: actual && actual._medidas, agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
+  _info() { if (puente && usaBabylon(nombreActual)) return Object.assign({ motor: 'Babylon.js ' + BABYLON.Engine.Version, w: puente.canvas.width, h: puente.canvas.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }, puente.info()); const i = renderer.info.render; return { motor: 'Three.js', despejados: actual && actual._despejados, medidas: actual && actual._medidas, agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
   _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
   get clima() { return actual && actual.clima; },
   get carrera() { return actual && actual.carrera ? actual.carrera : null; },
@@ -340,7 +359,7 @@ window.Scenes = {
   get mundoClave() { return actual && actual.mundoClave; },
   setResDin(on) { resDin = !!on; if (!resDin) escalaDin = 1; },
   setObjetivo(f) { modoMax = f === 'max'; objetivoMs = modoMax ? 16.7 : 1000 / (+f || 60); mediaMs = objetivoMs; minPaso = 99; },
-  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); actual = null; } } },
+  setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; soltarPuente(); if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); actual = null; } } },
   /* ¿dibujar esta escena obliga a construirla? (para mostrar la ruedita antes) */
   necesita(nombre, cols) {
     if (!renderer || !actual || nombre !== nombreActual) return true;
@@ -370,6 +389,10 @@ window.Scenes = {
     if (nombre !== nombreActual || !actual) cambiar(nombre);
     paso(85, 'Preparando luces y efectos…'); await new Promise(r => setTimeout(r, 30));
     if (nombre === 'tubo') { aplicarPendiente(); if (mundo && MUNDOS[mundo] && actual.mundoClave !== mundo && actual.irMundo) irA(mundo, pista.clima); revisarRearmar(); }
+    if (motor3d === 'babylon' && ESCENAS_BABYLON.includes(nombre)) {
+      paso(90, 'Encendiendo Babylon.js…'); await pedirBabylon();
+      if (usaBabylon(nombre)) { try { asegurarPuente().render(actual.scene, actual.cam, 320, 180, actual); } catch (e) { console.warn(e); } }
+    }
     try {
       r.compile(actual.scene, actual.cam);
       const rt = new THREE.WebGLRenderTarget(64, 64); r.setRenderTarget(rt); r.render(actual.scene, actual.cam); r.setRenderTarget(null); rt.dispose();
@@ -378,6 +401,10 @@ window.Scenes = {
     return true;
   },
   get lista() { return !!actual; },
+  /* motor gráfico: 'babylon' (Claudengine 3.0) o 'three' (Claudengine 2.0) */
+  get motor() { return motor3d; },
+  get motorActivo() { return usaBabylon(nombreActual) ? 'babylon' : 'three'; },
+  setMotor(m) { motor3d = m === 'three' ? 'three' : 'babylon'; if (motor3d === 'babylon') pedirBabylon(); else soltarPuente(); },
   get plano() { return actual && actual.plano; },
   /* Cada canción nueva puede cambiar el ambiente de la escena */
   setTrack(clave) { if (actual && actual.onTrack && clave !== setTrackUlt) { setTrackUlt = clave; const m = performance.now() < proximoHasta ? proximoMundo : null; proximoMundo = null; proximoHasta = Infinity; actual.onTrack(m || clave); } },
@@ -397,5 +424,6 @@ window.Scenes = {
     im.src = url;
   }
 };
+try { motor3d = (window.setting && window.setting('motor3d')) === 'three' ? 'three' : 'babylon'; if (motor3d === 'babylon') pedirBabylon(); } catch (e) {}
 try { const g = window.setting && window.setting('gfx'); if (CALIDAD[g]) calidad = g; window.Scenes.setObjetivo(window.setting('fps')); window.Scenes.setResDin(window.setting('resDin') !== false); pista = { mundo: window.setting('pMundo') || 'auto', clima: window.setting('pClima') || 'auto', nave: window.setting('pNave') || 'aurora' }; } catch (e) { /* sin ajustes */ }
 window.dispatchEvent(new Event('scenes-ready'));
