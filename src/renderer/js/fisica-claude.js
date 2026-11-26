@@ -190,7 +190,7 @@ export class PhysicsEnginebyClaude {
     Fz[2] = W * c.a / c.L / 2 + dLon / 2 - dLat * .45; Fz[3] = W * c.a / c.L / 2 + dLon / 2 + dLat * .45;
     for (let q = 0; q < 4; q++) Fz[q] = Math.max(60, Fz[q]);
     const ws = 2 * Math.PI * 1.6, zs = .5;
-    const balObj = -this.ayF * .012, cabObj = this.axF * .009;
+    const balObj = clamp(-this.ayF * .0075, -.07, .07), cabObj = clamp(this.axF * .007, -.05, .05);   // suspensión firme de auto de touge
     this.balV += (ws * ws * (balObj - this.bal) - 2 * zs * ws * this.balV) * h; this.bal += this.balV * h;
     this.cabV += (ws * ws * (cabObj - this.cab) - 2 * zs * ws * this.cabV) * h; this.cab += this.cabV * h;
     const i = this.ci, bache = (P.y[P.idx(i + 2)] - 2 * P.y[i] + P.y[P.idx(i - 2)]) * 1.5 + Math.sin(this.t * 31 + i * .7) * .003 * Math.min(1, V / 20);

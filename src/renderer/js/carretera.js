@@ -45,12 +45,12 @@ const ADENTRO_F = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'], A
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
-let Toon = null, Comic = null;
+let Toon = null, Comic = null, toonFuerte = false;   // Fuji Drift: sombreado de cel más marcado
 function prepararToon(B) {
   if (Toon) return;
   Toon = class extends B.MaterialPluginBase {
-    constructor(material) { super(material, 'Toon', 200, { TOON: false }); this._enable(true); }
-    prepareDefines(defines) { defines.TOON = true; }
+    constructor(material) { super(material, 'Toon', 200, { TOON: false, TOONF: false }); this._enable(true); }
+    prepareDefines(defines) { defines.TOON = true; defines.TOONF = toonFuerte; }
     getClassName() { return 'Toon'; }
     getUniforms() { return { ubo: [{ name: 'toonI', size: 1, type: 'float' }], fragment: 'uniform float toonI;' }; }
     bindForSubMesh(ubo) { ubo.updateFloat('toonI', Toon.I); }
@@ -59,10 +59,18 @@ function prepararToon(B) {
       return {
         CUSTOM_FRAGMENT_DEFINITIONS: `vec3 toonR(vec3 c){ float m = max(max(c.r, c.g), c.b); if (m < 1e-5) return c; float k = m / max(toonI, .05);
           float q = smoothstep(.05, .09, k) * .45 + smoothstep(.38, .44, k) * .55 + smoothstep(1.05, 1.15, k) * .12;
-          // rayas de sombra: líneas diagonales sólo en la parte de medio tono / sombra
           float raya = step(.55, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.)) * (1. - smoothstep(.36, .42, k)) * smoothstep(.0, .06, k);
-          q *= 1. - raya * .18;
-          return c / m * q * max(toonI, .05); }`,
+          #ifdef TOONF
+            q = .38 + smoothstep(.34, .37, k) * .62 + smoothstep(1.1, 1.14, k) * .14;
+            raya = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 6.)) * (1. - smoothstep(.33, .36, k));
+            q *= 1. - raya * .28;
+            vec3 tono = mix(vec3(.62, .66, 1.0), vec3(1.), smoothstep(.34, .37, k));
+            return c / m * q * tono * max(toonI, .05);
+          #else
+            q *= 1. - raya * .18;
+            return c / m * q * max(toonI, .05);
+          #endif
+        }`,
         '!diffuseBase\\+=info\\.diffuse\\*shadow;': 'diffuseBase+=toonR(info.diffuse*shadow);',
         '!specularBase\\+=info\\.specular\\*shadow;': '/* sin brillos: puro cel shading */'
       };
@@ -103,6 +111,7 @@ function cargarLoaders() {
 }
 export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const DRIFT = modo === 'drift';   // Fuji Drift: la montaña y PhysicsEnginebyClaude en lugar de la recta infinita
+  toonFuerte = DRIFT;
   const B = window.BABYLON;
   prepararToon(B);
   const canvas = document.createElement('canvas'); canvas.width = 960; canvas.height = 540;
@@ -583,8 +592,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   if (Q.sombras && !window.__sinTinta) try {
     gbr = scene.enableGeometryBufferRenderer(.75);
     B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float cel; uniform float fuerza;
-      float pr(vec2 o){ return texture2D(profTex, vUV + o * px * 1.15).r; }
-      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * 1.1).rgb; }
+      float pr(vec2 o){ return texture2D(profTex, vUV + o * px * (1.15 + cel * .35)).r; }
+      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * (1.1 + cel * .35)).rgb; }
       void main(){
         vec3 c = texture2D(textureSampler, vUV).rgb;
         float d = pr(vec2(0.)), e = 0.;
@@ -601,25 +610,25 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         vec3 p = floor(c * 10. + .5) / 10.; c = mix(c, p, .2);
         if (cel > 0.) {
           float l2 = dot(c, vec3(.299, .587, .114));
-          float bs = floor(l2 * 4.) / 4. + .125;
+          float bs = floor(l2 * 3.4) / 3.4 + .14;
           vec3 cb = c * (bs / max(l2, .02));
-          c = mix(c, cb, .5 * cel);
-          float l3 = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l3), c, 1. + .16 * cel);
+          c = mix(c, cb, min(.85, .55 * cel));
+          float l3 = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l3), c, 1. + .2 * cel);
           vec2 q = gl_FragCoord.xy / 4.; float pt = length(fract(q) - .5);
-          c *= 1. - (1. - smoothstep(.18, .26, pt)) * (1. - smoothstep(.12, .32, l3)) * .35 * cel;
+          c *= 1. - (1. - smoothstep(.18, .26, pt)) * (1. - smoothstep(.1, .28, l3)) * min(.32, .2 * cel);
           e = max(e * 1.1, e);
         }
         gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
       }`;
     tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza', 'cel'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? 1 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
+    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? 1.6 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
   /* ---------- desenfoque de movimiento ---------- */
   let mb = null, corteMB = 0;
   if (gbr) try {
     mb = new B.MotionBlurPostProcess('desenfoque', scene, .75, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    mb.isObjectBased = true; mb.motionBlurSamples = 12; mb.motionStrength = .5;
+    mb.isObjectBased = true; mb.motionBlurSamples = DRIFT ? 24 : 12; mb.motionStrength = .5;
   } catch (e) { console.warn('desenfoque', e); mb = null; }
   /* ---------- efectos de imagen ---------- */
   let fx = null;
@@ -717,6 +726,36 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     const mb = B.MeshBuilder.CreateGround('marcaBase', { width: .2, height: 1 }, scene); mb.material = mm; mb.isPickable = false; mb.isVisible = false;
     for (let i = 0; i < 900; i++) { const m = mb.createInstance('mk'); m.setEnabled(false); marcasL.push(m); }
   }
+  let viento = null;
+  if (DRIFT) {
+    const dtv = new B.DynamicTexture('rayaViento', { width: 16, height: 128 }, scene, false), g = dtv.getContext();
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(5, 0, 6, 128); dtv.update(); dtv.hasAlpha = true;
+    viento = new B.ParticleSystem('viento', 380, scene);
+    viento.particleTexture = dtv; viento.billboardMode = B.ParticleSystem.BILLBOARDMODE_STRETCHED;
+    viento.minScaleX = .025; viento.maxScaleX = .05; viento.minScaleY = 2; viento.maxScaleY = 5.5; viento.minSize = viento.maxSize = 1;
+    viento.minEmitBox = new B.Vector3(-9, -3.5, -2); viento.maxEmitBox = new B.Vector3(9, 4.5, 2);
+    viento.color1 = new B.Color4(1, 1, 1, .5); viento.color2 = new B.Color4(.85, .92, 1, .35); viento.colorDead = new B.Color4(1, 1, 1, 0);
+    viento.minLifeTime = .35; viento.maxLifeTime = .7; viento.blendMode = B.ParticleSystem.BLENDMODE_ADD; viento.emitRate = 0;
+    viento.emitter = new B.Vector3(); viento.isLocal = false; viento.start();
+  }
+  const VIENTO_TOMAS = new Set(['persecucion', 'baja', 'dron']);
+  function actualizarViento() {
+    if (!viento) return;
+    const atras = VIENTO_TOMAS.has(toma), k = clamp((vel - 22) / 26, 0, 1);
+    viento.emitRate = atras ? 40 + k * 300 : 0;
+    // nacen adelante de la cámara (pasando el auto) y vienen hacia ella
+    const f = cam.getDirection(B.Axis.Z), sp = 25 + vel * 1.4;
+    viento.emitter.copyFrom(cam.position).addInPlace(f.scale(30));
+    viento.direction1 = f.scale(-sp).addInPlace(new B.Vector3(-1.5, -.6, -1.5)); viento.direction2 = f.scale(-sp * 1.2).addInPlace(new B.Vector3(1.5, .6, 1.5));
+    viento.minEmitPower = viento.maxEmitPower = 1;
+    // la caja de nacimiento va de lado a lado de la vista (no en el centro: ahí va el auto)
+    viento.startPositionFunction = (wm, out) => {
+      const sx = Math.random() < .5 ? -1 : 1, x = sx * (2.5 + Math.random() * 8), y = -2.5 + Math.random() * 7, z = (Math.random() - .5) * 8;
+      const right = cam.getDirection(B.Axis.X), up = cam.getDirection(B.Axis.Y);
+      out.copyFrom(viento.emitter).addInPlace(right.scale(x)).addInPlace(up.scale(y)).addInPlace(f.scale(z));
+    };
+  }
   const llantaQ = n => n.includes('DI') ? 0 : n.includes('DD') ? 1 : n.includes('TI') ? 2 : 3;
   function moverDrift(dt, au, t) {
     if (!F) return;
@@ -738,12 +777,13 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       bajos.push(y); minY = Math.min(minY, y);
     }
     if (minY > 1e8) minY = 0;
-    auto.position.set(F.x, F.y - minY + F.alt * .3, F.z);
+    const prom = bajos.length ? bajos.reduce((a, b) => a + b, 0) / bajos.length : minY;
+    auto.position.set(F.x, F.y - Math.max(prom, minY + .02) + F.alt * .2, F.z);   // asentado: la carrocería no flota
     auto.computeWorldMatrix(true);
     // las que quedaron arriba bajan (la suspensión se estira): siempre tocan el asfalto
     llantas.forEach((l, k) => {
       if (!l._p0 || bajos[k] === undefined) return;
-      const d = Math.min(.1, bajos[k] - minY);
+      const d = clamp(bajos[k] - Math.max(prom, minY + .02), -.14, .16);   // + baja (se estira), − sube (se comprime)
       l.position.copyFrom(l._p0); const pw = l.parent.computeWorldMatrix(true);
       const w = B.Vector3.TransformCoordinates(l._p0, pw); w.y -= d;
       l.position.copyFrom(B.Vector3.TransformCoordinates(w, B.Matrix.Invert(pw)));
@@ -853,7 +893,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     // polvo y líneas de velocidad
     for (const s of polvos) if (s.vida > 0) { s.vida -= dt * 1.4; s.p.position.z -= dt * vel * .4; s.p.scaling.setAll(.5 + (1 - s.vida) * .7); s.p.visibility = Math.max(0, s.vida) * (1 - clima.moja * .6); if (s.vida <= 0) s.p.setEnabled(false); }
     const kVel = clamp((vel - 32) / 30, 0, 1);
-    lineas.forEach(l => { l.visibility = Math.min(.9, kVel * .45 + sacude * .5); });
+    lineas.forEach(l => { l.visibility = DRIFT ? 0 : Math.min(.9, kVel * .45 + sacude * .5); });   // en Fuji, el viento son las rayas que vienen hacia la cámara
     lineasMat.emissiveTexture.uOffset = (lineasMat.emissiveTexture.uOffset + dt * (1 + vel / 20)) % 1;
     // cámaras
     enToma += dt;
@@ -868,8 +908,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       for (const m of scene.meshes) { const mt = m.material; if (mt && mt.forceCompilation && !m.isDisposed()) try { mt.forceCompilation(m, undefined, { useInstances: !!(m.instances && m.instances.length) }); } catch (e) {} }
     }
     if (DRIFT && mundoF && F) mundoF.actualizar(F.ci, cam, noche);
+    actualizarViento();
     // desenfoque: más fuerte mientras más rápido (en los cortes de cámara se apaga un momento)
-    if (mb) { mb.motionStrength = corteMB > 0 ? 0 : clamp((DRIFT ? vel : vel * .55) / 42, .08, .85) * clamp(engine.getFps() / 60, .15, 1); if (corteMB > 0) corteMB--; }   // con pocos cuadros por segundo, menos (si no, se embarra)
+    if (mb) { mb.motionStrength = corteMB > 0 ? 0 : (DRIFT ? clamp(vel / 26, .3, 1.9) : clamp(vel * .55 / 42, .08, .85)) * clamp(engine.getFps() / 60, .15, 1); if (corteMB > 0) corteMB--; }   // con pocos cuadros por segundo, menos (si no, se embarra)
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
