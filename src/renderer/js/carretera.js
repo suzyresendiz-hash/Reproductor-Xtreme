@@ -86,17 +86,24 @@ function prepararToon(B) {
       if (tipo !== 'fragment') return null;
       return {
         CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `{
-          vec3 tinta = vec3(.03, .03, .07);
+          vec3 tinta = vec3(.03, .03, .08);
           float l = dot(finalColor.rgb, vec3(.3, .59, .11));
-          float ndv = abs(dot(normalize(normalW), normalize(vEyePosition.xyz - vPositionW)));
-          // contorno dibujado: donde la superficie se dobla hacia afuera de la vista
-          float orilla = (1. - smoothstep(.05, .1, ndv)) * .6;
-          // rayado: una dirección en el medio tono, cruzado en la sombra
-          vec2 p = gl_FragCoord.xy;
-          float r1 = smoothstep(.62, .78, fract((p.x + p.y) / 5.)) * (1. - smoothstep(.34, .44, l));
-          float r2 = smoothstep(.62, .78, fract((p.x - p.y) / 5.)) * (1. - smoothstep(.16, .24, l));
-          float k = clamp(orilla * .85 + max(r1, r2) * .45, 0., .9);
+          vec3 nW = normalize(normalW);
+          float ndv = abs(dot(nW, normalize(vEyePosition.xyz - vPositionW)));
+          float orilla = (1. - smoothstep(.06, .14, ndv)) * .85;
+          float marca = 0.;
+          #ifdef MAINUV1
+            vec2 u = vMainUV1 * 95.;
+            float w = sin(u.y * .37 + u.x * .11) * .35 + sin(u.x * .9) * .08;
+            float s1 = fract((u.x + u.y) * .5 + w), s2 = fract((u.x - u.y) * .5 - w * .8);
+            float m1 = smoothstep(.0, .06, s1) * (1. - smoothstep(.2 + .1 * sin(u.y * .7), .3, s1));
+            float m2 = smoothstep(.0, .06, s2) * (1. - smoothstep(.16, .26, s2));
+            marca = max(m1 * (1. - smoothstep(.26, .42, l)), m2 * (1. - smoothstep(.07, .13, l)));
+          #endif
+          float k = clamp(orilla + marca * .55, 0., .92);
           finalColor.rgb = mix(finalColor.rgb, tinta, k);
+          float borde = smoothstep(.1, .16, ndv) * (1. - smoothstep(.22, .32, ndv)) * smoothstep(.25, .6, nW.y);
+          finalColor.rgb += vec3(.95, .97, 1.) * borde * .38 * (1. - k);
         }`
       };
     }
@@ -455,7 +462,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
       pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
       pbr.backFaceCulling = false;
-      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (nombre === 'mazda2' ? .022 : .008) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
+      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (nombre === 'mazda2' ? .026 : .017) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
       m.receiveShadows = false; proyectaSombra(m);
     }
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
@@ -615,20 +622,28 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
           c = mix(c, cb, min(.85, .55 * cel));
           float l3 = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l3), c, 1. + .2 * cel);
           vec2 q = gl_FragCoord.xy / 4.; float pt = length(fract(q) - .5);
-          c *= 1. - (1. - smoothstep(.18, .26, pt)) * (1. - smoothstep(.1, .28, l3)) * min(.32, .2 * cel);
+          c *= 1. - (1. - smoothstep(.18, .26, pt)) * (1. - smoothstep(.06, .16, l3)) * .0;
           e = max(e * 1.1, e);
         }
         gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
       }`;
     tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza', 'cel'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? 1.6 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
+    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? .8 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
-  /* ---------- desenfoque de movimiento ---------- */
-  let mb = null, corteMB = 0;
-  if (gbr) try {
-    mb = new B.MotionBlurPostProcess('desenfoque', scene, .75, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    mb.isObjectBased = true; mb.motionBlurSamples = DRIFT ? 24 : 12; mb.motionStrength = .5;
+  /* ---------- desenfoque de movimiento: barrido desde el auto hacia las orillas, como los juegos de carreras ---------- */
+  let mb = null, corteMB = 0; const mbCentro = new B.Vector2(.5, .55); let mbFuerza = 0;
+  try {
+    B.Effect.ShadersStore.rutaVelocidadFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec2 centro; uniform float fuerza, aspecto;
+      void main(){
+        vec2 d = vUV - centro; float r = length(d * vec2(aspecto, 1.));
+        float k = fuerza * smoothstep(.1, .55, r);
+        vec3 a = vec3(0.); float w = 0.;
+        for (int i = 0; i < 16; i++) { float t = float(i) / 15.; float pe = 1. - t * .5; a += texture2D(textureSampler, vUV - d * k * t * .22).rgb * pe; w += pe; }
+        gl_FragColor = vec4(a / w, 1.);
+      }`;
+    mb = new B.PostProcess('desenfoque', 'rutaVelocidad', ['centro', 'fuerza', 'aspecto'], null, 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+    mb.onApply = ef => { ef.setVector2('centro', mbCentro); ef.setFloat('fuerza', mbFuerza); ef.setFloat('aspecto', mb.width / Math.max(1, mb.height)); };
   } catch (e) { console.warn('desenfoque', e); mb = null; }
   /* ---------- efectos de imagen ---------- */
   let fx = null;
@@ -698,7 +713,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       // del lado del barranco (vista despejada, por encima del guardarriel); si los dos lados son montaña, en el acotamiento de adentro
       const afuera = P.k[mejor] > 0 ? 1 : -1, mA = mundoF ? mundoF.montana(mejor, afuera) : 0, mD = mundoF ? mundoF.montana(mejor, -afuera) : 0;
       let lado = afuera, sep = P.ancho[mejor] + 2.6 + Math.random() * 2, alto = 1.8 + Math.random() * 1.8;
-      if (mA > .5 && mD <= .5) lado = -afuera; else if (mA > .5 && mD > .5) { lado = -afuera; sep = P.ancho[mejor] + .6; alto = 1.4; }
+      if (mA > .5 && mD > .5) { toma = 'persecucion'; return; }   // muro de los dos lados: no hay desde dónde verla
+      if (mA > .5) lado = -afuera;
       const d = lado * sep;
       curvaCam = new B.Vector3(P.x[mejor] + P.tz[mejor] * d, P.y[mejor] + alto, P.z[mejor] - P.tx[mejor] * d);
       curvaS = mejor; durToma = 30;
@@ -910,7 +926,15 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     if (DRIFT && mundoF && F) mundoF.actualizar(F.ci, cam, noche);
     actualizarViento();
     // desenfoque: más fuerte mientras más rápido (en los cortes de cámara se apaga un momento)
-    if (mb) { mb.motionStrength = corteMB > 0 ? 0 : (DRIFT ? clamp(vel / 26, .3, 1.9) : clamp(vel * .55 / 42, .08, .85)) * clamp(engine.getFps() / 60, .15, 1); if (corteMB > 0) corteMB--; }   // con pocos cuadros por segundo, menos (si no, se embarra)
+    if (mb) {
+      // el centro del barrido es el auto en la pantalla (adentro del auto: el frente)
+      const adentro = ADENTRO.includes(toma) || ADENTRO_F.includes(toma);
+      if (adentro) mbCentro.set(.5, .48);
+      else { const vp = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()); const pp = B.Vector3.Project(auto.position.add(new B.Vector3(0, .7, 0)), B.Matrix.Identity(), scene.getTransformMatrix(), vp); mbCentro.set(clamp(pp.x / vp.width, .15, .85), clamp(1 - pp.y / vp.height, .15, .85)); }
+      const cerca = adentro ? 1 : clamp((B.Vector3.Distance(cam.position, auto.position) - 3) / 5, .15, 1);   // con el auto llenando la pantalla, barrido suave
+      const objetivo = corteMB > 0 ? 0 : (DRIFT ? clamp((vel - 12) / 30, .15, 1.6) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
+      mbFuerza += (objetivo - mbFuerza) * Math.min(1, dt * 6); if (corteMB > 0) { mbFuerza = 0; corteMB--; }
+    }
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }

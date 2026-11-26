@@ -23,9 +23,9 @@ const G = 9.81, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const envolver = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 export const AUTOS_FISICA = {
-  mazda2: { m: 1120, a: 1.08, b: 1.42, tw: 1.48, h: .5, R: .317, Tmax: 470, rpmPico: 5600, mu: 1.32 },
-  matiz: { m: 900, a: 1.0, b: 1.34, tw: 1.32, h: .55, R: .256, Tmax: 360, rpmPico: 5800, mu: 1.3 },
-  gunther: { m: 1050, a: 1.1, b: 1.4, tw: 1.45, h: .5, R: .328, Tmax: 450, rpmPico: 5500, mu: 1.32 }   // preparados para touge: turbo y llantas deportivas
+  mazda2: { m: 1120, a: 1.08, b: 1.42, tw: 1.48, h: .5, R: .317, Tmax: 680, rpmPico: 5600, mu: 1.32 },
+  matiz: { m: 900, a: 1.0, b: 1.34, tw: 1.32, h: .55, R: .256, Tmax: 540, rpmPico: 5800, mu: 1.3 },
+  gunther: { m: 1050, a: 1.1, b: 1.4, tw: 1.45, h: .5, R: .328, Tmax: 660, rpmPico: 5500, mu: 1.32 }   // preparados para touge: turbo y llantas deportivas
 };
 
 export class PhysicsEnginebyClaude {
@@ -37,7 +37,7 @@ export class PhysicsEnginebyClaude {
   ponerAuto(nombre, seguir = true) {
     const c = Object.assign({}, AUTOS_FISICA[nombre] || AUTOS_FISICA.mazda2);
     c.L = c.a + c.b; c.Iz = c.m * c.a * c.b * 1.05;
-    c.relaciones = [3.0, 2.0, 1.48, 1.17, .96]; c.final = 3.9 * (c.R / .317);   // marchas largas: llega a ~190 km/h c.rpmMax = 7800; c.rpmRalenti = 950;
+    c.relaciones = [3.0, 2.0, 1.48, 1.17, .96]; c.final = 3.1 * (c.R / .317);   // marchas largas: llega a ~190 km/h c.rpmMax = 7800; c.rpmRalenti = 950;
     c.volMax = .62; c.Cd = .34; c.A = 2.0; c.rod = .014; c.ap = .14;
     c.rx = [c.a, c.a, -c.b, -c.b]; c.ry = [c.tw / 2, -c.tw / 2, c.tw / 2, -c.tw / 2];   // DI, DD, TI, TD (ISO: y izquierda)
     this.c = c;
@@ -146,7 +146,7 @@ export class PhysicsEnginebyClaude {
     const rpmRueda = V / c.R * rel * 60 / (2 * Math.PI) * (1 + this.patina);
     this.rpm += (clamp(rpmRueda, c.rpmRalenti, c.rpmMax + 200) - this.rpm) * Math.min(1, h * (this.corte > 0 ? 8 : 25));
     const ayNec = V * V * Math.abs(kAqui);   // lo que la curva pide de lado
-    const muG = c.mu * G * 1.3, sobra = Math.sqrt(Math.max(0, muG * muG - Math.min(ayNec, muG) ** 2));   // lo que queda para acelerar/frenar
+    const muG = c.mu * G * 2.4, sobra = Math.sqrt(Math.max(0, muG * muG - Math.min(ayNec, muG) ** 2));   // lo que queda para acelerar/frenar
     const grado = P.y[P.idx(this.ci + 1)] - P.y[this.ci];
     const resist = (.5 * 1.2 * c.Cd * c.A * V * V + c.rod * c.m * G) / c.m + G * grado;
     let acel = 0, freno = 0, aLon;
@@ -157,7 +157,7 @@ export class PhysicsEnginebyClaude {
     if (this.modo === 'derrapa' || this.modo === 'entra') acel = Math.max(acel, eV > -2 ? .55 + Math.abs(this.beta) * .6 : 0);   // en derrape va con gas para sostener la cola
     if (mano) { acel = Math.min(acel, .2); }
     const traccion = this.corte > 0 ? 0 : acel * this.torqueMotor(this.rpm) * rel * .88 / c.R / c.m;
-    const empuje = Math.min(traccion, sobra * (this.modo === 'agarre' ? .75 : .9) + (this.modo !== 'agarre' ? 1.6 : .8));   // patinando, parte del torque se va en humo
+    const empuje = Math.min(traccion, sobra * (this.modo === 'agarre' ? .75 : .9) + (this.modo !== 'agarre' ? 3.2 : 1.6));   // patinando, parte del torque se va en humo
     const frenado = freno * Math.min(sobra, 9) + mano * 2.5;
     // el derrape cuesta velocidad: la llanta de lado frena
     const arrastre = Math.abs(Math.sin(this.beta)) * 1.8;

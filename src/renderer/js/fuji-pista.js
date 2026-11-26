@@ -127,8 +127,8 @@ function muestrear(x0, z0, N, r) {
   // velocidad máxima por curvatura (derrapando se sostiene ~0.9 g), con frenado hacia atrás
   const g = 9.81;
   // velocidad de touge de anime: llantas deportivas y mucho valor (hasta ~190 km/h en las rectas)
-  for (let i = 0; i < N; i++) { const k = Math.abs(P.k[i]) + 1e-4; P.vmax[i] = Math.min(56, Math.sqrt(1.75 * g / k)); }
-  const fr = 11;
+  for (let i = 0; i < N; i++) { const k = Math.abs(P.k[i]) + 1e-4; P.vmax[i] = Math.min(80, Math.sqrt(3.2 * g / k)); }   // touge de anime: mucho más rápido que en la vida real
+  const fr = 14;
   for (let vuelta = 0; vuelta < 2; vuelta++) for (let i = N - 1; i >= 0; i--) { const sig = P.vmax[idx(i + 1)]; P.vmax[i] = Math.min(P.vmax[i], Math.sqrt(sig * sig + 2 * fr)); }
   P.idx = idx;
   return P;
