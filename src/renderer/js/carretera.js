@@ -1,4 +1,7 @@
 import { crearPasajeros } from './ruta-pasajeros.js';
+import { crearPista } from './fuji-pista.js';
+import { PhysicsEnginebyClaude } from './fisica-claude.js';
+import { crearMundoFuji } from './fuji-mundo.js';
 /* =============================================================================
    Ruta Xtreme · primer visualizador hecho directamente en Babylon.js (Claudengine 3.0)
    Estilo anime (cel shading): luz en dos o tres tonos, contornos negros y texturas
@@ -36,6 +39,9 @@ const CLIMAS = {
 export const CLIMAS_RUTA = Object.keys(CLIMAS);
 const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'];
 const ADENTRO = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'], AFUERA = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
+// Fuji Drift: cámaras de touge (la de la curva espera al auto en el vértice, como en Initial D)
+export const TOMAS_FUJI = ['persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'];
+const ADENTRO_F = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'], AFUERA_F = ['persecucion', 'baja', 'curva', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo'];
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
@@ -95,7 +101,8 @@ function cargarLoaders() {
   if (!loaders) loaders = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'vendor/babylon/babylonjs.loaders.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
   return loaders;
 }
-export function crearCarretera({ Q, letra = () => null }) {
+export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
+  const DRIFT = modo === 'drift';   // Fuji Drift: la montaña y PhysicsEnginebyClaude en lugar de la recta infinita
   const B = window.BABYLON;
   prepararToon(B);
   const canvas = document.createElement('canvas'); canvas.width = 960; canvas.height = 540;
@@ -388,6 +395,17 @@ export function crearCarretera({ Q, letra = () => null }) {
   }
 
   /* ---------- el auto (provisional, hasta que llegue el modelo de DRPIELZ) ---------- */
+  /* ---------- Fuji Drift: la montaña, la pista y la física ---------- */
+  let pista = null, F = null, mundoF = null, camYaw = 0;
+  if (DRIFT) {
+    mundo.setEnabled(false); camino.setEnabled(false); pastos.forEach(p => p.setEnabled(false)); templo.setEnabled(false);
+    for (const n of ['orilla-1', 'orilla1']) { const m = scene.getMeshByName(n); if (m) m.setEnabled(false); }
+    // el horizonte: el Fuji, el lago y los montes (en lugar de Tokio)
+    const th = new B.Texture('texturas/fuji/horizonte.webp', scene, false, true, B.Texture.TRILINEAR_SAMPLINGMODE); th.hasAlpha = true; th.wrapU = B.Texture.WRAP_ADDRESSMODE; th.uScale = 2;
+    anilloMat.diffuseTexture = th; anilloMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND; anilloMat.alphaMode = B.Engine.ALPHA_COMBINE;   // se funde suave con el cielo (sin orilla recta)
+    pista = crearPista();
+    mundoF = crearMundoFuji({ B, scene, P: pista, toon, proyectaSombra });
+  }
   const auto = new B.TransformNode('auto', scene);
   const pintura = toon(new B.StandardMaterial('pintura', scene)); pintura.diffuseColor = C('#1d6fe8'); pintura.specularColor = new B.Color3(.9, .9, .9); pintura.specularPower = 64;
   const negro = toon(new B.StandardMaterial('negro', scene)); negro.diffuseColor = C('#1a1c22'); negro.specularColor = new B.Color3(.2, .2, .2);
@@ -474,9 +492,10 @@ export function crearCarretera({ Q, letra = () => null }) {
   BX(1.25, .14, .5, 0, .52, -1.0, tela); BX(1.25, .55, .12, 0, .82, -1.27, tela, -.2);   // asiento trasero
   // volante
   const volante = new B.TransformNode('volante', scene); volante.parent = cabina; volante.position.set(.37, .98, .36); volante.rotation.x = -1.1;
-  { const aro = B.MeshBuilder.CreateTorus('aro', { diameter: .36, thickness: .035, tessellation: 28 }, scene); aro.material = plastico; aro.parent = volante;
-    const centro = B.MeshBuilder.CreateCylinder('cv', { diameter: .1, height: .05, tessellation: 16 }, scene); centro.material = plastico; centro.parent = volante;
-    for (const a of [0, 2.2, 4.1]) { const r = B.MeshBuilder.CreateBox('rad', { width: .16, height: .025, depth: .03 }, scene); r.material = cromo; r.parent = volante; r.rotation.y = a; r.position.set(Math.cos(a) * .08, 0, -Math.sin(a) * .08); }
+  const giroVol = new B.TransformNode('giroVol', scene); giroVol.parent = volante;   // el aro gira sobre su eje (la columna no)
+  { const aro = B.MeshBuilder.CreateTorus('aro', { diameter: .36, thickness: .035, tessellation: 28 }, scene); aro.material = plastico; aro.parent = giroVol;
+    const centro = B.MeshBuilder.CreateCylinder('cv', { diameter: .1, height: .05, tessellation: 16 }, scene); centro.material = plastico; centro.parent = giroVol;
+    for (const a of [0, 2.2, 4.1]) { const r = B.MeshBuilder.CreateBox('rad', { width: .16, height: .025, depth: .03 }, scene); r.material = cromo; r.parent = giroVol; r.rotation.y = a; r.position.set(Math.cos(a) * .08, 0, -Math.sin(a) * .08); }
     const col = B.MeshBuilder.CreateCylinder('col', { diameter: .05, height: .3, tessellation: 8 }, scene); col.material = plastico; col.parent = volante; col.position.y = -.17; }
   // instrumentos (tacómetro y velocímetro) y pantalla central: lienzos que se redibujan
   const tabTex = new B.DynamicTexture('instrumentos', { width: 512, height: 192 }, scene, true), panTex = new B.DynamicTexture('pantalla', { width: 640, height: 300 }, scene, true);
@@ -528,13 +547,13 @@ export function crearCarretera({ Q, letra = () => null }) {
     for (let i = 0; i < 8; i++) {   // ni pegadas al lente ni dentro del auto
       const x = rnd(-14, 14), y = rnd(8, 12), z = rnd(-8, 34);
       B.Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, wm, out);
-      if (!(Math.abs(x) < 2.2 && Math.abs(z) < 4) && !(Math.abs(out.x) < 1.2 && Math.abs(out.z) < 2.6)) return;
+      if (!(Math.abs(x) < 2.2 && Math.abs(z) < 4) && !(Math.abs(out.x - (DRIFT ? auto.position.x : 0)) < 1.2 && Math.abs(out.z - (DRIFT ? auto.position.z : 0)) < 2.6)) return;
     }
   };
   lluvia.minLifeTime = .35; lluvia.maxLifeTime = .5; lluvia.emitRate = 0; lluvia.billboardMode = B.ParticleSystem.BILLBOARDMODE_STRETCHED; lluvia.color1 = new B.Color4(.8, .85, 1, .55); lluvia.color2 = new B.Color4(.7, .8, 1, .4); lluvia.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; lluvia.start();
   const nieve = new B.ParticleSystem('nieve', 2500, scene);
   nieve.particleTexture = new B.Texture('texturas/carretera/humo.webp', scene, false, true); nieve.particleTexture.hasAlpha = true; nieve.emitter = emisor; nieve.minEmitBox = new B.Vector3(-18, 8, 4); nieve.maxEmitBox = new B.Vector3(18, 14, 40);
-  nieve.startPositionFunction = (wm, out) => { for (let i = 0; i < 8; i++) { B.Vector3.TransformCoordinatesFromFloatsToRef(rnd(-18, 18), rnd(8, 14), rnd(4, 40), wm, out); if (!(Math.abs(out.x) < 1.2 && Math.abs(out.z) < 2.6)) return; } };
+  nieve.startPositionFunction = (wm, out) => { for (let i = 0; i < 8; i++) { B.Vector3.TransformCoordinatesFromFloatsToRef(rnd(-18, 18), rnd(8, 14), rnd(4, 40), wm, out); if (!(Math.abs(out.x - (DRIFT ? auto.position.x : 0)) < 1.2 && Math.abs(out.z - (DRIFT ? auto.position.z : 0)) < 2.6)) return; } };
   nieve.direction1 = new B.Vector3(-1, -3, -12); nieve.direction2 = new B.Vector3(1, -4.5, -16); nieve.minSize = .06; nieve.maxSize = .16; nieve.minLifeTime = 1.6; nieve.maxLifeTime = 2.6; nieve.emitRate = 0; nieve.color1 = new B.Color4(1, 1, 1, .9); nieve.color2 = new B.Color4(.9, .95, 1, .7); nieve.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; nieve.start();
   // salpicadura de las llantas con lluvia y nubecitas de polvo con los golpes fuertes
   const polvoMat = matRecorte('polvo'); polvoMat.disableLighting = true; polvoMat.diffuseColor = new B.Color3(0, 0, 0); polvoMat.emissiveTexture = polvoMat.diffuseTexture; polvoMat.emissiveColor = new B.Color3(0, 0, 0); polvoMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND; polvoMat.disableDepthWrite = true;
@@ -593,10 +612,15 @@ export function crearCarretera({ Q, letra = () => null }) {
     if (nombre === autoAct) return;
     const antes = autoAct ? AUTOS[autoAct].maneja : null; autoAct = nombre; autoListo = false; llantas = [];
     cargarAuto(nombre);
-    if (!pasajeros || antes !== AUTOS[nombre].maneja) { if (pasajeros) pasajeros.detener(); pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante, maneja: AUTOS[nombre].maneja, ancho: () => AUTOS[autoAct].ancho, cab: () => AUTOS[autoAct].cab }); }
+    if (DRIFT) { if (!F) F = new PhysicsEnginebyClaude(pista, nombre); else F.ponerAuto(nombre); }
+    if (!pasajeros || antes !== AUTOS[nombre].maneja) { if (pasajeros) pasajeros.detener(); pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante, giroVol: () => giroVol.rotation.y, fisica: DRIFT ? () => F : null, maneja: AUTOS[nombre].maneja, ancho: () => AUTOS[autoAct].ancho, cab: () => AUTOS[autoAct].cab }); }
   }
   /* ---------- estado ---------- */
-  const pref = () => { try { const s = window.setting; return { auto: s('rutaAuto') || 'mazda2', hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { auto: 'mazda2', hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
+  const pref = () => {
+    const pre = DRIFT ? 'fuji' : 'ruta';
+    try { const s = window.setting; return { auto: s(pre + 'Auto') || (DRIFT ? 'gunther' : 'mazda2'), hora: s(pre + 'Hora') || 'ciclo', clima: s(pre + 'Clima') || 'auto', toma: s(pre + 'Toma') || 'auto', centro: DRIFT ? 'amarilla' : (s('rutaCentro') || 'auto') }; }
+    catch (e) { return { auto: DRIFT ? 'gunther' : 'mazda2', hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; }
+  };
   ponerAuto(pref().auto);
   let hora = 17.2, climaAct = 'despejado', climaSig = 'despejado', mezcla = 1, climaT = rnd(70, 140);
   const clima = { ...CLIMAS.despejado };
@@ -608,33 +632,110 @@ export function crearCarretera({ Q, letra = () => null }) {
     const col = j => C(a[j]).scale(1 - k).add(C(b[j]).scale(k)), num = j => lerp(a[j], b[j], k);
     return { arriba: col(1), horizonte: col(2), sol: col(3), solK: num(4), cielo: col(5), suelo: col(6), ambK: num(7), niebla: col(8), faroles: num(9) };
   };
-  function ponerToma(k) { toma = k; enToma = 0; durToma = rnd(6, 11); ladoCam = Math.random() < .5 ? -1 : 1; }
+  let curvaCam = null, curvaS = 0, curvaHecha = false;
+  function ponerToma(k) {
+    toma = k; enToma = 0; durToma = rnd(6, 11); ladoCam = Math.random() < .5 ? -1 : 1; curvaHecha = false;
+    if (k === 'curva' && DRIFT && F) {
+      // la cámara espera en la orilla de afuera de la próxima curva cerrada (como las tomas de Initial D)
+      const P = pista; let mejor = -1, km = 0;
+      for (let d = 70; d < 220; d++) { const q = P.idx(F.ci + d), kk = Math.abs(P.k[q]); if (kk > km && kk > 1 / 45) { km = kk; mejor = q; } else if (mejor >= 0 && d > 70 + 40 && kk < km * .5) break; }
+      if (mejor < 0) { toma = 'persecucion'; return; }
+      const afuera = P.k[mejor] > 0 ? 1 : -1, d = afuera * (P.ancho[mejor] + 2.6 + Math.random() * 2);
+      curvaCam = new B.Vector3(P.x[mejor] + P.tz[mejor] * d, P.y[mejor] + 1.2 + Math.random() * 1.6, P.z[mejor] - P.tx[mejor] * d);
+      curvaS = mejor; durToma = 30;
+    }
+  }
 
   let tCanc = 0, compilado = null;
+  /* ---------- Fuji Drift: humo de las llantas y marcas en el asfalto ---------- */
+  const humoR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0;
+  const STEER = 1, VOLANTE = -1;   // sentidos (de la física a los modelos; el glTF trae un espejo que invierte el giro de las llantas)
+  if (DRIFT) {
+    for (let q = 0; q < 2; q++) {
+      const ps = new B.ParticleSystem('humoLlanta' + q, 450, scene);
+      ps.particleTexture = tx('humo', true); ps.emitter = new B.Vector3();
+      ps.minEmitBox = new B.Vector3(-.2, 0, -.2); ps.maxEmitBox = new B.Vector3(.2, .1, .2);
+      ps.color1 = new B.Color4(.93, .93, .96, .4); ps.color2 = new B.Color4(.86, .87, .9, .3); ps.colorDead = new B.Color4(.85, .85, .9, 0);
+      ps.addSizeGradient(0, .35); ps.addSizeGradient(.4, 2.2); ps.addSizeGradient(1, 4.2);
+      ps.minLifeTime = 1.6; ps.maxLifeTime = 3.2; ps.minEmitPower = .3; ps.maxEmitPower = 1.3;
+      ps.direction1 = new B.Vector3(-1, .25, -1); ps.direction2 = new B.Vector3(1, 1, 1); ps.gravity = new B.Vector3(0, .22, 0);
+      ps.minAngularSpeed = -.8; ps.maxAngularSpeed = .8; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.emitRate = 0; ps.start();
+      humoR.push(ps);
+    }
+    const mm = new B.StandardMaterial('marcaLlanta', scene); mm.diffuseColor = new B.Color3(0, 0, 0); mm.emissiveColor = new B.Color3(.03, .03, .035);
+    mm.specularColor = new B.Color3(0, 0, 0); mm.disableLighting = true; mm.alpha = .5; mm.zOffset = -3; mm.backFaceCulling = false;
+    const mb = B.MeshBuilder.CreateGround('marcaBase', { width: .2, height: 1 }, scene); mb.material = mm; mb.isPickable = false; mb.isVisible = false;
+    for (let i = 0; i < 900; i++) { const m = mb.createInstance('mk'); m.setEnabled(false); marcasL.push(m); }
+  }
+  const llantaQ = n => n.includes('DI') ? 0 : n.includes('DD') ? 1 : n.includes('TI') ? 2 : 3;
+  function moverDrift(dt, au, t) {
+    if (!F) return;
+    F.paso(dt); vel = F.v; dist += F.v * dt;
+    if (au.beat && (au.bass || 0) > .65) sacude = Math.min(.5, sacude + .2);   // la música todavía sacude un poco la cámara
+    sacude = Math.max(0, sacude - dt * 2.2);
+    // la carrocería: rumbo + pendiente + peralte + lo que hace la suspensión
+    const P = pista, i = F.ci, cb = Math.cos(F.beta);
+    const grado = (P.y[P.idx(i + 3)] - P.y[P.idx(i - 3)]) / 6;
+    const pitch = -Math.atan(grado) * cb - F.cab, roll = P.peralte[i] * cb + F.bal;
+    auto.position.set(F.x, F.y + F.alt * .6, F.z);
+    auto.rotationQuaternion = B.Quaternion.RotationYawPitchRoll(F.yaw, pitch, roll);
+    // llantas: cada una gira a su velocidad; las de adelante giran con la dirección
+    for (const l of llantas) {
+      const q = l._q ?? (l._q = llantaQ(l.name));
+      if (l._z0 === undefined) { l._z0 = l.rotation.z; l._y0 = l.rotation.y; }
+      l.rotation.z = l._z0 + F.giroRueda[q];
+      if (q < 2) l.rotation.y = l._y0 + F.delta * STEER;
+    }
+    giroVol.rotation.y = clamp(F.volante, -7.5, 7.5) * VOLANTE;
+    // humo y marcas de las de atrás
+    auto.computeWorldMatrix(true);
+    let r = 0;
+    for (const l of llantas) {
+      const q = l._q; if (q < 2) continue;
+      const k = q - 2, ps = humoR[k]; if (!ps) continue;
+      const p = l.computeWorldMatrix(true).getTranslation();
+      const dsl = F.desl[q];
+      ps.emitter.set(p.x, p.y - .15, p.z);
+      ps.emitRate = clamp((dsl - 2.5) * 10, 0, 90) * (1 - clima.moja * .7);
+      if (dsl > 3.2 && clima.nieve < .5) {
+        const u = ultMarca[k];
+        if (!u) ultMarca[k] = p.clone();
+        else if (B.Vector3.DistanceSquared(u, p) > .5) {
+          const m = marcasL[iMarca++ % marcasL.length]; m.setEnabled(true);
+          m.position.set((u.x + p.x) / 2, (u.y + p.y) / 2 - radioLlanta + .03, (u.z + p.z) / 2);
+          m.rotation.y = Math.atan2(p.x - u.x, p.z - u.z); m.scaling.z = Math.hypot(p.x - u.x, p.z - u.z) + .05;
+          ultMarca[k] = p.clone();
+        }
+      } else ultMarca[k] = null;
+      r++;
+    }
+  }
   function update(dt, au, t) {
     tCanc += dt;
     const P = pref();
-    // velocidad: la marca la música (80 a 240 km/h), con empujón en los golpes
-    const meta = 22 + (au.level || 0) * 42 + (au.bass || 0) * 8;
-    vel += (meta - vel) * Math.min(1, dt * .8);
-    if (au.beat && (au.bass || 0) > .55) { sacude = Math.min(1, sacude + .5); if (Math.random() < .35) soplo(); }
-    sacude = Math.max(0, sacude - dt * 2.2);
-    const paso = vel * dt; dist += paso;
-    // el mundo corre hacia atrás; lo que queda detrás de la cámara vuelve a aparecer al frente
-    for (const p of piezas) { p.nodo.position.z -= paso; if (p.nodo.position.z < -ATRAS) { p.nodo.position.z += LARGO; if (p.renovar) p.renovar(p.nodo, false); } }
-    for (const t2 of Object.values(texCamino)) t2.vOffset = (t2.vOffset + paso / ANCHO) % 1;
-    texPasto.vOffset = (texPasto.vOffset + paso / 6) % 1;
-    // línea central: blanca discontinua o doble amarilla, por tramos
-    tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
-    // ruedas giran y el auto vibra con el bajo
-    for (const r of ruedas) r.rotation.x += paso / .34;
-    for (const l of llantas) l.rotation.z += paso / radioLlanta;
-    volante.rotation.z = Math.sin(t * .7) * .06 + Math.sin(t * 2.3) * .015;
-    if ((cuadroI = (cuadroI || 0) + 1) % 6 === 0) dibujarInstrumentos(vel * 3.6, 1.2 + (vel % 22) / 22 * 4 + (au.level || 0) * 1.6);
+    if (!DRIFT) {
+      // velocidad: la marca la música (80 a 240 km/h), con empujón en los golpes
+      const meta = 22 + (au.level || 0) * 42 + (au.bass || 0) * 8;
+      vel += (meta - vel) * Math.min(1, dt * .8);
+      if (au.beat && (au.bass || 0) > .55) { sacude = Math.min(1, sacude + .5); if (Math.random() < .35) soplo(); }
+      sacude = Math.max(0, sacude - dt * 2.2);
+      const paso = vel * dt; dist += paso;
+      // el mundo corre hacia atrás; lo que queda detrás de la cámara vuelve a aparecer al frente
+      for (const p of piezas) { p.nodo.position.z -= paso; if (p.nodo.position.z < -ATRAS) { p.nodo.position.z += LARGO; if (p.renovar) p.renovar(p.nodo, false); } }
+      for (const t2 of Object.values(texCamino)) t2.vOffset = (t2.vOffset + paso / ANCHO) % 1;
+      texPasto.vOffset = (texPasto.vOffset + paso / 6) % 1;
+      // línea central: blanca discontinua o doble amarilla, por tramos
+      tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
+      // ruedas giran y el auto vibra con el bajo
+      for (const r of ruedas) r.rotation.x += paso / .34;
+      for (const l of llantas) l.rotation.z += paso / radioLlanta;
+      giroVol.rotation.y = Math.sin(t * .7) * .06 + Math.sin(t * 2.3) * .015;
+      auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
+      auto.rotation.z = Math.sin(t * 1.3) * .006; auto.rotation.x = -(au.bass || 0) * .012;
+    } else moverDrift(dt, au, t);
+    if ((cuadroI = (cuadroI || 0) + 1) % 6 === 0) { if (DRIFT && F) dibujarInstrumentos(F.v * 3.6, F.rpm / 1000); else dibujarInstrumentos(vel * 3.6, 1.2 + (vel % 22) / 22 * 4 + (au.level || 0) * 1.6); }
     const l = letra(), clave = l ? l.txt + '|' + l.sig : '';
     if (clave !== letraUlt) { letraUlt = clave; dibujarPantalla(l, t); }   // las llantas del Mazda giran según la velocidad
-    auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
-    auto.rotation.z = Math.sin(t * 1.3) * .006; auto.rotation.x = -(au.bass || 0) * .012;
     // hora del día
     if (P.hora === 'ciclo') hora = (hora + dt * 24 / 240) % 24;              // un día cada 4 minutos
     else if (P.hora === 'real') { const d = new Date(); hora = d.getHours() + d.getMinutes() / 60; }
@@ -648,7 +749,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     // luces del día
     const nub = 1 - clima.gris * .55;
     const solAng = (hora - 6) / 12 * Math.PI, solY = Math.sin(solAng), solDir = new B.Vector3(Math.cos(solAng) * .7, Math.max(.12, solY), .45).normalize();
-    sol.direction = solDir.scale(-1); sol.position = solDir.scale(60);
+    sol.direction = solDir.scale(-1); sol.position = solDir.scale(60); if (DRIFT) sol.position.addInPlace(auto.position);
     sol.diffuse = H.sol; sol.intensity = H.solK * nub; sol.specular = H.sol;
     amb.diffuse = H.cielo; amb.groundColor = H.suelo; amb.intensity = H.ambK * (.9 + clima.gris * .25);
     Toon.I = sol.intensity + .0001;
@@ -688,7 +789,8 @@ export function crearCarretera({ Q, letra = () => null }) {
     // cámaras
     enToma += dt;
     if (P.toma !== 'auto' && toma !== P.toma) ponerToma(P.toma);
-    else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) { const kIn = Math.min(.85, .5 + tCanc / 240); ponerToma(elegir((Math.random() < kIn ? ADENTRO : AFUERA).filter(k => k !== toma))); }
+    else if (DRIFT && P.toma === 'auto' && (enToma > durToma || (toma === 'curva' && curvaHecha))) { ponerToma(elegir((Math.random() < .3 ? ADENTRO_F : AFUERA_F).filter(k => k !== toma))); }
+    else if (!DRIFT && P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) { const kIn = Math.min(.85, .5 + tCanc / 240); ponerToma(elegir((Math.random() < kIn ? ADENTRO : AFUERA).filter(k => k !== toma))); }
     if (P.auto !== autoAct) ponerAuto(P.auto);
     // en cuanto están el auto y los personajes, se compilan de una vez los shaders de todo lo que hay
     // (si no, cada cosa se compila la primera vez que sale en cámara y el cuadro se atora)
@@ -696,15 +798,68 @@ export function crearCarretera({ Q, letra = () => null }) {
       compilado = autoAct;
       for (const m of scene.meshes) { const mt = m.material; if (mt && mt.forceCompilation && !m.isDisposed()) try { mt.forceCompilation(m, undefined, { useInstances: !!(m.instances && m.instances.length) }); } catch (e) {} }
     }
+    if (DRIFT && mundoF && F) mundoF.actualizar(F.ci, cam, noche);
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
     tUlt = t;
   }
   const mira = new B.Vector3(), pos = new B.Vector3(), V3 = (x, y, z) => new B.Vector3(x, y, z);
+  const MUNDO = new Set(['persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'helicoptero']);
+  const tmpV = new B.Vector3();
   function camara(dt, t, au) {
     const k = enToma, s = ladoCam, sh = sacude * .05;
     let fov = .9;
+    if (DRIFT && F) {
+      // marco del rumbo: sigue a donde va el auto (con retraso), así se ve lo cruzado del derrape
+      camYaw += ((F.curso - camYaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 2);
+      const ap = auto.position, c = Math.cos(camYaw), sn = Math.sin(camYaw);
+      const R = (v, x, y, z) => v.set(ap.x + x * c + z * sn, ap.y + y, ap.z - x * sn + z * c);
+      let hecho = true;
+      switch (toma) {
+        case 'persecucion': R(pos, Math.sin(t * .3) * .5, 2.2, -7.6); R(mira, 0, 1, 3); fov = .9; break;
+        case 'baja': R(pos, s * 1.3, .55, -5.4); R(mira, 0, .75, 2); fov = .95; break;
+        case 'dron': R(pos, s * 3, 9.5, -11); R(mira, 0, 0, 4); fov = .75; break;
+        case 'contra': R(pos, s * .7, 1.1, 8.5); R(mira, 0, .8, 0); fov = .8; break;
+        case 'humo': R(pos, s * 2.4, .6, -5.2); R(mira, s * .3, .45, -.6); fov = .95; break;   // baja, detrás de la llanta de atrás: el humo y las marcas   // de frente: el auto viene cruzado hacia la cámara
+        case 'lateral': R(pos, s * 4.4, 1.2, -.5 + Math.sin(k * .3) * 1.5); R(mira, 0, .8, .3); fov = .75; break;
+        case 'helicoptero': { const a = k * .22 * s; R(pos, Math.sin(a) * 15, 8.5, Math.cos(a) * 15); R(mira, 0, .5, 0); fov = .8; break; }
+        case 'curva': {
+          if (!curvaCam) { hecho = false; break; }
+          pos.copyFrom(curvaCam); mira.set(ap.x, ap.y + .7, ap.z);
+          const dist = B.Vector3.Distance(pos, mira); fov = clamp(7 / dist, .14, .85);   // teleobjetivo que sigue al auto
+          let pas = F.ci - curvaS; if (pas < -pista.N / 2) pas += pista.N; if (pas > pista.N / 2) pas -= pista.N;
+          if (pas > 28) curvaHecha = true;
+          break;
+        }
+        default: hecho = false;
+      }
+      if (!hecho) {
+        // tomas pegadas al auto (adentro, rueda, cofre, humo): en el marco del auto
+        switch (toma) {
+          case 'rueda': pos.set(s * 1.55, .34, 2.5); mira.set(s * .65, .33, -2); fov = 1.05; break;
+          case 'capo': pos.set(0, 1.25, .6); mira.set(0, 1.05, 20); fov = 1.05; break;
+          case 'interior': pos.set(.37, 1.17, -.32); mira.set(.25, 1.05, 12); fov = 1.15; break;
+          case 'cabina': pos.set(-.02, 1.3, -.42); mira.set(.18, 1.04, .62); fov = 1.0; break;
+          case 'yayo': case 'basas': {
+            // la cabeza viene en el mundo: se lleva al marco del auto
+            const w = pasajeros.cabeza(toma), cc = w ? B.Vector3.TransformCoordinates(w, B.Matrix.Invert(auto.computeWorldMatrix(true))) : new B.Vector3(toma === 'yayo' ? .37 : -.37, 1.2, -.05);
+            pos.set(cc.x * .35, 1.16, .5); mira.copyFrom(cc); fov = .8; break;
+          }
+          case 'ambos': pos.set(0, 1.22, .6); mira.set(0, 1.0, -.3); fov = 1.15; break;
+          case 'trasera': pos.set(Math.sin(k * .2) * .1, 1.3, -.85); mira.set(0, 1.0, 3); fov = 1.1; break;
+          default: pos.set(0, 2.2, -7.6); mira.set(0, 1, 3);
+        }
+        const wm = auto.computeWorldMatrix(true);
+        B.Vector3.TransformCoordinatesToRef(pos, wm, tmpV); pos.copyFrom(tmpV);
+        B.Vector3.TransformCoordinatesToRef(mira, wm, tmpV); mira.copyFrom(tmpV);
+      }
+      if (window.__camDbg) { const d = window.__camDbg; const wm = auto.computeWorldMatrix(true); B.Vector3.TransformCoordinatesToRef(new B.Vector3(...d.pos), wm, pos); B.Vector3.TransformCoordinatesToRef(new B.Vector3(...d.mira), wm, mira); fov = d.fov || .6; }
+      pos.x += (Math.random() - .5) * sh; pos.y += (Math.random() - .5) * sh;
+      cam.position.copyFrom(pos); cam.setTarget(mira); cam.fov = fov - sacude * .03;
+      emisor.position.copyFrom(cam.position);
+      return;
+    }
     switch (toma) {
       case 'persecucion': pos.set(Math.sin(t * .3) * .6, 2.1 + Math.sin(t * .5) * .15, -7.2); mira.set(0, 1, 4); break;
       case 'lateral': pos.set(s * 3.7, 1.1, -1 + Math.sin(k * .25) * 2); mira.set(0, .8, .2); fov = .75; break;
@@ -761,6 +916,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _hora(h) { hora = h; }, get _hora() { return hora; },
     set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
+    get _F() { return F; },
     _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: instr ? instr.drawCallsCounter.current : 0, fps: Math.round(engine.getFps()), escala: escalaHW, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
     get _autoListo() { return autoListo; },
     get _estadoPorro() { return pasajeros.estado; }, set _fasePorro(f) { pasajeros._fase = f; }, get _porroInfo() { return pasajeros._porroInfo; }, get _humo() { return pasajeros._humo; }, get _dedos() { return pasajeros._dedos; }, get _pasajeros() { return pasajeros.listo; },

@@ -14,7 +14,8 @@ const JUNTAS = {
 };
 const ESC = .8;   // caben sentados bajo el techo del Mazda (estilo anime: un poco más chicos)
 
-export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante, maneja = 'yayo', ancho = () => 1, cab = () => ({ z: 0, y: 0, sz: 1 }) }) {
+export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante, giroVol = null, fisica = null, maneja = 'yayo', ancho = () => 1, cab = () => ({ z: 0, y: 0, sz: 1 }) }) {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, suave = k => k * k * (3 - 2 * k);
   const COPI = maneja === 'yayo' ? 'basas' : 'yayo', esC = n => n === maneja;   // conductor (a la derecha, volante) y copiloto
   const V = (x = 0, y = 0, z = 0) => new B.Vector3(x, y, z);
   const Q = () => B.Quaternion.Identity();
@@ -91,9 +92,9 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     fijar(p, 'mano' + L, desde(V(s, 0, 0), dm.add(V(0, -.25, .1)).normalize()));
     p.manoW[L] = fin; p.dirMano[L] = dm;
   }
-  function sentar(p, t, ritmo, recl) {
-    // tronco un poco reclinado, cabeza con el ritmo
-    fijar(p, 'cadera', B.Quaternion.RotationAxis(B.Axis.X, .05 + recl));
+  function sentar(p, t, ritmo, recl, lado = 0, frente = 0) {
+    // tronco un poco reclinado, cabeza con el ritmo; en Fuji Drift el cuerpo se va con las fuerzas (lado/frente)
+    fijar(p, 'cadera', B.Quaternion.RotationAxis(B.Axis.X, .05 + recl + frente).multiply(B.Quaternion.RotationAxis(B.Axis.Z, lado)));
     heredar(p, 'columna'); heredar(p, 'pecho');
     fijar(p, 'columna', p.W.cadera.multiply(B.Quaternion.RotationAxis(B.Axis.X, -.06)));
     fijar(p, 'pecho', p.W.columna.multiply(B.Quaternion.RotationAxis(B.Axis.Z, Math.sin(t * 1.1) * .02)));
@@ -146,6 +147,27 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
   const tmp = V();
   function actualizar(dt, t, au, vel) {
     if (!listo) return;
+    const F = fisica ? fisica() : null;   // Fuji Drift: manejo de verdad, nada de porro
+    if (F) { E.fase = 'nada'; E.quien = '-'; E.t = 0; E.dur = 1e9; E.exhala = 0; E.ventanaT = 1e9; E.ventanaV = 0; if (porro) porro.setEnabled(false); hilo.emitRate = 0; }
+    // inercia: los cuerpos se van hacia afuera en las curvas y adelante al frenar (resorte con su retraso)
+    if (F) for (const n of ['yayo', 'basas']) {
+      const p = pj[n]; if (!p) continue;
+      const k = esC(n) ? .55 : 1;   // el que maneja se sostiene del volante
+      const objL = clamp(F.ayF * .028 * k, -.32, .32), objF = clamp(-F.axF * .022 * k, -.18, .2);
+      p.swL = p.swL || 0; p.swLv = p.swLv || 0; p.swF = p.swF || 0; p.swFv = p.swFv || 0;
+      const w = 9, z = .45;
+      p.swLv += (w * w * (objL - p.swL) - 2 * z * w * p.swLv) * dt; p.swL += p.swLv * dt;
+      p.swFv += (w * w * (objF - p.swF) - 2 * z * w * p.swFv) * dt; p.swF += p.swFv * dt;
+    }
+    // hacia dónde va de verdad (el piloto mira la salida de la curva, no la trompa)
+    let mirarCurva = null;
+    if (F) {
+      const P = F.P, q = P.idx(F.ci + 24);
+      const wp = new B.Vector3(P.x[q], P.y[q] + 1.1, P.z[q]);
+      const loc = B.Vector3.TransformCoordinates(wp, B.Matrix.Invert(auto.getWorldMatrix()));
+      const a = clamp(Math.atan2(loc.x, Math.max(.5, loc.z)), -1.1, 1.1);
+      mirarCurva = V(-Math.sin(a), -.02, Math.cos(a));   // en el personaje +x es su izquierda
+    }
     // máquina del porro: tiene → fuma (a la boca) → suelta humo → … → pasa → recibe
     E.t += dt;
     if (E.t > E.dur) {
@@ -160,10 +182,11 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     for (const n of ['yayo', 'basas']) {
       const p = pj[n]; if (!p) continue;
       p.W = {}; p.P = {};
-      sentar(p, t + (esC(n) ? 0 : 1.7), ritmo, esC(n) ? .08 : .16);
+      sentar(p, t + (esC(n) ? 0 : 1.7), F ? ritmo * .3 : ritmo, esC(n) ? .08 : .16, F ? p.swL : 0, F ? p.swF : 0);
       // cabeza: Yayo mira el camino (y de reojo al pasar el porro); Basas mira a los lados con el ritmo
       let mirar = V(0, 0, 1), inclina = Math.sin(t * 2.2 + (n === 'basas' ? 1 : 0)) * .04 * (.5 + ritmo) + (au.beat ? .06 : 0) * (esC(n) ? .7 : 1.4);
       if (!esC(n)) mirar = V(Math.sin(t * .25) * .35 - .15, .02, 1);
+      if (mirarCurva) { mirar = esC(n) ? mirarCurva : B.Vector3.Lerp(V(0, 0, 1), mirarCurva, .6).add(V(Math.sin(t * .4) * .08, 0, 0)); inclina = -(p.swL || 0) * .6; }   // la cabeza se endereza contra la curva
       if (E.fase === 'pasa') mirar = mirar.add(V(esC(n) ? .4 : -.4, -.15, 0).scale(kFase));
       if (E.fase === 'fuma' && E.quien === n) inclina -= .12 * kFase;
       heredar(p, 'cuello'); cabeza(p, mirar.normalize(), inclina);
@@ -175,15 +198,26 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
         if (esC(n)) {
           // volante (10 y 2): las manos siguen al aro cuando gira
           // el aro del volante, donde quede en cada auto: sus puntos de "10 y 2" llevados al espacio del personaje
-          const g = volante ? volante.rotation.z : 0;
           if (volante) {
-            const ang = s > 0 ? Math.PI * .83 : Math.PI * .17, rr = .18;   // el giro ya viene en la matriz del volante
-            const wm = volante.getWorldMatrix(), loc = V(Math.cos(ang) * rr, 0, -Math.sin(ang) * rr);   // el aro está en el plano xz del volante
+            const ang = s > 0 ? Math.PI * .83 : Math.PI * .17, rr = .18;
+            const g = giroVol ? clamp(giroVol(), -1.3, 1.3) : 0;   // las manos siguen al aro hasta ~75°; más allá se acomodan
+            const wm = volante.getWorldMatrix(), loc = B.Vector3.TransformCoordinates(V(Math.cos(ang) * rr, 0, -Math.sin(ang) * rr), B.Matrix.RotationY(g));
             obj = aPersonaje(p, B.Vector3.TransformCoordinates(loc, wm));
+            // cambio de marcha: la mano del centro va a la palanca y regresa
+            if (F && F.cambio && L === manoPorro(n)) {
+              const tc = F.cambio.t, palanca = V(.44, 1.0 + (F.cambio.dir > 0 ? -.02 : .02), .3 + (tc > .15 && tc < .4 ? -F.cambio.dir * .06 * Math.sin((tc - .15) / .25 * Math.PI) : 0));
+              const kk = tc < .15 ? tc / .15 : tc < .42 ? 1 : Math.max(0, 1 - (tc - .42) / .18);
+              obj = B.Vector3.Lerp(obj, palanca, suave(kk)); polo = V(s * .3, -1, -.5);
+            }
           } else obj = V(s * .19, hy - .05, .47);
         } else {
           // Basas: el brazo de la ventana descansa en la puerta, el otro en la pierna
           obj = L === 'I' ? V(.46 - (1 - ancho()) * 1.3, 1.13, .28) : V(-.1, 1.1, .36);   // en autos más angostos el brazo no se sale de la puerta
+          if (F) {
+            // copiloto en el touge: una mano en la agarradera de arriba de la puerta y la otra apoyada en el tablero
+            obj = L === 'I' ? V(.4 - (1 - ancho()) * 1.3, 1.62, .12) : V(-.08, 1.36 + (p.swF || 0) * .3, .62);
+            polo = L === 'I' ? V(1, -.6, -.4) : V(-.6, -1, -.3);
+          }
         }
         if (tienePorro && L === manoPorro(n)) {
           const reposo = esC(n) ? V(.24, 1.15, .4) : V(-.2, 1.14, .34);
@@ -201,6 +235,8 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
         const conPorro = tienePorro && L === manoPorro(n);
         if (conPorro) agarre(p, L, .55, .65, .75);                     // pellizco: el porro entre índice y pulgar
         else if (esC(n)) agarre(p, L, 1.25, 1.15, .95);          // puño cerrado en el aro del volante
+        else if (F && L === 'I') agarre(p, L, 1.2, 1.1, .9);           // agarrado fuerte de la agarradera
+        else if (F) agarre(p, L, .15, .12, .1);                         // palma abierta contra el tablero
         else agarre(p, L, .35, .3, .2);                                // mano relajada
       }
       // cantar: la boca se abre con la voz de la canción (no mientras fuma)

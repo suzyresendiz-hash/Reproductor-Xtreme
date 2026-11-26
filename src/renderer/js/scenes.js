@@ -25,7 +25,7 @@ import { MUNDOS, ORDEN_MUNDOS } from './mundos.js';
 import { CLIMAS } from './clima.js';
 import { cargarBabylon, babylonListo, Puente, registrarShaders } from './babylon/puente.js';
 import { crearCarretera } from './carretera.js';
-const NATIVAS = ['ruta'];   // escenas hechas directamente en Babylon.js
+const NATIVAS = ['ruta', 'fuji'];   // escenas hechas directamente en Babylon.js
 
 /* Claudengine 3.0: Babylon.js dibuja las escenas que ya pasaron al motor nuevo (las demás siguen con Three.js).
    La opción "motor" en Configuración permite volver al motor clásico para comparar. */
@@ -52,7 +52,7 @@ let motorAlter = false;
 let resMalas = 0, resBuenas = 0, resCambio = 0;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
-const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' };
+const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' , fuji: 'Fuji Drift (PhysicsEnginebyClaude)' };
 let paseoPref = { mapa: 'auto', clima: 'auto', hora: 'auto' };
 const ORDEN = Object.keys(NOMBRES);
 
@@ -192,6 +192,12 @@ const ESCENAS = {
   ruta() {
     const r = crearCarretera({ Q: CALIDAD[calidad], letra: () => letraAct });
     r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();   // la escena de Three queda vacía: dibuja Babylon
+    return r;
+  },
+  /* ---------- Fuji Drift: touge en el monte Fuji con PhysicsEnginebyClaude (carretera.js en modo drift) ---------- */
+  fuji() {
+    const r = crearCarretera({ Q: CALIDAD[calidad], letra: () => letraAct, modo: 'drift' });
+    r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();
     return r;
   }
 };
