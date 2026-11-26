@@ -126,8 +126,9 @@ function muestrear(x0, z0, N, r) {
   { const t = Float32Array.from(P.linea); for (let i = 0; i < N; i++) { let s = 0; for (let j = -15; j <= 15; j++) s += t[idx(i + j)]; P.linea[i] = s / 31; } }
   // velocidad máxima por curvatura (derrapando se sostiene ~0.9 g), con frenado hacia atrás
   const g = 9.81;
-  for (let i = 0; i < N; i++) { const k = Math.abs(P.k[i]) + 1e-4; P.vmax[i] = Math.min(36, Math.sqrt(.92 * g / k)); }
-  const fr = 6.2;
+  // velocidad de touge de anime: llantas deportivas y mucho valor (hasta ~190 km/h en las rectas)
+  for (let i = 0; i < N; i++) { const k = Math.abs(P.k[i]) + 1e-4; P.vmax[i] = Math.min(56, Math.sqrt(1.75 * g / k)); }
+  const fr = 11;
   for (let vuelta = 0; vuelta < 2; vuelta++) for (let i = N - 1; i >= 0; i--) { const sig = P.vmax[idx(i + 1)]; P.vmax[i] = Math.min(P.vmax[i], Math.sqrt(sig * sig + 2 * fr)); }
   P.idx = idx;
   return P;

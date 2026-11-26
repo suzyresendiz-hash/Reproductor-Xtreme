@@ -196,5 +196,5 @@ export function crearMundoFuji({ B, scene, P, toon, proyectaSombra }) {
     lint.material.emissiveColor.copyFromFloats(k, k * .8, k * .6);
   }
   function detener() { petalos.dispose(); }
-  return { actualizar, detener, yMin, linternas };
+  return { actualizar, detener, yMin, linternas, montana: (i, lado) => fM[lado < 0 ? 0 : 1][idx(i)] };   // 1 = muro de la montaña de ese lado
 }
