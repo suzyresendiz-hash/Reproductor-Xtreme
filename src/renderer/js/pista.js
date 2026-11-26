@@ -23,6 +23,7 @@ import { MUNDOS, ORDEN_MUNDOS, CONSTRUIR } from './mundos.js';
 import { crearNave, animarNave, nivelNave, DISENOS, toberasMundo, INFO, VARIANTES } from './naves.js';
 import { mergeGeometries } from '../vendor/jsm/utils/BufferGeometryUtils.js';
 import { crearClima } from './clima.js';
+import { crearSonidoNaves } from './sonido-naves.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -724,6 +725,7 @@ export function crearPista(ctx) {
     };
   });
   const yo = naves[0], jugador = yo.nave, rivales = naves.slice(1);
+  const sonido = crearSonidoNaves(), sonNaves = naves.map((n, i) => ({ id: i, yo: n === yo, diseno: '', vel: 0, turbo: 0, pos: new THREE.Vector3() }));
   const cargaTex = nombre => { const t = new THREE.TextureLoader().load('texturas/' + nombre + '.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; };
   /* campo magnético bajo cada nave: franjas de energía suaves sobre el piso, del color de la nave
      (sin anillos ni halo, para que no parezca un escudo) */
@@ -1433,6 +1435,7 @@ export function crearPista(ctx) {
     scene, cam, tono: true, bloom: brilloBloom, lente, carrera,
     setColores(cs) { colTema.set(cs[0]); },
     get _medidas() { return [jugador, ...rivales.map(r => r.nave)].map(n => [n.userData.diseno, +n.userData.hw.toFixed(2), +n.userData.hb.toFixed(2), +n.userData.largo.toFixed(2), +n.userData.angMax.toFixed(2), +alturaNave(n).toFixed(2)].join(" ")); },
+    _sonido() { return sonido._voces; },
     _niveles() { return naves.filter(n => !n.yo).map(n => n.nave.userData.diseno + ':' + n.nave.userData.nivel + ':' + n.nave.position.distanceTo(cam.position).toFixed(0)).join(' '); },
     _escena() { let m = 0, v = 0; scene.traverse(o => { if (o.isMesh) m++; }); scene.traverseVisible(o => { if (o.isMesh) v++; }); return { hijos: scene.children.length, mallas: m, visibles: v, hechos: Object.keys(hechos), tipos: scene.children.slice(-6).map(o => o.type + ':' + (o.name || '') + ':' + (o.children ? o.children.length : 0)) }; },
     _perfil() {
@@ -1528,7 +1531,7 @@ export function crearPista(ctx) {
     _ver(k) { const o = []; scene.traverse(x => { if (x.material && (k === 'vidrio' ? x.material === vidrioMat : k === 'campo' ? x.renderOrder === 2 && x.material.isShaderMaterial : k === 'cinta' ? x.material.vertexColors && x.isMesh && x.material.blending === THREE.AdditiveBlending : false)) o.push(x); }); o.forEach(x => { x.visible = false; x.userData.oculto = 1; }); return o.length; },
     get rearmar() { return rearmar; }, get trazado() { return M.trazado; }, trazadoDe(n) { return MUNDOS[n] ? MUNDOS[n].trazado : M.trazado; },
     reiniciar(c) { nuevaCarrera(c || Math.random()); },
-    dispose() { if (envRT) envRT.dispose(); pmrem.dispose(); },
+    dispose() { sonido.detener(); if (envRT) envRT.dispose(); pmrem.dispose(); },
     update(dt, au, t) {
       const f = au.prog || 0;
       if (f < fUlt - .2) nuevaCarrera(au.clave || Math.random());          // la canción volvió a empezar
@@ -1588,6 +1591,9 @@ export function crearPista(ctx) {
       for (const l of locks) if (l.activo) l.dibujar(dt, t);
       carrera.pos = yo.rango || carrera.pos; carrera.rebases = Math.max(0, carrera.inicio - carrera.pos);
       carrera.vel = vel * 3.6; carrera.velMax = Math.max(carrera.velMax, vel * 3.6);
+      // motores: cada nave con su sonido, el tono sigue su velocidad
+      naves.forEach((n, i) => { const o = sonNaves[i]; o.diseno = n.nave.userData.diseno; o.vel = n.v; o.turbo = n.turbo; n.nave.getWorldPosition(o.pos); });
+      sonido.actualizar(sonNaves, cam, dt, true);
       carrera.energia = yo.energia; carrera.cargas = yo.cargas;
       carrera.mapa = rivales.map(n => (n.s - yo.s) / (L * 3));
       carrera.lock = yo.lock ? yo.lock.fase : (locks.find(l => l.activo && l.a === yo) ? 'victima' : '');
