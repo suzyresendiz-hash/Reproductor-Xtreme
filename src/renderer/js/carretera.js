@@ -78,13 +78,13 @@ export function crearCarretera({ Q }) {
   scene.skipPointerMovePicking = true; scene.autoClear = true; scene.ambientColor = new B.Color3(0, 0, 0);
   scene.fogMode = B.Scene.FOGMODE_EXP2;
   const C = h => B.Color3.FromHexString(h);
-  const toon = m => { new Toon(m); return m; };
+  const toon = m => { if (!m._toon) { m._toon = true; new Toon(m); } return m; };   // una sola vez por material (varias mallas lo comparten)
 
   /* ---------- cámara y luces ---------- */
   const cam = new B.FreeCamera('cam', new B.Vector3(0, 2.2, -7), scene); cam.minZ = .1; cam.maxZ = 2000; cam.fov = .9; cam.inputs.clear();
   const sol = new B.DirectionalLight('sol', new B.Vector3(-.4, -1, .3), scene);
   const amb = new B.HemisphericLight('amb', new B.Vector3(0, 1, 0), scene);
-  const faros = new B.SpotLight('faros', new B.Vector3(0, .8, 2.2), new B.Vector3(0, -.12, 1), 1.1, 6, scene); faros.range = 60;
+  const faros = new B.SpotLight('faros', new B.Vector3(0, .7, 2.1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); faros.range = 60;
   let sombras = null;
   if (Q.sombras) {
     sombras = new B.ShadowGenerator(Math.min(2048, Q.sombras), sol);
@@ -212,25 +212,69 @@ export function crearCarretera({ Q }) {
   const reciclar = (nodo, z, renovar) => { nodo.parent = mundo; nodo.position.z = z; piezas.push({ nodo, renovar }); if (renovar) renovar(nodo, true); };
   // tramos de orilla de 6 m: guardarriel, muro de concreto, muro rojo/blanco o malla (cambia cada ~60 m)
   const TRAMO = 6, N_TRAMOS = Math.ceil(LARGO / TRAMO);
-  const tiposOrilla = {
-    guardarriel: { tex: 'guardarriel', alto: 1.0, y: .5 },
-    concreto: { tex: 'muro-concreto', alto: 1.5, y: .75 },
-    rojo: { tex: 'muro-rojo', alto: 1.2, y: .6 },
-    malla: { tex: 'malla', alto: 2.4, y: 1.2 }
+  const metal = toon(new B.StandardMaterial('metal', scene)); metal.diffuseColor = C('#b8bcc4'); metal.specularColor = new B.Color3(.6, .6, .6); metal.specularPower = 24;
+  // orillas en 3D con las texturas de DRPIELZ: guardarriel (viga ondulada + postes), muro de concreto,
+  // barrera roja/blanca (perfil tipo New Jersey) y malla ciclónica sobre base de concreto
+  const matTex = (n, uS, vS, alfa = false) => {
+    const m = toon(new B.StandardMaterial('mt-' + n + uS, scene)), t = tx(n, alfa, true).clone(); t.uScale = uS; t.vScale = vS; t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE;
+    m.diffuseTexture = t; m.specularColor = new B.Color3(.15, .15, .15); m.specularPower = 30; m.emissiveColor = new B.Color3(.1, .1, .1);
+    if (alfa) { m.useAlphaFromDiffuseTexture = true; m.transparencyMode = B.Material.MATERIAL_ALPHATEST; m.alphaCutOff = .4; m.backFaceCulling = false; m.twoSidedLighting = true; }
+    return m;
   };
-  const basesOrilla = {};
-  for (const [k, d] of Object.entries(tiposOrilla)) {
-    const p = B.MeshBuilder.CreatePlane('o-' + k, { width: TRAMO + .02, height: d.alto }, scene);
-    p.material = matRecorte(d.tex); p.isVisible = false; basesOrilla[k] = p; proyectaSombra(p);
-  }
+  const unir = (n, partes) => { const m = B.Mesh.MergeMeshes(partes, true, true, undefined, false, true); m.name = n; m.isVisible = false; proyectaSombra(m); m.receiveShadows = true; return m; };
+  const L2 = TRAMO / 2;
+  const basesOrilla = {
+    guardarriel: (() => {
+      const perfil = [[0, -.16], [.055, -.1], [.018, -.03], [.018, .03], [.055, .1], [0, .16]].map(([x, y]) => new B.Vector3(x, y, 0));
+      const viga = B.MeshBuilder.ExtrudeShape('viga', { shape: perfil, path: [new B.Vector3(0, 0, -L2), new B.Vector3(0, 0, L2)], sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+      viga.position.y = .72; viga.material = matTex('viga', 1, TRAMO / 3);
+      const postes = [-2, 0, 2].map(z => { const b = B.MeshBuilder.CreateBox('pg', { width: .1, height: .8, depth: .1 }, scene); b.position.set(.1, .4, z); b.material = metal; return b; });
+      return unir('guardarriel', [viga, ...postes]);
+    })(),
+    concreto: (() => {
+      const cuerpo = B.MeshBuilder.CreateBox('mc', { width: .3, height: 1.15, depth: TRAMO }, scene); cuerpo.position.y = .575; cuerpo.material = matTex('concreto-lado', TRAMO / 2.2, 1);
+      const tapa = B.MeshBuilder.CreateBox('mt', { width: .4, height: .12, depth: TRAMO }, scene); tapa.position.y = 1.2; tapa.material = matTex('concreto-tapa', TRAMO / 2.2, 1);
+      return unir('concreto', [cuerpo, tapa]);
+    })(),
+    rojo: (() => {
+      const perfil = [[-.3, 0], [-.27, .1], [-.12, .3], [-.08, .82], [.08, .82], [.12, .3], [.27, .1], [.3, 0]].map(([x, y]) => new B.Vector3(x, y, 0));
+      const b = B.MeshBuilder.ExtrudeShape('jersey', { shape: perfil, closeShape: true, path: [new B.Vector3(0, 0, -L2), new B.Vector3(0, 0, L2)], cap: B.Mesh.CAP_ALL }, scene);
+      b.material = matTex('muro-rojoblanco', 1, TRAMO / 2);
+      return unir('rojo', [b]);
+    })(),
+    malla: (() => {
+      const base = B.MeshBuilder.CreateBox('mb', { width: .22, height: .35, depth: TRAMO }, scene); base.position.y = .175; base.material = matTex('concreto-lado', TRAMO / 2.2, .4);
+      const red = B.MeshBuilder.CreatePlane('mr', { width: TRAMO, height: 1.9 }, scene); red.rotation.y = Math.PI / 2; red.position.y = 1.3; red.material = matTex('malla-rombos', TRAMO / .55, 1.9 / .55, true);
+      const postes = [-L2 + .05, 0].map(z => { const c = B.MeshBuilder.CreateCylinder('mp', { diameter: .07, height: 2.3, tessellation: 8 }, scene); c.position.set(0, 1.3, z); c.material = metal; return c; });
+      const barra = B.MeshBuilder.CreateCylinder('mbar', { diameter: .05, height: TRAMO, tessellation: 8 }, scene); barra.rotation.x = Math.PI / 2; barra.position.y = 2.25; barra.material = metal;
+      return unir('malla', [base, red, ...postes, barra]);
+    })()
+  };
+  const tiposOrilla = { guardarriel: { y: 0 }, concreto: { y: 0 }, rojo: { y: 0 }, malla: { y: 0 } };
   const estiloLado = { '-1': 'guardarriel', '1': 'guardarriel' }, cambioLado = { '-1': 0, '1': 0 };
   for (const s of [-1, 1]) for (let i = 0; i < N_TRAMOS; i++) {
     const nodo = new B.TransformNode('tramo', scene); nodo.position.x = s * (ANCHO / 2 + 1.05);
-    const inst = {}; for (const [k, b] of Object.entries(basesOrilla)) { const c = b.createInstance('t-' + k); c.parent = nodo; c.rotation.y = s * Math.PI / 2; c.position.y = tiposOrilla[k].y; inst[k] = c; }
+    const inst = {}; for (const [k, b] of Object.entries(basesOrilla)) { const c = b.createInstance('t-' + k); c.parent = nodo; if (s < 0) c.rotation.y = Math.PI; inst[k] = c; }
     reciclar(nodo, i * TRAMO - ATRAS + TRAMO / 2, n => {
       cambioLado[s] -= 1;
       if (cambioLado[s] <= 0) { estiloLado[s] = elegir(['guardarriel', 'guardarriel', 'concreto', 'rojo', 'malla']); cambioLado[s] = 6 + Math.floor(Math.random() * 10); }
       for (const [k, c] of Object.entries(inst)) c.setEnabled(k === estiloLado[s]);
+    });
+  }
+  // arbustos en 3D: varias capas delgadas cruzadas (como hojas de papel pintado) con los arbustos de DRPIELZ
+  const TAM_ARB = [[372, 265], [384, 255], [276, 267], [446, 188], [374, 226], [425, 216], [407, 156], [276, 217], [715, 175], [301, 205], [318, 203], [178, 141], [311, 309], [478, 263], [392, 169], [308, 229]];
+  const basesArbusto = TAM_ARB.map(([w, h], k) => {
+    const alto = .9 + h / 300, ancho = alto * w / h, capas = [];
+    for (const [ang, e] of [[0, 1], [Math.PI / 4, .92], [Math.PI / 2, .85], [3 * Math.PI / 4, .92], [Math.PI / 8, .7], [5 * Math.PI / 8, .7]]) {
+      const p = B.MeshBuilder.CreatePlane('ac', { width: ancho * e, height: alto * e }, scene); p.rotation.y = ang; p.position.y = alto * e / 2; capas.push(p);
+    }
+    const m = B.Mesh.MergeMeshes(capas, true); m.material = matRecorte('arbusto-' + (k + 1)); m.isVisible = false; proyectaSombra(m); m.receiveShadows = true; return m;
+  });
+  for (let i = 0; i < 90; i++) {
+    const s = i % 2 ? 1 : -1, nodo = new B.TransformNode('arbustos', scene), insts = basesArbusto.map(b => { const c = b.createInstance('ab'); c.parent = nodo; return c; });
+    reciclar(nodo, (i / 90) * LARGO - ATRAS, n => {
+      const k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k));
+      n.position.x = s * rnd(ANCHO / 2 + 2.4, ANCHO / 2 + 14); n.rotation.y = rnd(0, 6.28); const e = rnd(.8, 1.35); n.scaling.set(e, e, e);
     });
   }
   // postes delineadores con su reflejante, cada 12 m
@@ -253,12 +297,11 @@ export function crearCarretera({ Q }) {
 
   // señales japonesas en su poste (cada ~35 m, a la izquierda o a la derecha)
   const tiposSenal = [['s-route1', .9, 1.05], ['s-stop', 1, .86], ['s-50', .9, .9], ['s-derecha', .9, .9], ['s-curva', 1, 1.25], ['s-parking', .8, .82], ['s-prohibido', .9, .9], ['s-chevron-rojo', 1.6, .9], ['s-chevron-amarillo', 1.6, .9]];
-  const metal = toon(new B.StandardMaterial('metal', scene)); metal.diffuseColor = C('#b8bcc4'); metal.specularColor = new B.Color3(.6, .6, .6); metal.specularPower = 24;
   const tuboPoste = B.MeshBuilder.CreateCylinder('tuboPoste', { diameter: .08, height: 2.6, tessellation: 8 }, scene); tuboPoste.material = metal; tuboPoste.isVisible = false; proyectaSombra(tuboPoste);
   const basesSenal = tiposSenal.map(([n, w, h]) => { const p = B.MeshBuilder.CreatePlane('sn-' + n, { width: w, height: h }, scene); p.material = matRecorte(n, { brillo: .08 }); p.isVisible = false; proyectaSombra(p); return p; });
   for (let i = 0; i < 12; i++) {
     const nodo = new B.TransformNode('senal', scene), tubo = tuboPoste.createInstance('tp'); tubo.parent = nodo; tubo.position.y = 1.3;
-    const insts = basesSenal.map(b => { const c = b.createInstance('sn'); c.parent = nodo; c.position.set(0, 2.35, -.05); c.rotation.y = Math.PI; return c; });
+    const insts = basesSenal.map(b => { const c = b.createInstance('sn'); c.parent = nodo; c.position.set(0, 2.35, -.05); return c; });
     reciclar(nodo, i * 35 - ATRAS + 10, n => {
       const s = Math.random() < .5 ? -1 : 1, k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k));
       n.position.x = s * (ANCHO / 2 + 1.7);
@@ -269,8 +312,8 @@ export function crearCarretera({ Q }) {
   { const vigaMat = metal;
     for (const s of [-1, 1]) { const c = B.MeshBuilder.CreateCylinder('pc', { diameter: .22, height: 6.4, tessellation: 10 }, scene); c.material = vigaMat; c.parent = portico; c.position.set(s * 5.6, 3.2, 0); proyectaSombra(c); }
     const v = B.MeshBuilder.CreateBox('pv', { width: 11.6, height: .25, depth: .25 }, scene); v.material = vigaMat; v.parent = portico; v.position.y = 6.2; proyectaSombra(v);
-    const l = B.MeshBuilder.CreatePlane('pl', { width: 4.6, height: 2.35 }, scene); l.material = matRecorte('s-tokio', { brillo: .12 }); l.parent = portico; l.position.set(1.6, 5, -.2); l.rotation.y = Math.PI; proyectaSombra(l);
-    const r = B.MeshBuilder.CreatePlane('pr', { width: 1.5, height: 1.75 }, scene); r.material = matRecorte('s-route1', { brillo: .12 }); r.parent = portico; r.position.set(-2.1, 5.1, -.2); r.rotation.y = Math.PI; }
+    const l = B.MeshBuilder.CreatePlane('pl', { width: 4.6, height: 2.35 }, scene); l.material = matRecorte('s-tokio', { brillo: .12 }); l.parent = portico; l.position.set(1.6, 5, -.2); proyectaSombra(l);
+    const r = B.MeshBuilder.CreatePlane('pr', { width: 1.5, height: 1.75 }, scene); r.material = matRecorte('s-route1', { brillo: .12 }); r.parent = portico; r.position.set(-2.1, 5.1, -.2); }
   reciclar(portico, 180);
 
   // marcas pintadas en el asfalto: cebra, flechas (calcomanías sobre el camino)
@@ -331,21 +374,24 @@ export function crearCarretera({ Q }) {
       if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
       if (pbr.bumpTexture) pbr.bumpTexture.level = .6;
       pbr.backFaceCulling = false;
-      m.renderOutline = true; m.outlineWidth = .012 / cont.scaling.x / (raiz.scaling.x || 1); m.outlineColor = new B.Color3(.02, .02, .05);
+      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .02 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
       m.receiveShadows = true; proyectaSombra(m); alEspejo(m);
     }
-    piezasAuto.concat(ruedas).forEach(p => p.setEnabled(false)); autoListo = true;
+    piezasAuto.concat(ruedas).forEach(p => p.setEnabled(false));
+    llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
+    autoListo = true;
   }).catch(e => console.warn('auto', e));
-  let vivo = true;
+  let vivo = true, llantas = [];
   const mallasAuto = auto.getChildMeshes();
   for (const m of mallasAuto) { m.renderOutline = true; m.outlineWidth = .025; m.outlineColor = new B.Color3(0, 0, 0); proyectaSombra(m); m.receiveShadows = true; alEspejo(m); }
   // luces del auto: faros (resplandor + haz en el piso) y calaveras
   const glow = (n, mat, w, h, x, y, z, bb = true) => { const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.material = mat; p.parent = auto; p.position.set(x, y, z); if (bb) p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(p); return p; };
   const mFaro = matLuz('faro-glow', '#dfe8ff'), mCola = matLuz('cola-glow', '#ff6060'), mHaz = matLuz('charco-blanco', '#cfe0ff'), mEstela = matLuz('estela-roja', '#ff4040');
-  const faroI = glow('faroI', mFaro, 1.1, .5, -.62, .7, 2.2), faroD = glow('faroD', mFaro, 1.1, .5, .62, .7, 2.2);
-  const colaI = glow('colaI', mCola, .9, .45, -.66, .72, -2.18), colaD = glow('colaD', mCola, .9, .45, .66, .72, -2.18);
+  // en su lugar sobre el Mazda 2 (medido en el modelo: faros al frente a 2 m del centro, calaveras atrás)
+  const faroI = glow('faroI', mFaro, .72, .32, -.6, .68, 2.08), faroD = glow('faroD', mFaro, .72, .32, .6, .68, 2.08);
+  const colaI = glow('colaI', mCola, .6, .3, -.57, .74, -2.0), colaD = glow('colaD', mCola, .6, .3, .57, .74, -2.0);
   const haz = B.MeshBuilder.CreateGround('haz', { width: 5, height: 14 }, scene); haz.material = mHaz; haz.parent = auto; haz.position.set(0, .04, 9);
-  const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x, .72, -3.7); e.rotation.y = Math.PI / 2; return e; });
+  const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x * .87, .74, -3.5); e.rotation.y = Math.PI / 2; return e; });
 
   /* ---------- clima: lluvia y nieve (partículas que siguen a la cámara) ---------- */
   const gota = new B.DynamicTexture('gota', { width: 8, height: 64 }, scene, false);
@@ -376,17 +422,18 @@ export function crearCarretera({ Q }) {
 
   /* ---------- tinta de anime: contornos en todo lo que se ve + color plano ---------- */
   let gbr = null, tinta = null;
-  if (Q.sombras) try {
+  if (Q.sombras && !window.__sinTinta) try {
     gbr = scene.enableGeometryBufferRenderer(.75);
     B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float fuerza;
-      float pr(vec2 o){ return texture2D(profTex, vUV + o * px).r; }
-      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px).rgb; }
+      float pr(vec2 o){ return texture2D(profTex, vUV + o * px * 1.6).r; }
+      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * 1.3).rgb; }
       void main(){
         vec3 c = texture2D(textureSampler, vUV).rgb;
         float d = pr(vec2(0.)), e = 0.;
         if (d > 0.) {
-          float dd = abs(pr(vec2(1, 0)) - pr(vec2(-1, 0))) + abs(pr(vec2(0, 1)) - pr(vec2(0, -1)));
-          e = smoothstep(.06, .14, dd / max(d, .5) * 6.);                    // salto de profundidad: silueta
+          // laplaciano de la profundidad: cero en superficies planas (piso, muros), alto en las siluetas
+          float lap = abs(pr(vec2(1, 0)) + pr(vec2(-1, 0)) - 2. * d) + abs(pr(vec2(0, 1)) + pr(vec2(0, -1)) - 2. * d);
+          e = smoothstep(.018, .04, lap / max(d, .5));
           vec3 n0 = nr(vec2(0.));
           float dn = (1. - dot(n0, nr(vec2(1, 0)))) + (1. - dot(n0, nr(vec2(0, 1))));
           e = max(e, smoothstep(.55, .85, dn) * (1. - smoothstep(40., 120., d)));   // quiebre de forma (sólo de cerca)
@@ -398,7 +445,7 @@ export function crearCarretera({ Q }) {
       }`;
     tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
     const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE);
-    tinta.onApply = ef => { const g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .85); };
+    tinta.onApply = ef => { const g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', 1.); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
   /* ---------- efectos de imagen ---------- */
@@ -442,6 +489,7 @@ export function crearCarretera({ Q }) {
     tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
     // ruedas giran y el auto vibra con el bajo
     for (const r of ruedas) r.rotation.x += paso / .34;
+    for (const l of llantas) l.rotation.z += paso / .317;   // las llantas del Mazda giran según la velocidad
     auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
     auto.rotation.z = Math.sin(t * 1.3) * .006; auto.rotation.x = -(au.bass || 0) * .012;
     // hora del día
