@@ -505,6 +505,7 @@ function buildOptions() {
     else listo();
   })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); (() => { const c = $('sfxNaves'), r = $('sfxVol'); c.checked = setting('sfxNaves') !== false; r.value = Math.round((setting('sfxVol') ?? .8) * 100); if (typeof paintRange === "function") paintRange(r);
     c.addEventListener('change', () => setting('sfxNaves', c.checked)); r.addEventListener('input', () => { setting('sfxVol', r.value / 100); if (typeof paintRange === "function") paintRange(r); }); })();
+  bind('teclaBoost', 'teclaBoost', 'checked');
   bind('motor3d', 'motor3d', 'value', () => { if (window.Scenes) window.Scenes.setMotor(setting('motor3d')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };
   const paseoCambio = () => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }, true); };
@@ -578,6 +579,9 @@ function wireKeys() {
       case 'e': case 'E': go('eq'); break;
       case 'F11': if (XP) XP.win.mode(full ? 'normal' : 'full'); break;
       case 'v': case 'V': siguienteEscena(); break;
+      case 'b': case 'B':   // Tubo GP: lanzar el boost de tu nave (si la opción está activada)
+        if (setting('teclaBoost') !== false && window.Scenes && !e.repeat && performance.now() - (window.__boostT || 0) > 500) { window.__boostT = performance.now(); window.Scenes._turbo(); }
+        break;
       case 'F1': go('now'); break;
       case 'F2': go('list'); break;
       case 'F3': go('eq'); break;
