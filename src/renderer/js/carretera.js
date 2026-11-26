@@ -1,3 +1,4 @@
+import { crearPasajeros } from './ruta-pasajeros.js';
 /* =============================================================================
    Ruta Xtreme · primer visualizador hecho directamente en Babylon.js (Claudengine 3.0)
    Estilo anime (cel shading): luz en dos o tres tonos, contornos negros y texturas
@@ -33,7 +34,8 @@ const CLIMAS = {
   nieve: { nubes: .9, niebla: .006, lluvia: 0, nieve: 1, gris: .35, moja: .15 }
 };
 export const CLIMAS_RUTA = Object.keys(CLIMAS);
-const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina'];
+const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'];
+const ADENTRO = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'], AFUERA = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
@@ -539,6 +541,9 @@ export function crearCarretera({ Q, letra = () => null }) {
   } catch (e) { fx = null; }
 
   cargarAuto();
+  // Yayo (maneja) y Basas (copiloto)
+  const cargarGlb = n => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', n + '.glb', scene));
+  const pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante });
   /* ---------- estado ---------- */
   const pref = () => { try { const s = window.setting; return { hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
   let hora = 17.2, climaAct = 'despejado', climaSig = 'despejado', mezcla = 1, climaT = rnd(70, 140);
@@ -553,7 +558,9 @@ export function crearCarretera({ Q, letra = () => null }) {
   };
   function ponerToma(k) { toma = k; enToma = 0; durToma = rnd(6, 11); ladoCam = Math.random() < .5 ? -1 : 1; }
 
+  let tCanc = 0;
   function update(dt, au, t) {
+    tCanc += dt;
     const P = pref();
     // velocidad: la marca la música (80 a 240 km/h), con empujón en los golpes
     const meta = 22 + (au.level || 0) * 42 + (au.bass || 0) * 8;
@@ -629,12 +636,13 @@ export function crearCarretera({ Q, letra = () => null }) {
     // cámaras
     enToma += dt;
     if (P.toma !== 'auto' && toma !== P.toma) ponerToma(P.toma);
-    else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) ponerToma(elegir(TOMAS.filter(k => k !== toma)));
+    else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) { const kIn = Math.min(.85, .5 + tCanc / 240); ponerToma(elegir((Math.random() < kIn ? ADENTRO : AFUERA).filter(k => k !== toma))); }
+    pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
     tUlt = t;
   }
-  const mira = new B.Vector3(), pos = new B.Vector3();
+  const mira = new B.Vector3(), pos = new B.Vector3(), V3 = (x, y, z) => new B.Vector3(x, y, z);
   function camara(dt, t, au) {
     const k = enToma, s = ladoCam, sh = sacude * .05;
     let fov = .9;
@@ -648,6 +656,12 @@ export function crearCarretera({ Q, letra = () => null }) {
       case 'capo': pos.set(0, 1.25, .6); mira.set(0, 1.05, 20); fov = 1.05; break;
       case 'interior': pos.set(.37, 1.17, -.32 + Math.sin(t * 9) * .004); mira.set(.25 + Math.sin(t * .2) * .4, 1.05, 12); fov = 1.15; break;   // desde el asiento del conductor
       case 'cabina': pos.set(-.02, 1.3, -.42); mira.set(.18, 1.04, .62); fov = 1.0; break;   // sobre el hombro: tablero, volante y la pantalla con la letra
+      case 'yayo': { const c = pasajeros.cabeza('yayo') || V3(.37, 1.2, -.05); pos.set(.12 + Math.sin(k * .3) * .04, 1.16, .5); mira.copyFrom(c); fov = .8; break; }   // de frente a Yayo, desde el tablero
+      case 'basas': { const c = pasajeros.cabeza('basas') || V3(-.37, 1.2, -.05); pos.set(-.1 - Math.sin(k * .3) * .04, 1.16, .52); mira.copyFrom(c); fov = .8; break; }
+      case 'ambos': pos.set(0, 1.22, .6); mira.set(0, 1.0, -.3); fov = 1.15; break;   // desde el tablero, a los dos
+      case 'porro': { const pp = pasajeros.porroPos; if (pp) { pos.set(pp.x * .2, pp.y + .24, Math.min(.38, pp.z + .28)); mira.set(pp.x, pp.y + .03, pp.z); } else { pos.set(0, 1.1, .4); mira.set(0, .9, -.2); } fov = .7; break; }
+      case 'trasera': pos.set(Math.sin(k * .2) * .1, 1.3, -.85); mira.set(0, 1.0, 3); fov = 1.1; break;   // desde el asiento de atrás, entre los dos
+      case 'ventanilla': { const s2 = s; pos.set(s2 * 1.25, 1.12, .35 + Math.sin(k * .25) * .25); mira.set(s2 * .37, 1.05, -.05); fov = .85; break; }   // por fuera de la ventana, al lado de uno de los dos
       case 'giro': { const a = k * .35 * s; pos.set(Math.sin(a) * 7, 1.6 + Math.sin(k * .4) * .6, Math.cos(a) * 7); mira.set(0, .7, 0); fov = .8; break; }
     }
     pos.x += (Math.random() - .5) * sh; pos.y += (Math.random() - .5) * sh;
@@ -668,6 +682,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
     _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: engine._drawCalls ? engine._drawCalls.current : 0, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
     get _autoListo() { return autoListo; },
-    dispose() { vivo = false; try { scene.dispose(); engine.dispose(); } catch (e) {} }
+    get _estadoPorro() { return pasajeros.estado; }, set _fasePorro(f) { pasajeros._fase = f; }, get _porroInfo() { return pasajeros._porroInfo; }, get _humo() { return pasajeros._humo; }, get _pasajeros() { return pasajeros.listo; },
+    dispose() { vivo = false; pasajeros.detener(); try { scene.dispose(); engine.dispose(); } catch (e) {} }
   };
 }
