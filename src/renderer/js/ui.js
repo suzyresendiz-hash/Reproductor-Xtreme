@@ -503,7 +503,7 @@ function buildOptions() {
       Scenes.precargar(sc, null, avisar).then(listo, listo);
     } else if (intentos > 0) setTimeout(() => precargaInicial(intentos - 1), 200);
     else listo();
-  })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); (() => { const c = $('sfxNaves'), r = $('sfxVol'); c.checked = setting('sfxNaves') !== false; r.value = Math.round((setting('sfxVol') ?? .6) * 100); if (typeof paintRange === "function") paintRange(r);
+  })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); (() => { const c = $('sfxNaves'), r = $('sfxVol'); c.checked = setting('sfxNaves') !== false; r.value = Math.round((setting('sfxVol') ?? .8) * 100); if (typeof paintRange === "function") paintRange(r);
     c.addEventListener('change', () => setting('sfxNaves', c.checked)); r.addEventListener('input', () => { setting('sfxVol', r.value / 100); if (typeof paintRange === "function") paintRange(r); }); })();
   bind('motor3d', 'motor3d', 'value', () => { if (window.Scenes) window.Scenes.setMotor(setting('motor3d')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');
   const pistaCambio = k => () => { if (window.Scenes) window.Scenes.setPista({ [k]: setting({ mundo: 'pMundo', clima: 'pClima', nave: 'pNave' }[k]) }); };

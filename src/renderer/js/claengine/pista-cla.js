@@ -19,6 +19,7 @@ import { TRAZADOS } from '../pista.js';
 import { crearNave, animarNave, DISENOS, toberasMundo, INFO, VARIANTES, navesSinModelos } from '../naves.js';
 import { crearCielo, crearEstrellas, crearTubo, crearEscenario, crearPilares } from './mundo-cla.js';
 import { navePS2, manchaNave } from './naves-cla.js';
+import { crearSonidoNaves } from '../sonido-naves.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -135,6 +136,7 @@ export function crearPistaCla(ctx) {
   });
   navesSinModelos(false);
   const yo = naves[0], jugador = yo.nave, rivales = naves.slice(1);
+  const sonido = crearSonidoNaves(), sonNaves = naves.map((n, i) => ({ id: i, yo: n === yo, diseno: '', vel: 0, turbo: 0, pos: new THREE.Vector3() }));
 
   /* sin efectos: explosiones, chispas y estelas no se dibujan (la carrera sigue igual) */
   const nada = () => {};
@@ -576,13 +578,15 @@ export function crearPistaCla(ctx) {
     _irA(uu) { const ds = uu * L - (((yo.s % L) + L) % L); naves.forEach(n => { n.s += ds; }); },
     _boost() { yo.cargas = Math.max(1, yo.cargas); disparar(yo, jugador.up.clone().negate()); },
     get _carrera() { return naves.slice().sort((a, b) => b.s - a.s).map(n => [n.nombre, Math.round(n.s - yo.s), +n.a.toFixed(2), Math.round(n.v), n.cargas].join(' ')); },
-    dispose() {},
+    dispose() { sonido.detener(); },
     update(dt, au, t) {
       const f = au.prog || 0;
       if (f < fUlt - .2) nuevaCarrera(au.clave || Math.random());
       fUlt = f;
       const pasos = Math.min(4, Math.ceil(dt / (1 / 60)));
       for (let k = 0; k < pasos; k++) fisica(dt / pasos, k === 0 ? au : Object.assign({}, au, { beat: false }), t, f);
+      naves.forEach((n, i) => { const o = sonNaves[i]; o.diseno = n.nave.userData.diseno; o.vel = n.v; o.turbo = n.turbo; n.nave.getWorldPosition(o.pos); });
+      sonido.actualizar(sonNaves, cam, dt, true);
       enfriar -= dt;
       if (turboYa || (enfriar <= 0 && au.beat && au.bass > .42)) {
         if (turboYa && yo.cargas <= 0) yo.cargas = 1;

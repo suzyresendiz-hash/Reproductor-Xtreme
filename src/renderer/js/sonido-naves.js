@@ -13,7 +13,7 @@ import * as THREE from '../vendor/three.module.min.js';
 const ARCHIVO = { delta: 'delta07', turbogx: 'turbogx', xeno: 'xenovortex', bastion: 'bastion', aracnia: 'aracnia', zumbon: 'zumbon', cobalto: 'cobalto' };
 const TONO = {};
 const buffers = {}, cargando = {};
-const ajuste = () => { try { const s = window.setting; return { on: s('sfxNaves') !== false, vol: s('sfxVol') ?? .6 }; } catch (e) { return { on: true, vol: .6 }; } };
+const ajuste = () => { try { const s = window.setting; return { on: s('sfxNaves') !== false, vol: (s('sfxVol') ?? .8) * 1.8 }; } catch (e) { return { on: true, vol: 1.4 }; } };
 
 function buffer(ctx, d, archivo) {
   const f = archivo || ARCHIVO[d] || 'delta07';
@@ -66,9 +66,10 @@ export function crearSonidoNaves() {
   function actualizar(naves, cam, dt, activo) {
     if (!vivo) return;
     const A = ajuste();
-    if (!ctx) { ctx = E.ctx; if (!ctx) return; bus = E.sfx(); ['turbo-yo', 'turbo-rival', 'impulso'].forEach(f => buffer(ctx, null, f)); }
+    if (!ctx) { try { E.init(); } catch (e) {} ctx = E.ctx; if (!ctx) return; bus = E.sfx(); ['turbo-yo', 'turbo-rival', 'impulso'].forEach(f => buffer(ctx, null, f)); }
     const t = ctx.currentTime; ultimo = performance.now();
-    bus.gain.setTargetAtTime(A.on && activo && !E.paused ? A.vol : 0, t, .12);
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    bus.gain.setTargetAtTime(A.on && activo ? A.vol : 0, t, .12);
     if (!A.on) return;
     cam.getWorldPosition(_p); cam.getWorldQuaternion(_q);
     _r.set(1, 0, 0).applyQuaternion(_q);           // derecha de la cámara
