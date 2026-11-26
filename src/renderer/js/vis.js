@@ -149,7 +149,7 @@ const Vis = (() => {
 
   /* ---------- Rasgos del sonido para las escenas 3D y los destellos ---------- */
   const audio = { bands: new Array(32).fill(0), bass: 0, mid: 0, treble: 0, level: 0, beat: false, pulse: 0 };
-  let media = 0, ultimoGolpe = 0, ultimoBeatCss = -1;
+  let media = 0, ultimoGolpe = 0, ultimoBeatCss = -1, en3DActivo = false;
   const prom = (a, i, j) => { let s = 0; for (let k = i; k <= j; k++) s += a[k]; return s / (j - i + 1); };
   function rasgos(now) {
     const b = bands(32);
@@ -161,6 +161,7 @@ const Vis = (() => {
     audio.beat = golpe > media * 1.3 + .04 && golpe > .28 && now - ultimoGolpe > 240;
     if (audio.beat) { ultimoGolpe = now; audio.pulse = 1; } else audio.pulse *= .9;
     const css = Math.round(audio.pulse * 20) / 20;
+    if (en3DActivo) { if (ultimoBeatCss !== 0) { ultimoBeatCss = 0; document.documentElement.style.setProperty('--beat', 0); } return; }
     if (css !== ultimoBeatCss) { ultimoBeatCss = css; document.documentElement.style.setProperty('--beat', css); }
   }
 
@@ -217,6 +218,8 @@ const Vis = (() => {
       subtitulo(x, w, h, colors(cv), mode, cv);
     }
     if (en3D.length) ultimos3D = en3D;
+    const hay3D = en3D.length > 0;
+    if (hay3D !== en3DActivo) { en3DActivo = hay3D; if (hay3D) document.documentElement.dataset.en3d = '1'; else delete document.documentElement.dataset.en3d; }
     // mientras suena un video, el motor 3D va a la mitad de cuadros para dejarle la tarjeta de video al reproductor
     const conVideo = window.Videos && Videos.estado().playing; medioCuadro = !medioCuadro;
     if (en3D.length && !pausa3D) {
@@ -369,9 +372,7 @@ const Vis = (() => {
       const [w, h, d] = tam[i], x = cv.getContext('2d');
       const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
       x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); cv.dataset.d3 = '1';
-      // en la pantalla del tema, el visualizador elegido queda como una franja suave abajo
-      const tipo = setting('vt');
-      if (mode !== 'full' && h >= 90 && cv.dataset.over !== 'no' && tipo !== 'ninguno' && tipo !== 'circulo') { x.save(); x.globalAlpha = .4; x.translate(0, h * .72); x.scale(1, .28); (STYLES[tipo] || barras)(cv, x, w, h, d, colors(cv)); x.restore(); }
+      // sobre las escenas 3D ya no se dibuja el espectro: sólo la escena y la letra
       subtitulo(x, w, h, colors(cv), mode, cv);
     });
   }

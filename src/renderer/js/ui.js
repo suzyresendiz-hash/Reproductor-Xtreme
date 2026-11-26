@@ -516,7 +516,7 @@ function buildOptions() {
   setTimeout(() => { if (window.Scenes && window.Scenes.setPaseo) window.Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') }); }, 500);
   bind('pMundo', 'pMundo', 'value', pistaCambio('mundo')); bind('pClima', 'pClima', 'value', pistaCambio('clima')); bind('pNave', 'pNave', 'value', pistaCambio('nave'));
   bind('letras', 'letras', 'checked'); bind('cinematica', 'cinematica', 'checked'); bind('letrasWeb', 'letrasWeb', 'checked'); bind('visCover', 'visCover', 'checked');
-  const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; const po = $('paseoOpts'); if (po) po.hidden = setting('scene') !== 'paseo'; const co = $('cocinaOpts'); if (co) co.hidden = setting('scene') !== 'cocina'; const ca = $('casinoOpts'); if (ca) ca.hidden = setting('scene') !== 'casino'; };
+  const opcionesTubo = () => { $('tuboOpts').hidden = setting('scene') !== 'tubo'; const po = $('paseoOpts'); if (po) po.hidden = setting('scene') !== 'paseo'; const co = $('cocinaOpts'); if (co) co.hidden = setting('scene') !== 'cocina'; const ro = $('rutaOpts'); if (ro) ro.hidden = setting('scene') !== 'ruta'; const ca = $('casinoOpts'); if (ca) ca.hidden = setting('scene') !== 'casino'; };
   $('scene').addEventListener('change', opcionesTubo); App.on('escena', opcionesTubo); opcionesTubo();
   bind('claMedidor', 'claMedidor', 'checked'); bind('claTelefono', 'claTelefono', 'checked');
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });

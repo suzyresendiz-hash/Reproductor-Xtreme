@@ -39,7 +39,7 @@ const ADENTRO = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trase
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
-let Toon = null;
+let Toon = null, Comic = null;
 function prepararToon(B) {
   if (Toon) return;
   Toon = class extends B.MaterialPluginBase {
@@ -58,11 +58,35 @@ function prepararToon(B) {
           q *= 1. - raya * .18;
           return c / m * q * max(toonI, .05); }`,
         '!diffuseBase\\+=info\\.diffuse\\*shadow;': 'diffuseBase+=toonR(info.diffuse*shadow);',
-        '!specularBase\\+=info\\.specular\\*shadow;': '{ float sm = max(max(info.specular.r, info.specular.g), info.specular.b); specularBase += info.specular / max(sm, 1e-4) * smoothstep(.45, .5, sm) * shadow * .7; }'
+        '!specularBase\\+=info\\.specular\\*shadow;': '/* sin brillos: puro cel shading */'
       };
     }
   };
   Toon.I = 1;
+  // trazo de cómic sólo para los autos: contorno entintado en las orillas y rayado a mano en las sombras
+  Comic = class extends B.MaterialPluginBase {
+    constructor(material) { super(material, 'Comic', 210, { COMIC: false }); this._enable(true); }
+    prepareDefines(defines) { defines.COMIC = true; }
+    getClassName() { return 'Comic'; }
+    getCustomCode(tipo) {
+      if (tipo !== 'fragment') return null;
+      return {
+        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `{
+          vec3 tinta = vec3(.03, .03, .07);
+          float l = dot(finalColor.rgb, vec3(.3, .59, .11));
+          float ndv = abs(dot(normalize(normalW), normalize(vEyePosition.xyz - vPositionW)));
+          // contorno dibujado: donde la superficie se dobla hacia afuera de la vista
+          float orilla = 1. - smoothstep(.1, .2, ndv);
+          // rayado: una dirección en el medio tono, cruzado en la sombra
+          vec2 p = gl_FragCoord.xy;
+          float r1 = smoothstep(.62, .78, fract((p.x + p.y) / 5.)) * (1. - smoothstep(.34, .44, l));
+          float r2 = smoothstep(.62, .78, fract((p.x - p.y) / 5.)) * (1. - smoothstep(.16, .24, l));
+          float k = clamp(orilla * .85 + max(r1, r2) * .45, 0., .9);
+          finalColor.rgb = mix(finalColor.rgb, tinta, k);
+        }`
+      };
+    }
+  };
 }
 
 let loaders = null;
@@ -177,16 +201,10 @@ export function crearCarretera({ Q, letra = () => null }) {
   const camMat = toon(new B.StandardMaterial('asfalto', scene));
   const texCamino = { blanca: tx('camino-blanca', false, true), amarilla: tx('camino-amarilla', false, true) };
   for (const t of Object.values(texCamino)) { t.vScale = LARGO / ANCHO; }
-  camMat.diffuseTexture = texCamino.blanca; camMat.specularColor = new B.Color3(.08, .08, .1); camMat.specularPower = 40;
+  camMat.diffuseTexture = texCamino.blanca; camMat.specularColor = new B.Color3(0, 0, 0);
   camino.material = camMat; camino.receiveShadows = true;
-  // reflejos suaves del asfalto (más fuertes con lluvia): espejo sólo de lo brillante
-  let espejo = null;
-  if (Q.sombras >= 2048) {
-    espejo = new B.MirrorTexture('espejo', { ratio: .35 }, scene, true);
-    espejo.refreshRate = 2;   // el reflejo se rehace cada dos cuadros
-    espejo.mirrorPlane = new B.Plane(0, -1, 0, 0); espejo.level = .12; espejo.adaptiveBlurKernel = 24;
-    camMat.reflectionTexture = espejo;
-  }
+  // sin reflejos en el asfalto: Ruta Xtreme es puro cel shading
+  const espejo = null;
   const alEspejo = m => { if (espejo) espejo.renderList.push(m); };
   // pasto a los lados (verde de anime con manchas), corre igual que el camino
   const texPasto = new B.DynamicTexture('pasto', { width: 256, height: 256 }, scene, true);
@@ -402,11 +420,15 @@ export function crearCarretera({ Q, letra = () => null }) {
       // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
       const pbr = m.material; toon(pbr);
       pbr.directIntensity = 1.25; pbr.environmentIntensity = 0;
+      // sólo cel shading: nada de reflejos ni brillos de metal
+      pbr.metallic = 0; pbr.roughness = 1; pbr.specularIntensity = 0; pbr.reflectionTexture = null; pbr.clearCoat.isEnabled = false; pbr.sheen.isEnabled = false;
+      if (pbr.metallicTexture) pbr.metallicTexture = null;
+      if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
       if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
       if (pbr.bumpTexture) pbr.bumpTexture.level = .6;
       pbr.backFaceCulling = false;
-      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .02 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
-      m.receiveShadows = false; proyectaSombra(m); alEspejo(m);
+      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .03 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
+      m.receiveShadows = false; proyectaSombra(m);
     }
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
     radioLlanta = A.rueda;
@@ -654,7 +676,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
     // asfalto mojado: más oscuro y con más reflejo
     camMat.diffuseColor = new B.Color3(1, 1, 1).scale(1 - clima.moja * .3);
-    camMat.specularColor = new B.Color3(.08, .08, .1).scale(1 + clima.moja * 6); camMat.specularPower = 40 + clima.moja * 80;
+    camMat.specularColor = new B.Color3(0, 0, 0);
     if (espejo) espejo.level = .08 + clima.moja * .32;
     lluvia.emitRate = clima.lluvia * (Q.sombras ? 2400 : 1200); nieve.emitRate = clima.nieve * 900;
     // polvo y líneas de velocidad
