@@ -33,7 +33,7 @@ const CLIMAS = {
   nieve: { nubes: .9, niebla: .006, lluvia: 0, nieve: 1, gris: .35, moja: .15 }
 };
 export const CLIMAS_RUTA = Object.keys(CLIMAS);
-const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
+const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina'];
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
@@ -69,7 +69,7 @@ function cargarLoaders() {
   if (!loaders) loaders = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'vendor/babylon/babylonjs.loaders.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
   return loaders;
 }
-export function crearCarretera({ Q }) {
+export function crearCarretera({ Q, letra = () => null }) {
   const B = window.BABYLON;
   prepararToon(B);
   const canvas = document.createElement('canvas'); canvas.width = 960; canvas.height = 540;
@@ -124,58 +124,52 @@ export function crearCarretera({ Q }) {
   /* ---------- cielo: degradado, sol, estrellas y nubes de anime ---------- */
   B.Effect.ShadersStore.rutaCieloVertexShader = `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vP;
     void main(){ vP = position; gl_Position = worldViewProjection * vec4(position, 1.); gl_Position.z = gl_Position.w * .9999; }`;
-  B.Effect.ShadersStore.rutaCieloFragmentShader = `precision highp float; varying vec3 vP; uniform vec3 arriba, horizonte, solCol, solDir; uniform float t, nubes, gris, estrellas, nieblaK; uniform vec3 nieblaCol;
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
-    float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * n2(p); p *= 2.03; a *= .5; } return v; }
+  // cielo: las 12 pinturas de cielo de DRPIELZ envuelven el horizonte (en espejo, sin costura);
+  // arriba se funde con el color de su orilla superior. Se cruzan suavemente al cambiar la hora o el clima.
+  B.Effect.ShadersStore.rutaCieloFragmentShader = `precision highp float; varying vec3 vP; uniform sampler2D cieloA, cieloB; uniform float mezcla, nieblaK, alto, rayo; uniform vec3 nieblaCol;
+    vec3 pinta(sampler2D t, vec3 d){
+      float u = atan(d.z, d.x) / 3.14159265 + .5 + .3;             // 0..1 media vuelta (la textura va en espejo)
+      float e = asin(clamp(d.y, -1., 1.)) / 1.5708;
+      float v = clamp(e / alto, 0., 1.);
+      vec3 c = texture2D(t, vec2(u * 2., .012 + v * .975)).rgb;   // v=0 abajo (horizonte), v=1 arriba
+      vec3 cenit = texture2D(t, vec2(u * 2., .988)).rgb;
+      vec3 suelo = texture2D(t, vec2(u * 2., .015)).rgb;
+      c = mix(c, cenit, smoothstep(.8, 1.4, e / alto));
+      return mix(c, suelo * .85, smoothstep(0., -.08, e));
+    }
     void main(){
-      vec3 d = normalize(vP); float y = d.y;
-      vec3 c = mix(horizonte, arriba, smoothstep(-.02, .55, y));
-      c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * .9 + .06, gris * .7);
-      float s = max(dot(d, normalize(solDir)), 0.);
-      c += solCol * (smoothstep(.9985, .9992, s) * 1.6 + pow(s, 40.) * .35);   // disco del sol (borde duro, estilo anime)
-      // nubes en bandas planas (dos tonos, como pintadas)
-      vec2 uv = d.xz / max(y + .12, .05) * .55 + vec2(t * .006, t * .002);
-      float f = fbm(uv * 1.6) * (.6 + .4 * fbm(uv * .4 + 7.));
-      float cub = smoothstep(.62 - nubes * .28, .66 - nubes * .28, f) * smoothstep(-.02, .12, y);
-      float som = smoothstep(.72 - nubes * .26, .76 - nubes * .26, f);
-      vec3 nb = mix(vec3(1.) * (.75 + .25 * solCol), vec3(.72, .76, .88) * (.5 + .5 * solCol), som * .6);
-      nb = mix(nb, vec3(.55, .58, .64), gris * .8);
-      c = mix(c, nb, cub * (1. - estrellas * .6));
-      // estrellas
-      vec2 g = floor(d.xz / max(y, .05) * 90.); float e = step(.996, h(g)) * smoothstep(.05, .3, y) * estrellas * (1. - cub);
-      c += e * (.6 + .4 * sin(t * 3. + h(g) * 20.));
-      c = mix(c, nieblaCol, nieblaK * (1. - smoothstep(-.05, .45, y) * .55));
+      vec3 d = normalize(vP);
+      vec3 c = mix(pinta(cieloA, d), pinta(cieloB, d), mezcla);
+      c += rayo * vec3(.8, .85, 1.);
+      c = mix(c, nieblaCol, nieblaK * (1. - smoothstep(-.05, .45, d.y) * .55));
       gl_FragColor = vec4(c, 1.);
     }`;
   const cielo = B.MeshBuilder.CreateSphere('cielo', { diameter: 1500, segments: 24, sideOrientation: B.Mesh.BACKSIDE }, scene);
-  const cieloMat = new B.ShaderMaterial('cieloMat', scene, { vertex: 'rutaCielo', fragment: 'rutaCielo' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'arriba', 'horizonte', 'solCol', 'solDir', 't', 'nubes', 'gris', 'estrellas', 'nieblaCol', 'nieblaK'] });
+  const cieloMat = new B.ShaderMaterial('cieloMat', scene, { vertex: 'rutaCielo', fragment: 'rutaCielo' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'mezcla', 'nieblaK', 'nieblaCol', 'alto', 'rayo'], samplers: ['cieloA', 'cieloB'] });
   cieloMat.backFaceCulling = false; cieloMat.disableDepthWrite = true; cielo.material = cieloMat; cielo.infiniteDistance = true; cielo.isPickable = false;
-
-  // panorama del fondo: Tokio y su torre al final de la carretera, montañas a los lados
-  const panorama = (n, ancho, alto, x, y, z, ry) => {
-    const p = B.MeshBuilder.CreatePlane('pano-' + n, { width: ancho, height: alto }, scene);
-    const m = new B.StandardMaterial('pm-' + n, scene); m.diffuseTexture = tx(n); m.emissiveTexture = m.diffuseTexture; m.disableLighting = true; m.fogEnabled = false; m.backFaceCulling = false;
-    // la parte de arriba (su cielo pintado) se desvanece en nuestro cielo
-    m.opacityTexture = null; m.alpha = 1;
-    p.material = m; p.position.set(x, y, z); p.rotation.y = ry; p.isPickable = false;
-    return { p, m };
+  const CIELOS = ['dia-sol', 'dia-nubes', 'dia-claro', 'sakura', 'dorado', 'atardecer', 'anochecer', 'noche-luna', 'noche-via-lactea', 'aurora', 'nublado', 'tormenta'];
+  const texCielo = {}; for (const n of CIELOS) { const t = tx('cielo-' + n); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.wrapV = B.Texture.CLAMP_ADDRESSMODE; texCielo[n] = t; }
+  let cieloA = 'dia-sol', cieloB = 'dia-sol', cieloK = 1, rayo = 0;
+  const variante = { dia: elegir(['dia-sol', 'dia-nubes', 'dia-claro', 'sakura']), noche: elegir(['noche-luna', 'noche-via-lactea', 'aurora']) };
+  const cieloPara = (h, cl) => {
+    if (cl === 'lluvia') return 'tormenta';
+    if (cl === 'nublado' || cl === 'niebla' || cl === 'nieve') return h > 6 && h < 19 ? 'nublado' : 'noche-luna';
+    if (h >= 20 || h < 5) return variante.noche;
+    if (h < 6.3) return 'anochecer'; if (h < 8) return 'dorado';
+    if (h < 17) return variante.dia; if (h < 19) return 'atardecer'; return 'anochecer';
   };
-  const fondo = panorama('cielo-tokio', 900, 586, 0, 200, 700, 0);
-  const montesI = panorama('cielo-montes', 900, 265, -650, 70, 300, -Math.PI / 2.3), montesD = panorama('cielo-montes', 900, 265, 650, 70, 300, Math.PI / 2.3);
-  // máscara: el cielo pintado del panorama se funde con el degradado (sólo se ve la tierra)
-  const hacerMascara = (n, a, b) => {
-    const t = new B.DynamicTexture(n, { width: 128, height: 256 }, scene, false), g = t.getContext(), im = g.createImageData(128, 256);
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 128; x++) { const v = clamp((y / 255 - a) / (b - a), 0, 1) * clamp(Math.min(x, 127 - x) / 22, 0, 1); const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = v * 255; im.data[i + 3] = 255; }
-    g.putImageData(im, 0, 0); t.update(); t.getAlphaFromRGB = true; return t;
-  };
-  const mascara = hacerMascara('mascara', .45, .62);
-  for (const f of [fondo, montesI, montesD]) { f.m.opacityTexture = mascara; f.m.opacityTexture.getAlphaFromRGB = true; f.m.alphaMode = B.Engine.ALPHA_COMBINE; f.m.disableDepthWrite = true; f.p.alphaIndex = -10; }
-  mascara.hasAlpha = true;
-  montesI.m.opacityTexture = montesD.m.opacityTexture = hacerMascara('mascara2', .38, .55);
 
+  // horizonte: la ciudad de DRPIELZ (torre de Tokio, rueda de la fortuna, el Fuji) en un anillo alrededor de todo
+  const anillo = B.MeshBuilder.CreateCylinder('anillo', { diameter: 1300, height: 160, tessellation: 64, cap: B.Mesh.NO_CAP, sideOrientation: B.Mesh.BACKSIDE }, scene);
+  const anilloMat = new B.StandardMaterial('anilloMat', scene); anilloMat.diffuseTexture = tx('skyline', true, true); anilloMat.diffuseTexture.wrapU = B.Texture.MIRROR_ADDRESSMODE; anilloMat.diffuseTexture.uScale = 4;
+  anilloMat.useAlphaFromDiffuseTexture = true; anilloMat.transparencyMode = B.Material.MATERIAL_ALPHATEST; anilloMat.alphaCutOff = .35;
+  anilloMat.emissiveColor = new B.Color3(1, 1, 1); anilloMat.disableLighting = true; anilloMat.fogEnabled = false; anilloMat.backFaceCulling = false;
+  anillo.material = anilloMat; anillo.position.y = 60; anillo.isPickable = false; anillo.infiniteDistance = true;
+  // un templo con su torii que aparece de vez en cuando a lo lejos
+  const templo = B.MeshBuilder.CreatePlane('templo', { width: 60, height: 34 }, scene);
+  { const m = new B.StandardMaterial('temploMat', scene); m.diffuseTexture = tx('templo', true); m.useAlphaFromDiffuseTexture = true; m.transparencyMode = B.Material.MATERIAL_ALPHATEST; m.alphaCutOff = .4; m.emissiveColor = new B.Color3(1, 1, 1); m.disableLighting = true; m.backFaceCulling = false; templo.material = m; }
   /* ---------- carretera (una sola tira larga: la textura corre) ---------- */
-  const LARGO = 420, ATRAS = 40, ANCHO = 8;
+  const LARGO = 620, ATRAS = 170, ANCHO = 8;   // también se ve lejos hacia atrás (cámara de frente)
   const camino = B.MeshBuilder.CreateGround('camino', { width: ANCHO, height: LARGO, subdivisionsX: 1, subdivisionsY: 40 }, scene);
   camino.position.z = LARGO / 2 - ATRAS;
   const camMat = toon(new B.StandardMaterial('asfalto', scene));
@@ -296,7 +290,7 @@ export function crearCarretera({ Q }) {
   }
 
   // señales japonesas en su poste (cada ~35 m, a la izquierda o a la derecha)
-  const tiposSenal = [['s-route1', .9, 1.05], ['s-stop', 1, .86], ['s-50', .9, .9], ['s-derecha', .9, .9], ['s-curva', 1, 1.25], ['s-parking', .8, .82], ['s-prohibido', .9, .9], ['s-chevron-rojo', 1.6, .9], ['s-chevron-amarillo', 1.6, .9]];
+  const tiposSenal = [['s-route1', .9, 1.05], ['s-stop', 1, .86], ['s-50', .9, .9], ['s-derecha', .9, .9], ['s-curva', 1, 1.25], ['s-parking', .8, .82], ['s-prohibido', .9, .9], ['s-chevron-rojo', 1.6, .9], ['s-chevron-amarillo', 1.6, .9], ['chevron-izq', 1.7, 1.0], ['chevron-ama', 1.6, 1.0], ['curva-s', .95, .95], ['tokio-flecha', 1.7, 1.15]];
   const tuboPoste = B.MeshBuilder.CreateCylinder('tuboPoste', { diameter: .08, height: 2.6, tessellation: 8 }, scene); tuboPoste.material = metal; tuboPoste.isVisible = false; proyectaSombra(tuboPoste);
   const basesSenal = tiposSenal.map(([n, w, h]) => { const p = B.MeshBuilder.CreatePlane('sn-' + n, { width: w, height: h }, scene); p.material = matRecorte(n, { brillo: .08 }); p.isVisible = false; proyectaSombra(p); return p; });
   for (let i = 0; i < 12; i++) {
@@ -323,6 +317,40 @@ export function crearCarretera({ Q }) {
     reciclar(nodo, 60 + i * 140, n => { const k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k)); n.position.x = k === 0 ? 0 : (Math.random() < .5 ? -1 : 1) * ANCHO / 4; });
   }
 
+  // decorado pintado de DRPIELZ: grupos de árboles y palmeras, edificios, torre de control, cartel RpXtreme,
+  // postes de luz, banderas, flores, rocas, matas y conos. Cada uno mira siempre a la cámara (giro en Y).
+  const tarjeta = (n, w, h) => { const p = B.MeshBuilder.CreatePlane('d-' + n, { width: w, height: h }, scene); p.material = matRecorte(n); p.isVisible = false; p.position.y = h / 2; p.bakeCurrentTransformIntoVertices(); proyectaSombra(p); return p; };
+  const grupoDecor = (lista, n, ubicar) => {
+    const bases = lista.map(([nm, w, h]) => tarjeta(nm, w, h));
+    for (let i = 0; i < n; i++) {
+      const nodo = new B.TransformNode('decor', scene), cl = bases.map(b => { const c = b.clone('dc'); c.isVisible = true; c.parent = nodo; c.billboardMode = B.Mesh.BILLBOARDMODE_Y; c.setEnabled(false); return c; });
+      reciclar(nodo, (i / n) * LARGO - ATRAS + rnd(0, LARGO / n), nd => { const k = Math.floor(Math.random() * cl.length); cl.forEach((c, j) => c.setEnabled(j === k)); ubicar(nd, k); });
+    }
+  };
+  const lado = () => Math.random() < .5 ? -1 : 1;
+  grupoDecor([['palmeras', 15, 8.2], ['arboles-fila', 15, 8.3], ['arbol-alto', 3.4, 8.4], ['arboles-b', 14, 6.6]], 26, (n) => { n.position.x = lado() * rnd(18, 45); const e = rnd(.85, 1.3); n.scaling.setAll(e); });
+  grupoDecor([['edificio', 13, 10.5], ['tienda', 15, 9.2], ['torre-control', 7, 7.9], ['cartel-rpx', 9, 11.5], ['poste-luz', 3, 8], ['farola', 2.6, 7.6]], 14, (n, k) => { n.position.x = lado() * (k >= 3 ? rnd(7.5, 10) : rnd(16, 32)); n.scaling.setAll(rnd(.9, 1.15)); });
+  grupoDecor([['flores-verdes', 3.4, 1.7], ['flores-blancas', 3.6, 1.65], ['flores-rosas', 3.6, 1.65], ['rocas', 3.2, 1.6], ['matas', 3.8, 1.75], ['arbusto-grande', 3, 1.8]], 40, (n) => { n.position.x = lado() * rnd(ANCHO / 2 + 2.2, ANCHO / 2 + 9); n.scaling.setAll(rnd(.7, 1.2)); });
+  grupoDecor([['conos', 1.6, .95], ['barricada', 1.2, .95], ['barriles', 1.5, .95], ['banderas', 3.8, 2.1]], 8, (n, k) => { n.position.x = lado() * (k === 3 ? ANCHO / 2 + 1.9 : ANCHO / 2 + .5); });
+  // puentes sobre la carretera en 3D: paso elevado de concreto y puente peatonal con barandal de malla
+  const puente = (tipo) => {
+    const nodo = new B.TransformNode('puente', scene), partes = [];
+    if (tipo === 'elevado') {
+      const losa = B.MeshBuilder.CreateBox('losa', { width: 40, height: 1.1, depth: 9 }, scene); losa.position.y = 6.6; losa.material = matTex('concreto-lado', 14, 1); partes.push(losa);
+      for (const x of [-9, 9]) for (const z of [-2.5, 2.5]) { const c = B.MeshBuilder.CreateBox('pil', { width: 1.2, height: 6.1, depth: 1.2 }, scene); c.position.set(x, 3.05, z); c.material = matTex('concreto-lado', 1, 2.5); partes.push(c); }
+      for (const z of [-4.3, 4.3]) { const b = B.MeshBuilder.CreateBox('par', { width: 40, height: .7, depth: .25 }, scene); b.position.set(0, 7.5, z); b.material = matTex('concreto-tapa', 14, 1); partes.push(b); }
+    } else {
+      const losa = B.MeshBuilder.CreateBox('losaP', { width: 22, height: .35, depth: 2.6 }, scene); losa.position.y = 5.4; losa.material = matTex('concreto-tapa', 8, 1); partes.push(losa);
+      for (const z of [-1.25, 1.25]) { const r = B.MeshBuilder.CreatePlane('bar', { width: 22, height: 1.2 }, scene); r.position.set(0, 6.15, z); r.material = matTex('malla-rombos', 40, 2.2, true); partes.push(r); const t = B.MeshBuilder.CreateBox('pas', { width: 22, height: .08, depth: .08 }, scene); t.position.set(0, 6.75, z); t.material = metal; partes.push(t); }
+      for (const x of [-7.5, 7.5]) { const c = B.MeshBuilder.CreateBox('pc', { width: .6, height: 5.2, depth: .6 }, scene); c.position.set(x, 2.6, 0); c.material = metal; partes.push(c); }
+      for (const s2 of [-1, 1]) { const e = B.MeshBuilder.CreateBox('esc', { width: 9, height: .3, depth: 2.2 }, scene); e.position.set(s2 * 13.5, 2.7, 0); e.rotation.z = s2 * .55; e.material = matTex('concreto-tapa', 3, 1); partes.push(e); }
+    }
+    const m = B.Mesh.MergeMeshes(partes, true, true, undefined, false, true); m.parent = nodo; proyectaSombra(m); m.receiveShadows = true;
+    return nodo;
+  };
+  reciclar(puente('elevado'), 330); reciclar(puente('peatonal'), 520);
+  templo.position.set(-160, 14, 0); reciclar(templo, 420, n => { n.position.x = lado() * rnd(110, 200); });
+
   // postes de luz (a la izquierda, con su brazo sobre el camino): la cabeza brilla de noche y deja su charco de luz
   const lamparas = [];
   const cabezaMat = new B.StandardMaterial('cabezaLuz', scene); cabezaMat.emissiveColor = C('#fff2c8'); cabezaMat.disableLighting = true;
@@ -332,7 +360,7 @@ export function crearCarretera({ Q }) {
     const c = B.MeshBuilder.CreateCylinder('lc', { diameterTop: .1, diameterBottom: .16, height: 7, tessellation: 8 }, scene); c.material = metal; c.parent = nodo; c.position.y = 3.5; proyectaSombra(c);
     const brazo = B.MeshBuilder.CreateBox('lb', { width: 2.6, height: .1, depth: .1 }, scene); brazo.material = metal; brazo.parent = nodo; brazo.position.set(1.25, 6.95, 0);
     const cab = B.MeshBuilder.CreateBox('lh', { width: .7, height: .12, depth: .3 }, scene); cab.material = cabezaMat; cab.parent = nodo; cab.position.set(2.45, 6.86, 0); alEspejo(cab);
-    const halo = B.MeshBuilder.CreatePlane('lhalo', { size: 2.4 }, scene); halo.material = haloMat; halo.parent = nodo; halo.position.set(2.45, 6.7, 0); halo.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(halo);
+    const halo = B.MeshBuilder.CreatePlane('lhalo', { size: 1.5 }, scene); halo.material = haloMat; halo.parent = nodo; halo.position.set(2.45, 6.8, 0); halo.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(halo);
     const charco = B.MeshBuilder.CreateGround('lch', { width: 7, height: 5 }, scene); charco.material = charcoMat; charco.parent = nodo; charco.position.set(2.2, .03, 0);
     nodo.position.x = -(ANCHO / 2 + 1.4);
     lamparas.push({ nodo, halo, charco, cab }); reciclar(nodo, i * 42 - ATRAS + 20);
@@ -344,16 +372,7 @@ export function crearCarretera({ Q }) {
   const negro = toon(new B.StandardMaterial('negro', scene)); negro.diffuseColor = C('#1a1c22'); negro.specularColor = new B.Color3(.2, .2, .2);
   const vidrio = toon(new B.StandardMaterial('vidrio', scene)); vidrio.diffuseColor = C('#2a3d5a'); vidrio.specularColor = new B.Color3(1, 1, 1); vidrio.specularPower = 90;
   const caja = (n, w, h, d, x, y, z, m) => { const b = B.MeshBuilder.CreateBox(n, { width: w, height: h, depth: d }, scene); b.position.set(x, y, z); b.material = m; b.parent = auto; return b; };
-  const piezasAuto = [
-    caja('chasis', 1.86, .42, 4.3, 0, .55, 0, pintura), caja('cofre', 1.8, .16, 1.3, 0, .82, 1.3, pintura), caja('cabina', 1.5, .5, 1.9, 0, 1.0, -.25, vidrio),
-    caja('techo', 1.42, .08, 1.5, 0, 1.28, -.35, pintura), caja('aleron', 1.7, .06, .36, 0, 1.12, -2.0, negro), caja('defensa', 1.9, .2, .3, 0, .4, 2.13, negro), caja('difusor', 1.8, .2, .3, 0, .4, -2.12, negro)
-  ];
-  piezasAuto[2].scaling.z = 1; // cabina
-  const ruedas = [];
-  for (const [x, z] of [[-.9, 1.35], [.9, 1.35], [-.9, -1.35], [.9, -1.35]]) {
-    const r = B.MeshBuilder.CreateCylinder('rueda', { diameter: .68, height: .3, tessellation: 18 }, scene); r.rotation.z = Math.PI / 2; r.position.set(x, .34, z); r.material = negro; r.parent = auto; ruedas.push(r);
-    const rin = B.MeshBuilder.CreateCylinder('rin', { diameter: .42, height: .31, tessellation: 6 }, scene); rin.rotation.z = Math.PI / 2; rin.position.set(x * 1.002, .34, z); rin.material = metal; rin.parent = auto; ruedas.push(rin);
-  }
+  const piezasAuto = [], ruedas = [];
   // el modelo real: Mazda 2 (de DRPIELZ). Mientras carga se ve el auto provisional
   let autoListo = false;
   const cargarAuto = () => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', 'mazda2.glb', scene)).then(r => {
@@ -377,21 +396,82 @@ export function crearCarretera({ Q }) {
       m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .02 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
       m.receiveShadows = true; proyectaSombra(m); alEspejo(m);
     }
-    piezasAuto.concat(ruedas).forEach(p => p.setEnabled(false));
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
     autoListo = true;
   }).catch(e => console.warn('auto', e));
   let vivo = true, llantas = [];
-  const mallasAuto = auto.getChildMeshes();
-  for (const m of mallasAuto) { m.renderOutline = true; m.outlineWidth = .025; m.outlineColor = new B.Color3(0, 0, 0); proyectaSombra(m); m.receiveShadows = true; alEspejo(m); }
   // luces del auto: faros (resplandor + haz en el piso) y calaveras
   const glow = (n, mat, w, h, x, y, z, bb = true) => { const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.material = mat; p.parent = auto; p.position.set(x, y, z); if (bb) p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(p); return p; };
   const mFaro = matLuz('faro-glow', '#dfe8ff'), mCola = matLuz('cola-glow', '#ff6060'), mHaz = matLuz('charco-blanco', '#cfe0ff'), mEstela = matLuz('estela-roja', '#ff4040');
   // en su lugar sobre el Mazda 2 (medido en el modelo: faros al frente a 2 m del centro, calaveras atrás)
-  const faroI = glow('faroI', mFaro, .72, .32, -.6, .68, 2.08), faroD = glow('faroD', mFaro, .72, .32, .6, .68, 2.08);
-  const colaI = glow('colaI', mCola, .6, .3, -.57, .74, -2.0), colaD = glow('colaD', mCola, .6, .3, .57, .74, -2.0);
+  const faroI = glow('faroI', mFaro, .62, .28, -.6, .68, 2.0, false), faroD = glow('faroD', mFaro, .62, .28, .6, .68, 2.0, false);
+  faroI.rotation.y = faroD.rotation.y = Math.PI;   // miran hacia adelante
+  const colaI = glow('colaI', mCola, .52, .26, -.57, .74, -1.96, false), colaD = glow('colaD', mCola, .52, .26, .57, .74, -1.96, false);
   const haz = B.MeshBuilder.CreateGround('haz', { width: 5, height: 14 }, scene); haz.material = mHaz; haz.parent = auto; haz.position.set(0, .04, 9);
   const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x * .87, .74, -3.5); e.rotation.y = Math.PI / 2; return e; });
+
+  /* ---------- interior del Mazda (manejo a la derecha, como en Japón) ----------
+     tablero, volante que gira, tacómetro y velocímetro que se mueven con la velocidad, pantalla central
+     con la letra de la canción, asientos, palanca, consola y espejo retrovisor. */
+  const cabina = new B.TransformNode('cabina', scene); cabina.parent = auto;
+  const mI = (n, col, esp = .1) => { const m = toon(new B.StandardMaterial('in-' + n, scene)); m.diffuseColor = C(col); m.specularColor = new B.Color3(esp, esp, esp); m.specularPower = 40; m.emissiveColor = C(col).scale(.25); return m; };
+  const plastico = mI('plastico', '#2a2d34', .25), tela = mI('tela', '#3a3e48'), costura = mI('costura', '#6c7280'), cromo = mI('cromo', '#c8ccd4', .8), rojoM = mI('rojo', '#c8102e', .3);
+  const pz = (n, f, mat) => { const m = f(); m.name = n; m.material = mat; m.parent = cabina; m.receiveShadows = true; return m; };
+  const BX = (w, h, d, x, y, z, mat, rx = 0) => { const b = pz('bx', () => B.MeshBuilder.CreateBox('bx', { width: w, height: h, depth: d }, scene), mat); b.position.set(x, y, z); b.rotation.x = rx; return b; };
+  BX(1.42, .22, .42, 0, .92, .62, plastico, -.12);                   // tablero
+  BX(1.36, .06, .5, 0, 1.04, .7, plastico, .18);                     // tapa del tablero
+  BX(.36, .14, .16, .37, 1.06, .48, plastico, -.4);                   // capucha del tablero de instrumentos
+  BX(.22, .42, .5, 0, .62, .25, plastico);                            // consola central
+  BX(.05, .16, .05, 0, .9, .1, cromo).rotation.x = -.3;               // palanca
+  BX(.1, .06, .1, 0, .99, .07, plastico);
+  BX(.22, .05, .07, 0, 1.24, .4, plastico);                           // espejo retrovisor
+  BX(1.42, .05, 1.9, 0, .32, -.2, plastico);                          // piso
+  for (const [x, z] of [[.37, -.15], [-.37, -.15]]) {                  // asientos delanteros (con su franja como en el concepto)
+    BX(.5, .12, .5, x, .52, z, tela); const r = BX(.5, .62, .12, x, .86, z - .27, tela, -.18); BX(.12, .6, .125, x, .86, z - .265, costura).rotation.x = -.18; BX(.3, .16, .1, x, 1.25, z - .34, tela, -.1); r.renderOutline = false;
+  }
+  BX(1.25, .14, .5, 0, .52, -1.0, tela); BX(1.25, .55, .12, 0, .82, -1.27, tela, -.2);   // asiento trasero
+  // volante
+  const volante = new B.TransformNode('volante', scene); volante.parent = cabina; volante.position.set(.37, .98, .36); volante.rotation.x = -1.1;
+  { const aro = B.MeshBuilder.CreateTorus('aro', { diameter: .36, thickness: .035, tessellation: 28 }, scene); aro.material = plastico; aro.parent = volante;
+    const centro = B.MeshBuilder.CreateCylinder('cv', { diameter: .1, height: .05, tessellation: 16 }, scene); centro.material = plastico; centro.parent = volante;
+    for (const a of [0, 2.2, 4.1]) { const r = B.MeshBuilder.CreateBox('rad', { width: .16, height: .025, depth: .03 }, scene); r.material = cromo; r.parent = volante; r.rotation.y = a; r.position.set(Math.cos(a) * .08, 0, -Math.sin(a) * .08); }
+    const col = B.MeshBuilder.CreateCylinder('col', { diameter: .05, height: .3, tessellation: 8 }, scene); col.material = plastico; col.parent = volante; col.position.y = -.17; }
+  // instrumentos (tacómetro y velocímetro) y pantalla central: lienzos que se redibujan
+  const tabTex = new B.DynamicTexture('instrumentos', { width: 512, height: 192 }, scene, true), panTex = new B.DynamicTexture('pantalla', { width: 640, height: 300 }, scene, true);
+  const pantallaMat = (t) => { const m = new B.StandardMaterial('pm' + t.name, scene); m.emissiveTexture = t; m.diffuseColor = new B.Color3(0, 0, 0); m.specularColor = new B.Color3(.3, .3, .3); m.disableLighting = false; m.fogEnabled = false; return m; };
+  const tablero = pz('tab', () => B.MeshBuilder.CreatePlane('tab', { width: .34, height: .13 }, scene), pantallaMat(tabTex)); tablero.position.set(.37, 1.02, .56); tablero.rotation.x = -.15;
+  const pantalla = pz('pan', () => B.MeshBuilder.CreatePlane('pan', { width: .3, height: .14 }, scene), pantallaMat(panTex)); pantalla.position.set(0, 1.14, .62); pantalla.rotation.x = -.2;
+  BX(.33, .17, .02, 0, 1.14, .635, plastico, -.2);   // marco de la pantalla
+  const dibujarInstrumentos = (kmh, rpm) => {
+    const g = tabTex.getContext(); g.fillStyle = '#05070c'; g.fillRect(0, 0, 512, 192);
+    const reloj = (cx, val, max, txt, marcas) => {
+      g.lineWidth = 4; g.strokeStyle = '#3a4252'; g.beginPath(); g.arc(cx, 100, 78, Math.PI * .8, Math.PI * 2.2); g.stroke();
+      g.strokeStyle = '#d8e4ff'; g.lineWidth = 2; for (let i = 0; i <= marcas; i++) { const a = Math.PI * .8 + i / marcas * Math.PI * 1.4; g.beginPath(); g.moveTo(cx + Math.cos(a) * 66, 100 + Math.sin(a) * 66); g.lineTo(cx + Math.cos(a) * 78, 100 + Math.sin(a) * 78); g.stroke(); }
+      const a = Math.PI * .8 + Math.min(1, val / max) * Math.PI * 1.4; g.strokeStyle = '#ff3040'; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, 100); g.lineTo(cx + Math.cos(a) * 70, 100 + Math.sin(a) * 70); g.stroke();
+      g.fillStyle = '#ffffff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText(txt, cx, 150);
+    };
+    reloj(110, rpm, 8, Math.round(rpm * 1000) + '', 8); reloj(400, kmh, 260, Math.round(kmh) + '', 13);
+    g.fillStyle = '#7ab0ff'; g.font = 'bold 22px sans-serif'; g.fillText('km/h', 400, 182); g.fillText('rpm', 110, 182);
+    g.fillStyle = '#ff3040'; g.font = 'italic bold 26px sans-serif'; g.fillText('MAZDA 2', 256, 60); tabTex.update();
+  };
+  let letraUlt = '?';
+  const dibujarPantalla = (l, t) => {
+    const g = panTex.getContext(), W = 640, H = 300;
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0a1a3a'); gr.addColorStop(1, '#02060f'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1d6fe8'; g.fillRect(0, 0, W, 34); g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'left'; g.fillText('RpXtreme · Letra', 14, 25);
+    const hora = new Date(); g.textAlign = 'right'; g.fillText(String(hora.getHours()).padStart(2, '0') + ':' + String(hora.getMinutes()).padStart(2, '0'), W - 14, 25);
+    g.textAlign = 'center';
+    const partir = (txt, max) => { const pal = String(txt || '').split(/\s+/), lineas = []; let a = ''; for (const p of pal) { const prueba = a ? a + ' ' + p : p; if (g.measureText(prueba).width > max && a) { lineas.push(a); a = p; } else a = prueba; } if (a) lineas.push(a); return lineas.slice(0, 3); };
+    if (l && l.txt) {
+      g.font = 'bold 40px sans-serif'; g.fillStyle = '#ffffff'; const ls = partir(l.txt, W - 50); ls.forEach((x, i) => g.fillText(x, W / 2, 110 + i * 46 - (ls.length - 1) * 20));
+      g.font = '26px sans-serif'; g.fillStyle = '#7ab0ff'; if (l.sig) g.fillText(partir(l.sig, W - 60)[0] || '', W / 2, H - 30);
+    } else {
+      g.font = 'bold 32px sans-serif'; g.fillStyle = '#ffffff'; g.fillText('♪  Sin letra para esta canción', W / 2, 140);
+      g.font = '24px sans-serif'; g.fillStyle = '#7ab0ff'; g.fillText('Ruta Xtreme · Mazda 2', W / 2, 190);
+    }
+    panTex.update();
+  };
+  cabina.getChildMeshes().forEach(m => { alEspejo(m); });
 
   /* ---------- clima: lluvia y nieve (partículas que siguen a la cámara) ---------- */
   const gota = new B.DynamicTexture('gota', { width: 8, height: 64 }, scene, false);
@@ -463,7 +543,7 @@ export function crearCarretera({ Q }) {
   const pref = () => { try { const s = window.setting; return { hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
   let hora = 17.2, climaAct = 'despejado', climaSig = 'despejado', mezcla = 1, climaT = rnd(70, 140);
   const clima = { ...CLIMAS.despejado };
-  let vel = 25, dist = 0, toma = 'persecucion', enToma = 0, durToma = 8, tUlt = 0, sacude = 0, ladoCam = 1, lineaCentro = 'blanca', tramoCentro = 120;
+  let this_tc = 0, cuadroI = 0, vel = 25, dist = 0, toma = 'persecucion', enToma = 0, durToma = 8, tUlt = 0, sacude = 0, ladoCam = 1, lineaCentro = 'blanca', tramoCentro = 120;
   const _c = new B.Color3(), colA = new B.Color3(), colB = new B.Color3();
   const enHora = h => {
     let i = 0; while (i < HORAS.length - 2 && HORAS[i + 1][0] <= h) i++;
@@ -489,7 +569,11 @@ export function crearCarretera({ Q }) {
     tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
     // ruedas giran y el auto vibra con el bajo
     for (const r of ruedas) r.rotation.x += paso / .34;
-    for (const l of llantas) l.rotation.z += paso / .317;   // las llantas del Mazda giran según la velocidad
+    for (const l of llantas) l.rotation.z += paso / .317;
+    volante.rotation.z = Math.sin(t * .7) * .06 + Math.sin(t * 2.3) * .015;
+    if ((cuadroI = (cuadroI || 0) + 1) % 3 === 0) dibujarInstrumentos(vel * 3.6, 1.2 + (vel % 22) / 22 * 4 + (au.level || 0) * 1.6);
+    const l = letra(), clave = l ? l.txt + '|' + l.sig : '';
+    if (clave !== letraUlt) { letraUlt = clave; dibujarPantalla(l, t); }   // las llantas del Mazda giran según la velocidad
     auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
     auto.rotation.z = Math.sin(t * 1.3) * .006; auto.rotation.x = -(au.bass || 0) * .012;
     // hora del día
@@ -512,15 +596,19 @@ export function crearCarretera({ Q }) {
     const noche = clamp(H.faroles, 0, 1), oscuro = clamp(1 - H.solK / .9, 0, 1);
     // cielo
     const gris = new B.Color3(.55, .58, .64).scale(.4 + H.solK * .5);
-    cieloMat.setColor3('arriba', B.Color3.Lerp(H.arriba, gris, clima.gris * .8)); cieloMat.setColor3('horizonte', B.Color3.Lerp(H.horizonte, gris, clima.gris * .7));
-    cieloMat.setColor3('solCol', H.sol.scale(1 - clima.gris * .8)); cieloMat.setVector3('solDir', solDir); cieloMat.setFloat('t', t);
-    cieloMat.setFloat('nubes', clima.nubes); cieloMat.setFloat('gris', clima.gris); cieloMat.setFloat('estrellas', oscuro * (1 - clima.gris));
     scene.fogColor = B.Color3.Lerp(H.niebla, gris, clima.gris * .6); scene.fogDensity = clima.niebla;
     // fondo pintado: se oscurece y se pinta del color de la hora
     const tinte = B.Color3.Lerp(new B.Color3(1, 1, 1), H.horizonte, .35).scale(.35 + H.solK * .55 * nub + .1);
     const kn = clamp(clima.niebla * 260, 0, 1);
-    for (const f of [fondo, montesI, montesD]) f.m.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor || H.niebla, kn); 
-    fondo.p.visibility = montesI.p.visibility = montesD.p.visibility = 1 - kn;
+    anilloMat.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor, kn * .8); anillo.visibility = 1 - kn * .9;
+    templo.material.emissiveColor = tinte;
+    // cielo pintado según la hora y el clima (se cruzan en unos segundos)
+    const quiero = cieloPara(hora, climaSig);
+    if (quiero !== cieloB) { cieloA = cieloK > .5 ? cieloB : cieloA; cieloB = quiero; cieloK = 0; }
+    { const ah = performance.now(); cieloK = Math.min(1, cieloK + Math.min(.5, (ah - (this_tc || ah)) / 1000) / 3); this_tc = ah; }   // 3 s de tiempo real
+    if (climaSig === 'lluvia' && Math.random() < dt * .08) rayo = 1;   // relámpago
+    rayo = Math.max(0, rayo - dt * 4);
+    cieloMat.setTexture('cieloA', texCielo[cieloA]); cieloMat.setTexture('cieloB', texCielo[cieloB]); cieloMat.setFloat('mezcla', suave(cieloK)); cieloMat.setFloat('alto', .42); cieloMat.setFloat('rayo', rayo * .35);
     cieloMat.setColor3('nieblaCol', scene.fogColor); cieloMat.setFloat('nieblaK', kn);
     scene.clearColor = new B.Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
     // de noche: faroles, faros del auto y su haz
@@ -558,6 +646,8 @@ export function crearCarretera({ Q }) {
       case 'aerea': pos.set(s * 4, 14 - Math.min(5, k * .4), -10 + k * .8); mira.set(0, 0, 6); fov = .8; break;
       case 'paso': { const z = 40 - k * vel; pos.set(s * 6.5, 1.4, z > -30 ? z : -30); mira.set(0, .8, 0); fov = .7; if (z < -25) ponerToma('persecucion'); break; }   // cámara a la orilla: el auto pasa zumbando
       case 'capo': pos.set(0, 1.25, .6); mira.set(0, 1.05, 20); fov = 1.05; break;
+      case 'interior': pos.set(.37, 1.17, -.32 + Math.sin(t * 9) * .004); mira.set(.25 + Math.sin(t * .2) * .4, 1.05, 12); fov = 1.15; break;   // desde el asiento del conductor
+      case 'cabina': pos.set(-.02, 1.3, -.42); mira.set(.18, 1.04, .62); fov = 1.0; break;   // sobre el hombro: tablero, volante y la pantalla con la letra
       case 'giro': { const a = k * .35 * s; pos.set(Math.sin(a) * 7, 1.6 + Math.sin(k * .4) * .6, Math.cos(a) * 7); mira.set(0, .7, 0); fov = .8; break; }
     }
     pos.x += (Math.random() - .5) * sh; pos.y += (Math.random() - .5) * sh;
@@ -576,7 +666,7 @@ export function crearCarretera({ Q }) {
     set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _hora(h) { hora = h; }, get _hora() { return hora; },
     set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
-    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: engine._drawCalls ? engine._drawCalls.current : 0, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, vel: Math.round(vel * 3.6) }; },
+    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: engine._drawCalls ? engine._drawCalls.current : 0, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
     get _autoListo() { return autoListo; },
     dispose() { vivo = false; try { scene.dispose(); engine.dispose(); } catch (e) {} }
   };

@@ -189,7 +189,7 @@ const ESCENAS = {
   },
   /* ---------- Ruta Xtreme: primera escena nativa de Babylon.js (carretera.js) ---------- */
   ruta() {
-    const r = crearCarretera({ Q: CALIDAD[calidad] });
+    const r = crearCarretera({ Q: CALIDAD[calidad], letra: () => letraAct });
     r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();   // la escena de Three queda vacía: dibuja Babylon
     return r;
   }
