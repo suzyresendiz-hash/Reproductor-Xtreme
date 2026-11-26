@@ -1,0 +1,535 @@
+/* =============================================================================
+   Ruta Xtreme · primer visualizador hecho directamente en Babylon.js (Claudengine 3.0)
+   Estilo anime (cel shading): luz en dos o tres tonos, contornos negros y texturas
+   pintadas a mano (las de DRPIELZ). Un auto recorre una carretera recta e infinita:
+   asfalto con sus marcas, guardarrieles, muros, mallas, señales japonesas, árboles,
+   postes de luz y, al fondo, Tokio con su torre. Ciclo de día y noche, clima (despejado,
+   nublado, lluvia, niebla, nieve), reflejos suaves en el asfalto y luces del auto.
+   La música marca la velocidad, los golpes de cámara y los destellos.
+   El mundo se mueve hacia el auto (el auto se queda en el origen): así los números
+   nunca crecen y nada tiembla aunque la canción dure horas.
+============================================================================= */
+const TX = n => 'texturas/carretera/' + n + '.webp';
+const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), suave = k => k * k * (3 - 2 * k);
+const rnd = (a, b) => a + Math.random() * (b - a), elegir = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- horas del día: colores del cielo, del sol y del ambiente ---------- */
+const HORAS = [
+  // hora, cielo arriba, horizonte, sol (color, fuerza), ambiente (cielo, suelo, fuerza), niebla, faroles
+  [0, '#0a1030', '#1b2a5a', '#6f84c8', .18, '#3a4c8c', '#10162c', .38, '#141d3e', 1],
+  [5, '#1c2458', '#d98a7a', '#ff9a6a', .45, '#6a6aa8', '#2a2438', .45, '#7a6a8a', 1],
+  [6.5, '#3c78d8', '#ffc08a', '#ffc58a', .95, '#9ab8e8', '#4a4a3a', .6, '#c8b8b0', 0],
+  [9, '#2f6fe0', '#a8d4ff', '#fff3dc', 1.25, '#bcd8ff', '#5a6a40', .72, '#b8d4f0', 0],
+  [15, '#2b66d8', '#9ccaff', '#fff0d0', 1.2, '#b8d4ff', '#5a6a40', .7, '#b0ccec', 0],
+  [18, '#3a54b8', '#ff9a5a', '#ff8a4a', .85, '#a890c0', '#4a3a3a', .55, '#d89a80', 1],
+  [19.5, '#1a2060', '#7a4a8a', '#a070c0', .35, '#5a5a9a', '#1a1a2a', .42, '#4a3a6a', 1],
+  [24, '#0a1030', '#1b2a5a', '#6f84c8', .18, '#3a4c8c', '#10162c', .38, '#141d3e', 1]
+];
+const CLIMAS = {
+  despejado: { nubes: .25, niebla: .0016, lluvia: 0, nieve: 0, gris: 0, moja: 0 },
+  nublado: { nubes: .85, niebla: .0028, lluvia: 0, nieve: 0, gris: .45, moja: 0 },
+  lluvia: { nubes: 1, niebla: .0042, lluvia: 1, nieve: 0, gris: .62, moja: 1 },
+  niebla: { nubes: .7, niebla: .018, lluvia: 0, nieve: 0, gris: .5, moja: .25 },
+  nieve: { nubes: .9, niebla: .006, lluvia: 0, nieve: 1, gris: .35, moja: .15 }
+};
+export const CLIMAS_RUTA = Object.keys(CLIMAS);
+const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
+export const TOMAS_RUTA = TOMAS;
+
+/* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
+let Toon = null;
+function prepararToon(B) {
+  if (Toon) return;
+  Toon = class extends B.MaterialPluginBase {
+    constructor(material) { super(material, 'Toon', 200, { TOON: false }); this._enable(true); }
+    prepareDefines(defines) { defines.TOON = true; }
+    getClassName() { return 'Toon'; }
+    getUniforms() { return { ubo: [{ name: 'toonI', size: 1, type: 'float' }], fragment: 'uniform float toonI;' }; }
+    bindForSubMesh(ubo) { ubo.updateFloat('toonI', Toon.I); }
+    getCustomCode(tipo) {
+      if (tipo !== 'fragment') return null;
+      return {
+        CUSTOM_FRAGMENT_DEFINITIONS: `vec3 toonR(vec3 c){ float m = max(max(c.r, c.g), c.b); if (m < 1e-5) return c; float k = m / max(toonI, .05);
+          float q = smoothstep(.05, .09, k) * .45 + smoothstep(.38, .44, k) * .55 + smoothstep(1.05, 1.15, k) * .12;
+          // rayas de sombra: líneas diagonales sólo en la parte de medio tono / sombra
+          float raya = step(.55, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.)) * (1. - smoothstep(.36, .42, k)) * smoothstep(.0, .06, k);
+          q *= 1. - raya * .18;
+          return c / m * q * max(toonI, .05); }`,
+        '!diffuseBase\\+=info\\.diffuse\\*shadow;': 'diffuseBase+=toonR(info.diffuse*shadow);',
+        '!specularBase\\+=info\\.specular\\*shadow;': '{ float sm = max(max(info.specular.r, info.specular.g), info.specular.b); specularBase += info.specular / max(sm, 1e-4) * smoothstep(.45, .5, sm) * shadow * .7; }'
+      };
+    }
+  };
+  Toon.I = 1;
+}
+
+let loaders = null;
+function cargarLoaders() {
+  if (window.BABYLON && BABYLON.SceneLoader && BABYLON.SceneLoader.IsPluginForExtensionAvailable && BABYLON.SceneLoader.IsPluginForExtensionAvailable('.glb')) return Promise.resolve();
+  if (!loaders) loaders = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'vendor/babylon/babylonjs.loaders.min.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  return loaders;
+}
+export function crearCarretera({ Q }) {
+  const B = window.BABYLON;
+  prepararToon(B);
+  const canvas = document.createElement('canvas'); canvas.width = 960; canvas.height = 540;
+  const engine = new B.Engine(canvas, !!Q.bloom, { preserveDrawingBuffer: true, stencil: true, powerPreference: 'high-performance' }, false);
+  const scene = new B.Scene(engine);
+  scene.skipPointerMovePicking = true; scene.autoClear = true; scene.ambientColor = new B.Color3(0, 0, 0);
+  scene.fogMode = B.Scene.FOGMODE_EXP2;
+  const C = h => B.Color3.FromHexString(h);
+  const toon = m => { new Toon(m); return m; };
+
+  /* ---------- cámara y luces ---------- */
+  const cam = new B.FreeCamera('cam', new B.Vector3(0, 2.2, -7), scene); cam.minZ = .1; cam.maxZ = 2000; cam.fov = .9; cam.inputs.clear();
+  const sol = new B.DirectionalLight('sol', new B.Vector3(-.4, -1, .3), scene);
+  const amb = new B.HemisphericLight('amb', new B.Vector3(0, 1, 0), scene);
+  const faros = new B.SpotLight('faros', new B.Vector3(0, .8, 2.2), new B.Vector3(0, -.12, 1), 1.1, 6, scene); faros.range = 60;
+  let sombras = null;
+  if (Q.sombras) {
+    sombras = new B.ShadowGenerator(Math.min(2048, Q.sombras), sol);
+    sombras.usePercentageCloserFiltering = true; sombras.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+    sombras.bias = .0015; sombras.normalBias = .02; sombras.transparencyShadow = false;
+    sol.autoUpdateExtends = false; sol.shadowMinZ = 1; sol.shadowMaxZ = 120;
+    sol.orthoLeft = -26; sol.orthoRight = 26; sol.orthoTop = 26; sol.orthoBottom = -26;
+  }
+  const proyectaSombra = m => { if (sombras) sombras.addShadowCaster(m, false); };
+
+  /* ---------- texturas ---------- */
+  const texs = {};
+  const tx = (n, alfa = false, rep = false) => {
+    if (texs[n]) return texs[n];
+    const t = new B.Texture(TX(n), scene, false, true, B.Texture.TRILINEAR_SAMPLINGMODE);
+    t.hasAlpha = alfa; t.anisotropicFilteringLevel = 8;
+    if (rep) { t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE; } else { t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE; }
+    return texs[n] = t;
+  };
+  // material de "recorte" (árboles, señales, muros con orilla irregular): textura con transparencia, luz toon
+  const matRecorte = (n, extra = {}) => {
+    const m = toon(new B.StandardMaterial('m-' + n, scene));
+    m.diffuseTexture = tx(n, true, !!extra.rep); m.useAlphaFromDiffuseTexture = true;
+    m.transparencyMode = B.Material.MATERIAL_ALPHATEST; m.alphaCutOff = .45;
+    m.specularColor = new B.Color3(0, 0, 0); m.backFaceCulling = false; m.twoSidedLighting = true;
+    const e = extra.brillo ?? .16; m.emissiveColor = new B.Color3(e, e, e); m.emissiveTexture = null;
+    return m;
+  };
+  // luces pintadas (faros, destellos, charcos de luz): se suman a la imagen
+  const matLuz = (n, color = '#ffffff') => {
+    const m = new B.StandardMaterial('l-' + n, scene);
+    m.emissiveTexture = tx('l-' + n).clone(); { const c = C(color); m.emissiveTexture.level = Math.max(c.r, c.g, c.b) * 1.3; } m.emissiveColor = new B.Color3(0, 0, 0); m.disableLighting = true; m.diffuseColor = new B.Color3(0, 0, 0); m.specularColor = new B.Color3(0, 0, 0);
+    m.alphaMode = B.Engine.ALPHA_ADD; m.alpha = .999; m.backFaceCulling = false; m.disableDepthWrite = true; m.fogEnabled = false;
+    return m;
+  };
+
+  /* ---------- cielo: degradado, sol, estrellas y nubes de anime ---------- */
+  B.Effect.ShadersStore.rutaCieloVertexShader = `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vP;
+    void main(){ vP = position; gl_Position = worldViewProjection * vec4(position, 1.); gl_Position.z = gl_Position.w * .9999; }`;
+  B.Effect.ShadersStore.rutaCieloFragmentShader = `precision highp float; varying vec3 vP; uniform vec3 arriba, horizonte, solCol, solDir; uniform float t, nubes, gris, estrellas, nieblaK; uniform vec3 nieblaCol;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * n2(p); p *= 2.03; a *= .5; } return v; }
+    void main(){
+      vec3 d = normalize(vP); float y = d.y;
+      vec3 c = mix(horizonte, arriba, smoothstep(-.02, .55, y));
+      c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * .9 + .06, gris * .7);
+      float s = max(dot(d, normalize(solDir)), 0.);
+      c += solCol * (smoothstep(.9985, .9992, s) * 1.6 + pow(s, 40.) * .35);   // disco del sol (borde duro, estilo anime)
+      // nubes en bandas planas (dos tonos, como pintadas)
+      vec2 uv = d.xz / max(y + .12, .05) * .55 + vec2(t * .006, t * .002);
+      float f = fbm(uv * 1.6) * (.6 + .4 * fbm(uv * .4 + 7.));
+      float cub = smoothstep(.62 - nubes * .28, .66 - nubes * .28, f) * smoothstep(-.02, .12, y);
+      float som = smoothstep(.72 - nubes * .26, .76 - nubes * .26, f);
+      vec3 nb = mix(vec3(1.) * (.75 + .25 * solCol), vec3(.72, .76, .88) * (.5 + .5 * solCol), som * .6);
+      nb = mix(nb, vec3(.55, .58, .64), gris * .8);
+      c = mix(c, nb, cub * (1. - estrellas * .6));
+      // estrellas
+      vec2 g = floor(d.xz / max(y, .05) * 90.); float e = step(.996, h(g)) * smoothstep(.05, .3, y) * estrellas * (1. - cub);
+      c += e * (.6 + .4 * sin(t * 3. + h(g) * 20.));
+      c = mix(c, nieblaCol, nieblaK * (1. - smoothstep(-.05, .45, y) * .55));
+      gl_FragColor = vec4(c, 1.);
+    }`;
+  const cielo = B.MeshBuilder.CreateSphere('cielo', { diameter: 1500, segments: 24, sideOrientation: B.Mesh.BACKSIDE }, scene);
+  const cieloMat = new B.ShaderMaterial('cieloMat', scene, { vertex: 'rutaCielo', fragment: 'rutaCielo' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'arriba', 'horizonte', 'solCol', 'solDir', 't', 'nubes', 'gris', 'estrellas', 'nieblaCol', 'nieblaK'] });
+  cieloMat.backFaceCulling = false; cieloMat.disableDepthWrite = true; cielo.material = cieloMat; cielo.infiniteDistance = true; cielo.isPickable = false;
+
+  // panorama del fondo: Tokio y su torre al final de la carretera, montañas a los lados
+  const panorama = (n, ancho, alto, x, y, z, ry) => {
+    const p = B.MeshBuilder.CreatePlane('pano-' + n, { width: ancho, height: alto }, scene);
+    const m = new B.StandardMaterial('pm-' + n, scene); m.diffuseTexture = tx(n); m.emissiveTexture = m.diffuseTexture; m.disableLighting = true; m.fogEnabled = false; m.backFaceCulling = false;
+    // la parte de arriba (su cielo pintado) se desvanece en nuestro cielo
+    m.opacityTexture = null; m.alpha = 1;
+    p.material = m; p.position.set(x, y, z); p.rotation.y = ry; p.isPickable = false;
+    return { p, m };
+  };
+  const fondo = panorama('cielo-tokio', 900, 586, 0, 200, 700, 0);
+  const montesI = panorama('cielo-montes', 900, 265, -650, 70, 300, -Math.PI / 2.3), montesD = panorama('cielo-montes', 900, 265, 650, 70, 300, Math.PI / 2.3);
+  // máscara: el cielo pintado del panorama se funde con el degradado (sólo se ve la tierra)
+  const hacerMascara = (n, a, b) => {
+    const t = new B.DynamicTexture(n, { width: 128, height: 256 }, scene, false), g = t.getContext(), im = g.createImageData(128, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 128; x++) { const v = clamp((y / 255 - a) / (b - a), 0, 1) * clamp(Math.min(x, 127 - x) / 22, 0, 1); const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = v * 255; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); t.update(); t.getAlphaFromRGB = true; return t;
+  };
+  const mascara = hacerMascara('mascara', .45, .62);
+  for (const f of [fondo, montesI, montesD]) { f.m.opacityTexture = mascara; f.m.opacityTexture.getAlphaFromRGB = true; f.m.alphaMode = B.Engine.ALPHA_COMBINE; f.m.disableDepthWrite = true; f.p.alphaIndex = -10; }
+  mascara.hasAlpha = true;
+  montesI.m.opacityTexture = montesD.m.opacityTexture = hacerMascara('mascara2', .38, .55);
+
+  /* ---------- carretera (una sola tira larga: la textura corre) ---------- */
+  const LARGO = 420, ATRAS = 40, ANCHO = 8;
+  const camino = B.MeshBuilder.CreateGround('camino', { width: ANCHO, height: LARGO, subdivisionsX: 1, subdivisionsY: 40 }, scene);
+  camino.position.z = LARGO / 2 - ATRAS;
+  const camMat = toon(new B.StandardMaterial('asfalto', scene));
+  const texCamino = { blanca: tx('camino-blanca', false, true), amarilla: tx('camino-amarilla', false, true) };
+  for (const t of Object.values(texCamino)) { t.vScale = LARGO / ANCHO; }
+  camMat.diffuseTexture = texCamino.blanca; camMat.specularColor = new B.Color3(.08, .08, .1); camMat.specularPower = 40;
+  camino.material = camMat; camino.receiveShadows = true;
+  // reflejos suaves del asfalto (más fuertes con lluvia): espejo sólo de lo brillante
+  let espejo = null;
+  if (Q.sombras >= 2048) {
+    espejo = new B.MirrorTexture('espejo', { ratio: .35 }, scene, true);
+    espejo.mirrorPlane = new B.Plane(0, -1, 0, 0); espejo.level = .12; espejo.adaptiveBlurKernel = 24;
+    camMat.reflectionTexture = espejo;
+  }
+  const alEspejo = m => { if (espejo) espejo.renderList.push(m); };
+  // pasto a los lados (verde de anime con manchas), corre igual que el camino
+  const texPasto = new B.DynamicTexture('pasto', { width: 256, height: 256 }, scene, true);
+  { const g = texPasto.getContext(); g.fillStyle = '#4f9a3a'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) { const v = Math.random(); g.fillStyle = v < .5 ? '#3f8530' : v < .85 ? '#5daa44' : '#6fbc52'; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 7, 2 + Math.random() * 3); }
+    texPasto.update(); texPasto.wrapU = texPasto.wrapV = B.Texture.WRAP_ADDRESSMODE; }
+  const pastoMat = toon(new B.StandardMaterial('pastoMat', scene)); pastoMat.diffuseTexture = texPasto; pastoMat.specularColor = new B.Color3(0, 0, 0);
+  const pastos = [-1, 1].map(s => {
+    const p = B.MeshBuilder.CreateGround('pasto' + s, { width: 300, height: LARGO }, scene);
+    p.position.set(s * (ANCHO / 2 + .9 + 150), -.03, LARGO / 2 - ATRAS); p.material = pastoMat; p.receiveShadows = true; return p;
+  });
+  texPasto.uScale = 300 / 6; texPasto.vScale = LARGO / 6;
+  // acotamiento de concreto entre el asfalto y el pasto
+  const orillaMat = toon(new B.StandardMaterial('orilla', scene)); orillaMat.diffuseColor = C('#9a9a98'); orillaMat.specularColor = new B.Color3(0, 0, 0);
+  for (const s of [-1, 1]) { const o = B.MeshBuilder.CreateBox('orilla' + s, { width: 1, height: .12, depth: LARGO }, scene); o.position.set(s * (ANCHO / 2 + .5), .04, LARGO / 2 - ATRAS); o.material = orillaMat; o.receiveShadows = true; }
+
+  /* ---------- objetos que se reciclan a lo largo del camino ---------- */
+  const mundo = new B.TransformNode('mundo', scene);   // todo lo que "pasa" junto al auto
+  const piezas = [];   // { n: nodo, z, largo, al reciclar }
+  const reciclar = (nodo, z, renovar) => { nodo.parent = mundo; nodo.position.z = z; piezas.push({ nodo, renovar }); if (renovar) renovar(nodo, true); };
+  // tramos de orilla de 6 m: guardarriel, muro de concreto, muro rojo/blanco o malla (cambia cada ~60 m)
+  const TRAMO = 6, N_TRAMOS = Math.ceil(LARGO / TRAMO);
+  const tiposOrilla = {
+    guardarriel: { tex: 'guardarriel', alto: 1.0, y: .5 },
+    concreto: { tex: 'muro-concreto', alto: 1.5, y: .75 },
+    rojo: { tex: 'muro-rojo', alto: 1.2, y: .6 },
+    malla: { tex: 'malla', alto: 2.4, y: 1.2 }
+  };
+  const basesOrilla = {};
+  for (const [k, d] of Object.entries(tiposOrilla)) {
+    const p = B.MeshBuilder.CreatePlane('o-' + k, { width: TRAMO + .02, height: d.alto }, scene);
+    p.material = matRecorte(d.tex); p.isVisible = false; basesOrilla[k] = p; proyectaSombra(p);
+  }
+  const estiloLado = { '-1': 'guardarriel', '1': 'guardarriel' }, cambioLado = { '-1': 0, '1': 0 };
+  for (const s of [-1, 1]) for (let i = 0; i < N_TRAMOS; i++) {
+    const nodo = new B.TransformNode('tramo', scene); nodo.position.x = s * (ANCHO / 2 + 1.05);
+    const inst = {}; for (const [k, b] of Object.entries(basesOrilla)) { const c = b.createInstance('t-' + k); c.parent = nodo; c.rotation.y = s * Math.PI / 2; c.position.y = tiposOrilla[k].y; inst[k] = c; }
+    reciclar(nodo, i * TRAMO - ATRAS + TRAMO / 2, n => {
+      cambioLado[s] -= 1;
+      if (cambioLado[s] <= 0) { estiloLado[s] = elegir(['guardarriel', 'guardarriel', 'concreto', 'rojo', 'malla']); cambioLado[s] = 6 + Math.floor(Math.random() * 10); }
+      for (const [k, c] of Object.entries(inst)) c.setEnabled(k === estiloLado[s]);
+    });
+  }
+  // postes delineadores con su reflejante, cada 12 m
+  const posteBase = B.MeshBuilder.CreatePlane('poste', { width: .14, height: 1.1 }, scene); posteBase.material = matRecorte('s-poste', { brillo: .15 }); posteBase.billboardMode = B.Mesh.BILLBOARDMODE_Y; posteBase.isVisible = false;
+  for (const s of [-1, 1]) for (let i = 0; i < LARGO / 12; i++) { const p = posteBase.createInstance('p'); p.position.set(s * (ANCHO / 2 + .45), .55, 0); reciclar(p, i * 12 - ATRAS + (s > 0 ? 6 : 0)); }
+
+  // árboles pintados: dos planos en cruz (se ven bien desde cualquier lado), en grupos detrás de la orilla
+  const tiposArbol = [['arbol-1', 7, 6.8], ['pino', 6.5, 8.5], ['arbustos', 6, 4.2], ['bambu', 3.6, 6.4]];
+  const basesArbol = tiposArbol.map(([n, w, h]) => {
+    const a = B.MeshBuilder.CreatePlane('a-' + n, { width: w, height: h }, scene), b = B.MeshBuilder.CreatePlane('b-' + n, { width: w, height: h }, scene);
+    b.rotation.y = Math.PI / 2; const m = B.Mesh.MergeMeshes([a, b], true); m.material = matRecorte(n); m.isVisible = false; m.position.y = h / 2; m.bakeCurrentTransformIntoVertices(); proyectaSombra(m); return m;
+  });
+  for (let i = 0; i < 120; i++) {
+    const s = i % 2 ? 1 : -1, nodo = new B.TransformNode('arboles', scene), insts = basesArbol.map(b => { const c = b.createInstance('ar'); c.parent = nodo; return c; });
+    reciclar(nodo, (i / 120) * LARGO - ATRAS, n => {
+      const k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k));
+      n.position.x = s * rnd(ANCHO / 2 + 5.5, ANCHO / 2 + 30); n.rotation.y = rnd(0, 6.28); const e = rnd(.75, 1.3); n.scaling.set(e, e * rnd(.9, 1.15), e);
+    });
+  }
+
+  // señales japonesas en su poste (cada ~35 m, a la izquierda o a la derecha)
+  const tiposSenal = [['s-route1', .9, 1.05], ['s-stop', 1, .86], ['s-50', .9, .9], ['s-derecha', .9, .9], ['s-curva', 1, 1.25], ['s-parking', .8, .82], ['s-prohibido', .9, .9], ['s-chevron-rojo', 1.6, .9], ['s-chevron-amarillo', 1.6, .9]];
+  const metal = toon(new B.StandardMaterial('metal', scene)); metal.diffuseColor = C('#b8bcc4'); metal.specularColor = new B.Color3(.6, .6, .6); metal.specularPower = 24;
+  const tuboPoste = B.MeshBuilder.CreateCylinder('tuboPoste', { diameter: .08, height: 2.6, tessellation: 8 }, scene); tuboPoste.material = metal; tuboPoste.isVisible = false; proyectaSombra(tuboPoste);
+  const basesSenal = tiposSenal.map(([n, w, h]) => { const p = B.MeshBuilder.CreatePlane('sn-' + n, { width: w, height: h }, scene); p.material = matRecorte(n, { brillo: .08 }); p.isVisible = false; proyectaSombra(p); return p; });
+  for (let i = 0; i < 12; i++) {
+    const nodo = new B.TransformNode('senal', scene), tubo = tuboPoste.createInstance('tp'); tubo.parent = nodo; tubo.position.y = 1.3;
+    const insts = basesSenal.map(b => { const c = b.createInstance('sn'); c.parent = nodo; c.position.set(0, 2.35, -.05); c.rotation.y = Math.PI; return c; });
+    reciclar(nodo, i * 35 - ATRAS + 10, n => {
+      const s = Math.random() < .5 ? -1 : 1, k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k));
+      n.position.x = s * (ANCHO / 2 + 1.7);
+    });
+  }
+  // pórtico con el letrero azul "Tokio / Yokohama" sobre el camino, cada ~220 m
+  const portico = new B.TransformNode('portico', scene);
+  { const vigaMat = metal;
+    for (const s of [-1, 1]) { const c = B.MeshBuilder.CreateCylinder('pc', { diameter: .22, height: 6.4, tessellation: 10 }, scene); c.material = vigaMat; c.parent = portico; c.position.set(s * 5.6, 3.2, 0); proyectaSombra(c); }
+    const v = B.MeshBuilder.CreateBox('pv', { width: 11.6, height: .25, depth: .25 }, scene); v.material = vigaMat; v.parent = portico; v.position.y = 6.2; proyectaSombra(v);
+    const l = B.MeshBuilder.CreatePlane('pl', { width: 4.6, height: 2.35 }, scene); l.material = matRecorte('s-tokio', { brillo: .12 }); l.parent = portico; l.position.set(1.6, 5, -.2); l.rotation.y = Math.PI; proyectaSombra(l);
+    const r = B.MeshBuilder.CreatePlane('pr', { width: 1.5, height: 1.75 }, scene); r.material = matRecorte('s-route1', { brillo: .12 }); r.parent = portico; r.position.set(-2.1, 5.1, -.2); r.rotation.y = Math.PI; }
+  reciclar(portico, 180);
+
+  // marcas pintadas en el asfalto: cebra, flechas (calcomanías sobre el camino)
+  const marcas = ['asf-cebra', 'asf-flecha', 'asf-vuelta'].map(n => { const p = B.MeshBuilder.CreateGround('mk-' + n, { width: n === 'asf-cebra' ? ANCHO : ANCHO / 2.2, height: n === 'asf-cebra' ? 5 : 3.6 }, scene); const m = toon(new B.StandardMaterial('mm' + n, scene)); m.diffuseTexture = tx(n); m.specularColor = new B.Color3(.05, .05, .05); m.zOffset = -2; p.material = m; p.receiveShadows = true; p.isVisible = false; return p; });
+  for (let i = 0; i < 3; i++) {
+    const nodo = new B.TransformNode('marca', scene), insts = marcas.map(b => { const c = b.createInstance('mk'); c.parent = nodo; c.position.y = .012; return c; });
+    reciclar(nodo, 60 + i * 140, n => { const k = Math.floor(Math.random() * insts.length); insts.forEach((c, j) => c.setEnabled(j === k)); n.position.x = k === 0 ? 0 : (Math.random() < .5 ? -1 : 1) * ANCHO / 4; });
+  }
+
+  // postes de luz (a la izquierda, con su brazo sobre el camino): la cabeza brilla de noche y deja su charco de luz
+  const lamparas = [];
+  const cabezaMat = new B.StandardMaterial('cabezaLuz', scene); cabezaMat.emissiveColor = C('#fff2c8'); cabezaMat.disableLighting = true;
+  const charcoMat = matLuz('charco-ambar', '#ffd8a0'), haloMat = matLuz('punto-calido', '#ffe8c0');
+  for (let i = 0; i < 10; i++) {
+    const nodo = new B.TransformNode('lampara', scene);
+    const c = B.MeshBuilder.CreateCylinder('lc', { diameterTop: .1, diameterBottom: .16, height: 7, tessellation: 8 }, scene); c.material = metal; c.parent = nodo; c.position.y = 3.5; proyectaSombra(c);
+    const brazo = B.MeshBuilder.CreateBox('lb', { width: 2.6, height: .1, depth: .1 }, scene); brazo.material = metal; brazo.parent = nodo; brazo.position.set(1.25, 6.95, 0);
+    const cab = B.MeshBuilder.CreateBox('lh', { width: .7, height: .12, depth: .3 }, scene); cab.material = cabezaMat; cab.parent = nodo; cab.position.set(2.45, 6.86, 0); alEspejo(cab);
+    const halo = B.MeshBuilder.CreatePlane('lhalo', { size: 2.4 }, scene); halo.material = haloMat; halo.parent = nodo; halo.position.set(2.45, 6.7, 0); halo.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(halo);
+    const charco = B.MeshBuilder.CreateGround('lch', { width: 7, height: 5 }, scene); charco.material = charcoMat; charco.parent = nodo; charco.position.set(2.2, .03, 0);
+    nodo.position.x = -(ANCHO / 2 + 1.4);
+    lamparas.push({ nodo, halo, charco, cab }); reciclar(nodo, i * 42 - ATRAS + 20);
+  }
+
+  /* ---------- el auto (provisional, hasta que llegue el modelo de DRPIELZ) ---------- */
+  const auto = new B.TransformNode('auto', scene);
+  const pintura = toon(new B.StandardMaterial('pintura', scene)); pintura.diffuseColor = C('#1d6fe8'); pintura.specularColor = new B.Color3(.9, .9, .9); pintura.specularPower = 64;
+  const negro = toon(new B.StandardMaterial('negro', scene)); negro.diffuseColor = C('#1a1c22'); negro.specularColor = new B.Color3(.2, .2, .2);
+  const vidrio = toon(new B.StandardMaterial('vidrio', scene)); vidrio.diffuseColor = C('#2a3d5a'); vidrio.specularColor = new B.Color3(1, 1, 1); vidrio.specularPower = 90;
+  const caja = (n, w, h, d, x, y, z, m) => { const b = B.MeshBuilder.CreateBox(n, { width: w, height: h, depth: d }, scene); b.position.set(x, y, z); b.material = m; b.parent = auto; return b; };
+  const piezasAuto = [
+    caja('chasis', 1.86, .42, 4.3, 0, .55, 0, pintura), caja('cofre', 1.8, .16, 1.3, 0, .82, 1.3, pintura), caja('cabina', 1.5, .5, 1.9, 0, 1.0, -.25, vidrio),
+    caja('techo', 1.42, .08, 1.5, 0, 1.28, -.35, pintura), caja('aleron', 1.7, .06, .36, 0, 1.12, -2.0, negro), caja('defensa', 1.9, .2, .3, 0, .4, 2.13, negro), caja('difusor', 1.8, .2, .3, 0, .4, -2.12, negro)
+  ];
+  piezasAuto[2].scaling.z = 1; // cabina
+  const ruedas = [];
+  for (const [x, z] of [[-.9, 1.35], [.9, 1.35], [-.9, -1.35], [.9, -1.35]]) {
+    const r = B.MeshBuilder.CreateCylinder('rueda', { diameter: .68, height: .3, tessellation: 18 }, scene); r.rotation.z = Math.PI / 2; r.position.set(x, .34, z); r.material = negro; r.parent = auto; ruedas.push(r);
+    const rin = B.MeshBuilder.CreateCylinder('rin', { diameter: .42, height: .31, tessellation: 6 }, scene); rin.rotation.z = Math.PI / 2; rin.position.set(x * 1.002, .34, z); rin.material = metal; rin.parent = auto; ruedas.push(rin);
+  }
+  // el modelo real: Mazda 2 (de DRPIELZ). Mientras carga se ve el auto provisional
+  let autoListo = false;
+  const cargarAuto = () => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', 'mazda2.glb', scene)).then(r => {
+    if (vivo === false) return;
+    const raiz = r.meshes[0], mallas = r.meshes.filter(m => m.getTotalVertices() > 0);
+    const cont = new B.TransformNode('mazda', scene); raiz.parent = cont;
+    cont.rotation.y = -Math.PI / 2;   // el modelo mira hacia -x; el auto avanza hacia +z
+    cont.computeWorldMatrix(true); mallas.forEach(m => m.computeWorldMatrix(true));
+    let mn = new B.Vector3(1e9, 1e9, 1e9), mx = mn.scale(-1);
+    for (const m of mallas) { const b = m.getHierarchyBoundingVectors(true); mn = B.Vector3.Minimize(mn, b.min); mx = B.Vector3.Maximize(mx, b.max); }
+    const k = 4.32 / Math.max(mx.x - mn.x, mx.z - mn.z);
+    cont.scaling.setAll(k); cont.position.set(-(mn.x + mx.x) / 2 * k, -mn.y * k, -(mn.z + mx.z) / 2 * k);
+    cont.parent = auto;
+    for (const m of mallas) {
+      // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
+      const pbr = m.material; toon(pbr);
+      pbr.directIntensity = 1.25; pbr.environmentIntensity = 0;
+      if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
+      if (pbr.bumpTexture) pbr.bumpTexture.level = .6;
+      pbr.backFaceCulling = false;
+      m.renderOutline = true; m.outlineWidth = .012 / cont.scaling.x / (raiz.scaling.x || 1); m.outlineColor = new B.Color3(.02, .02, .05);
+      m.receiveShadows = true; proyectaSombra(m); alEspejo(m);
+    }
+    piezasAuto.concat(ruedas).forEach(p => p.setEnabled(false)); autoListo = true;
+  }).catch(e => console.warn('auto', e));
+  let vivo = true;
+  const mallasAuto = auto.getChildMeshes();
+  for (const m of mallasAuto) { m.renderOutline = true; m.outlineWidth = .025; m.outlineColor = new B.Color3(0, 0, 0); proyectaSombra(m); m.receiveShadows = true; alEspejo(m); }
+  // luces del auto: faros (resplandor + haz en el piso) y calaveras
+  const glow = (n, mat, w, h, x, y, z, bb = true) => { const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.material = mat; p.parent = auto; p.position.set(x, y, z); if (bb) p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(p); return p; };
+  const mFaro = matLuz('faro-glow', '#dfe8ff'), mCola = matLuz('cola-glow', '#ff6060'), mHaz = matLuz('charco-blanco', '#cfe0ff'), mEstela = matLuz('estela-roja', '#ff4040');
+  const faroI = glow('faroI', mFaro, 1.1, .5, -.62, .7, 2.2), faroD = glow('faroD', mFaro, 1.1, .5, .62, .7, 2.2);
+  const colaI = glow('colaI', mCola, .9, .45, -.66, .72, -2.18), colaD = glow('colaD', mCola, .9, .45, .66, .72, -2.18);
+  const haz = B.MeshBuilder.CreateGround('haz', { width: 5, height: 14 }, scene); haz.material = mHaz; haz.parent = auto; haz.position.set(0, .04, 9);
+  const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x, .72, -3.7); e.rotation.y = Math.PI / 2; return e; });
+
+  /* ---------- clima: lluvia y nieve (partículas que siguen a la cámara) ---------- */
+  const gota = new B.DynamicTexture('gota', { width: 8, height: 64 }, scene, false);
+  { const g = gota.getContext(), gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(220,235,255,.9)'); g.fillStyle = gr; g.fillRect(2, 0, 4, 64); gota.update(); gota.hasAlpha = true; }
+  const copo = new B.DynamicTexture('copo', { width: 32, height: 32 }, scene, false);
+  { const g = copo.getContext(), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); copo.update(); copo.hasAlpha = true; }
+  const emisor = new B.TransformNode('emisor', scene);
+  const lluvia = new B.ParticleSystem('lluvia', Q.sombras ? 5000 : 2000, scene);
+  lluvia.particleTexture = gota; lluvia.emitter = emisor; lluvia.minEmitBox = new B.Vector3(-14, 10, 3); lluvia.maxEmitBox = new B.Vector3(14, 12, 30);
+  lluvia.direction1 = new B.Vector3(-.5, -30, -14); lluvia.direction2 = new B.Vector3(.5, -34, -16); lluvia.minSize = .025; lluvia.maxSize = .04; lluvia.minScaleY = 6; lluvia.maxScaleY = 10;
+  lluvia.startPositionFunction = (wm, out) => {   // nada de gotas pegadas al lente
+    let x, y, z; do { x = rnd(-14, 14); y = rnd(8, 12); z = rnd(-8, 34); } while (Math.abs(x) < 2.2 && Math.abs(z) < 4);
+    B.Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, wm, out);
+  };
+  lluvia.minLifeTime = .35; lluvia.maxLifeTime = .5; lluvia.emitRate = 0; lluvia.billboardMode = B.ParticleSystem.BILLBOARDMODE_STRETCHED; lluvia.color1 = new B.Color4(.8, .85, 1, .55); lluvia.color2 = new B.Color4(.7, .8, 1, .4); lluvia.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; lluvia.start();
+  const nieve = new B.ParticleSystem('nieve', 2500, scene);
+  nieve.particleTexture = copo; nieve.emitter = emisor; nieve.minEmitBox = new B.Vector3(-18, 8, -4); nieve.maxEmitBox = new B.Vector3(18, 14, 40);
+  nieve.direction1 = new B.Vector3(-1, -3, -12); nieve.direction2 = new B.Vector3(1, -4.5, -16); nieve.minSize = .06; nieve.maxSize = .16; nieve.minLifeTime = 1.6; nieve.maxLifeTime = 2.6; nieve.emitRate = 0; nieve.color1 = new B.Color4(1, 1, 1, .9); nieve.color2 = new B.Color4(.9, .95, 1, .7); nieve.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; nieve.start();
+  // salpicadura de las llantas con lluvia y nubecitas de polvo con los golpes fuertes
+  const polvoMat = matRecorte('polvo'); polvoMat.disableLighting = true; polvoMat.diffuseColor = new B.Color3(0, 0, 0); polvoMat.emissiveTexture = polvoMat.diffuseTexture; polvoMat.emissiveColor = new B.Color3(0, 0, 0); polvoMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND; polvoMat.disableDepthWrite = true;
+  const polvos = Array.from({ length: 6 }, () => { const p = B.MeshBuilder.CreatePlane('polvo', { width: 3, height: 1.15 }, scene); p.material = polvoMat; p.billboardMode = B.Mesh.BILLBOARDMODE_Y; p.setEnabled(false); return { p, vida: 0 }; });
+  let iPolvo = 0;
+  const soplo = () => { const s = polvos[iPolvo++ % polvos.length]; s.vida = 1; s.p.setEnabled(true); s.p.position.set(rnd(-1, 1), .5, -2.6); s.p.scaling.setAll(.6); };
+
+  // líneas de velocidad (manga) pegadas a la cámara, con los golpes de la música
+  const lineasMat = matLuz('rayas-azules', '#cfe0ff'); lineasMat.alpha = .999;
+  const lineas = [-1, 1].map(s => { const p = B.MeshBuilder.CreatePlane('lineas', { width: 3.4, height: 1.6 }, scene); p.material = lineasMat; p.parent = cam; p.position.set(s * 1.6, s * -.05, 2.2); p.rotation.y = s * .9; p.visibility = 0; return p; });
+
+  /* ---------- tinta de anime: contornos en todo lo que se ve + color plano ---------- */
+  let gbr = null, tinta = null;
+  if (Q.sombras) try {
+    gbr = scene.enableGeometryBufferRenderer(.75);
+    B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float fuerza;
+      float pr(vec2 o){ return texture2D(profTex, vUV + o * px).r; }
+      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px).rgb; }
+      void main(){
+        vec3 c = texture2D(textureSampler, vUV).rgb;
+        float d = pr(vec2(0.)), e = 0.;
+        if (d > 0.) {
+          float dd = abs(pr(vec2(1, 0)) - pr(vec2(-1, 0))) + abs(pr(vec2(0, 1)) - pr(vec2(0, -1)));
+          e = smoothstep(.06, .14, dd / max(d, .5) * 6.);                    // salto de profundidad: silueta
+          vec3 n0 = nr(vec2(0.));
+          float dn = (1. - dot(n0, nr(vec2(1, 0)))) + (1. - dot(n0, nr(vec2(0, 1))));
+          e = max(e, smoothstep(.55, .85, dn) * (1. - smoothstep(40., 120., d)));   // quiebre de forma (sólo de cerca)
+        }
+        // color de anime: un poco más vivo y en tonos planos
+        float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.12);
+        vec3 p = floor(c * 10. + .5) / 10.; c = mix(c, p, .35);
+        gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
+      }`;
+    tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+    const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE);
+    tinta.onApply = ef => { const g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .85); };
+  } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
+
+  /* ---------- efectos de imagen ---------- */
+  let fx = null;
+  try {
+    fx = new B.DefaultRenderingPipeline('ruta', true, scene, [cam]);
+    fx.samples = Q.sombras >= 2048 ? 4 : 1; fx.fxaaEnabled = !(Q.sombras >= 2048);
+    fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .82; fx.bloomWeight = .55; fx.bloomKernel = 48; fx.bloomScale = .5;
+    fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.12; fx.imageProcessing.exposure = 1;
+    fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.6; fx.imageProcessing.vignetteColor = new B.Color4(0, 0, .05, 0);
+  } catch (e) { fx = null; }
+
+  cargarAuto();
+  /* ---------- estado ---------- */
+  const pref = () => { try { const s = window.setting; return { hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
+  let hora = 17.2, climaAct = 'despejado', climaSig = 'despejado', mezcla = 1, climaT = rnd(70, 140);
+  const clima = { ...CLIMAS.despejado };
+  let vel = 25, dist = 0, toma = 'persecucion', enToma = 0, durToma = 8, tUlt = 0, sacude = 0, ladoCam = 1, lineaCentro = 'blanca', tramoCentro = 120;
+  const _c = new B.Color3(), colA = new B.Color3(), colB = new B.Color3();
+  const enHora = h => {
+    let i = 0; while (i < HORAS.length - 2 && HORAS[i + 1][0] <= h) i++;
+    const a = HORAS[i], b = HORAS[i + 1], k = suave(clamp((h - a[0]) / (b[0] - a[0]), 0, 1));
+    const col = j => C(a[j]).scale(1 - k).add(C(b[j]).scale(k)), num = j => lerp(a[j], b[j], k);
+    return { arriba: col(1), horizonte: col(2), sol: col(3), solK: num(4), cielo: col(5), suelo: col(6), ambK: num(7), niebla: col(8), faroles: num(9) };
+  };
+  function ponerToma(k) { toma = k; enToma = 0; durToma = rnd(6, 11); ladoCam = Math.random() < .5 ? -1 : 1; }
+
+  function update(dt, au, t) {
+    const P = pref();
+    // velocidad: la marca la música (80 a 240 km/h), con empujón en los golpes
+    const meta = 22 + (au.level || 0) * 42 + (au.bass || 0) * 8;
+    vel += (meta - vel) * Math.min(1, dt * .8);
+    if (au.beat && (au.bass || 0) > .55) { sacude = Math.min(1, sacude + .5); if (Math.random() < .35) soplo(); }
+    sacude = Math.max(0, sacude - dt * 2.2);
+    const paso = vel * dt; dist += paso;
+    // el mundo corre hacia atrás; lo que queda detrás de la cámara vuelve a aparecer al frente
+    for (const p of piezas) { p.nodo.position.z -= paso; if (p.nodo.position.z < -ATRAS) { p.nodo.position.z += LARGO; if (p.renovar) p.renovar(p.nodo, false); } }
+    for (const t2 of Object.values(texCamino)) t2.vOffset = (t2.vOffset + paso / ANCHO) % 1;
+    texPasto.vOffset = (texPasto.vOffset + paso / 6) % 1;
+    // línea central: blanca discontinua o doble amarilla, por tramos
+    tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
+    // ruedas giran y el auto vibra con el bajo
+    for (const r of ruedas) r.rotation.x += paso / .34;
+    auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
+    auto.rotation.z = Math.sin(t * 1.3) * .006; auto.rotation.x = -(au.bass || 0) * .012;
+    // hora del día
+    if (P.hora === 'ciclo') hora = (hora + dt * 24 / 240) % 24;              // un día cada 4 minutos
+    else if (P.hora === 'real') { const d = new Date(); hora = d.getHours() + d.getMinutes() / 60; }
+    else hora = +P.hora;
+    const H = enHora(hora);
+    // clima (cambia solo cada uno o dos minutos, o el que elijas)
+    if (P.clima !== 'auto') { if (climaSig !== P.clima) { climaAct = climaSig; climaSig = P.clima; mezcla = 0; } }
+    else { climaT -= dt; if (climaT <= 0) { climaT = rnd(70, 150); climaAct = climaSig; climaSig = elegir(['despejado', 'despejado', 'nublado', 'lluvia', 'niebla', 'nieve', 'despejado']); mezcla = 0; } }
+    mezcla = Math.min(1, mezcla + dt / 6);
+    for (const k of Object.keys(clima)) clima[k] = lerp(CLIMAS[climaAct][k], CLIMAS[climaSig][k], suave(mezcla));
+    // luces del día
+    const nub = 1 - clima.gris * .55;
+    const solAng = (hora - 6) / 12 * Math.PI, solY = Math.sin(solAng), solDir = new B.Vector3(Math.cos(solAng) * .7, Math.max(.12, solY), .45).normalize();
+    sol.direction = solDir.scale(-1); sol.position = solDir.scale(60);
+    sol.diffuse = H.sol; sol.intensity = H.solK * nub; sol.specular = H.sol;
+    amb.diffuse = H.cielo; amb.groundColor = H.suelo; amb.intensity = H.ambK * (.9 + clima.gris * .25);
+    Toon.I = sol.intensity + .0001;
+    const noche = clamp(H.faroles, 0, 1), oscuro = clamp(1 - H.solK / .9, 0, 1);
+    // cielo
+    const gris = new B.Color3(.55, .58, .64).scale(.4 + H.solK * .5);
+    cieloMat.setColor3('arriba', B.Color3.Lerp(H.arriba, gris, clima.gris * .8)); cieloMat.setColor3('horizonte', B.Color3.Lerp(H.horizonte, gris, clima.gris * .7));
+    cieloMat.setColor3('solCol', H.sol.scale(1 - clima.gris * .8)); cieloMat.setVector3('solDir', solDir); cieloMat.setFloat('t', t);
+    cieloMat.setFloat('nubes', clima.nubes); cieloMat.setFloat('gris', clima.gris); cieloMat.setFloat('estrellas', oscuro * (1 - clima.gris));
+    scene.fogColor = B.Color3.Lerp(H.niebla, gris, clima.gris * .6); scene.fogDensity = clima.niebla;
+    // fondo pintado: se oscurece y se pinta del color de la hora
+    const tinte = B.Color3.Lerp(new B.Color3(1, 1, 1), H.horizonte, .35).scale(.35 + H.solK * .55 * nub + .1);
+    const kn = clamp(clima.niebla * 260, 0, 1);
+    for (const f of [fondo, montesI, montesD]) f.m.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor || H.niebla, kn); 
+    fondo.p.visibility = montesI.p.visibility = montesD.p.visibility = 1 - kn;
+    cieloMat.setColor3('nieblaCol', scene.fogColor); cieloMat.setFloat('nieblaK', kn);
+    scene.clearColor = new B.Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
+    // de noche: faroles, faros del auto y su haz
+    for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; l.cab.material.emissiveColor = C('#fff2c8').scale(.25 + noche * .9); }
+    faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
+    faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
+    colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
+    // asfalto mojado: más oscuro y con más reflejo
+    camMat.diffuseColor = new B.Color3(1, 1, 1).scale(1 - clima.moja * .3);
+    camMat.specularColor = new B.Color3(.08, .08, .1).scale(1 + clima.moja * 6); camMat.specularPower = 40 + clima.moja * 80;
+    if (espejo) espejo.level = .08 + clima.moja * .32;
+    lluvia.emitRate = clima.lluvia * (Q.sombras ? 4500 : 1800); nieve.emitRate = clima.nieve * 900;
+    // polvo y líneas de velocidad
+    for (const s of polvos) if (s.vida > 0) { s.vida -= dt * 1.4; s.p.position.z -= dt * vel * .4; s.p.scaling.setAll(.5 + (1 - s.vida) * .7); s.p.visibility = Math.max(0, s.vida) * (1 - clima.moja * .6); if (s.vida <= 0) s.p.setEnabled(false); }
+    const kVel = clamp((vel - 32) / 30, 0, 1);
+    lineas.forEach(l => { l.visibility = Math.min(.9, kVel * .45 + sacude * .5); });
+    lineasMat.emissiveTexture.uOffset = (lineasMat.emissiveTexture.uOffset + dt * (1 + vel / 20)) % 1;
+    // cámaras
+    enToma += dt;
+    if (P.toma !== 'auto' && toma !== P.toma) ponerToma(P.toma);
+    else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) ponerToma(elegir(TOMAS.filter(k => k !== toma)));
+    camara(dt, t, au);
+    if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
+    tUlt = t;
+  }
+  const mira = new B.Vector3(), pos = new B.Vector3();
+  function camara(dt, t, au) {
+    const k = enToma, s = ladoCam, sh = sacude * .05;
+    let fov = .9;
+    switch (toma) {
+      case 'persecucion': pos.set(Math.sin(t * .3) * .6, 2.1 + Math.sin(t * .5) * .15, -7.2); mira.set(0, 1, 4); break;
+      case 'lateral': pos.set(s * 3.7, 1.1, -1 + Math.sin(k * .25) * 2); mira.set(0, .8, .2); fov = .75; break;
+      case 'frente': pos.set(s * .9, .55, 7.5 - Math.min(2, k * .15)); mira.set(0, .8, 0); fov = .7; break;
+      case 'rueda': pos.set(s * 1.55, .32, 2.6); mira.set(s * .6, .35, -2); fov = 1.05; break;
+      case 'aerea': pos.set(s * 4, 14 - Math.min(5, k * .4), -10 + k * .8); mira.set(0, 0, 6); fov = .8; break;
+      case 'paso': { const z = 40 - k * vel; pos.set(s * 6.5, 1.4, z > -30 ? z : -30); mira.set(0, .8, 0); fov = .7; if (z < -25) ponerToma('persecucion'); break; }   // cámara a la orilla: el auto pasa zumbando
+      case 'capo': pos.set(0, 1.25, .6); mira.set(0, 1.05, 20); fov = 1.05; break;
+      case 'giro': { const a = k * .35 * s; pos.set(Math.sin(a) * 7, 1.6 + Math.sin(k * .4) * .6, Math.cos(a) * 7); mira.set(0, .7, 0); fov = .8; break; }
+    }
+    pos.x += (Math.random() - .5) * sh; pos.y += (Math.random() - .5) * sh;
+    cam.position.copyFrom(pos); cam.setTarget(mira); cam.fov = fov - sacude * .04;
+    emisor.position.copyFrom(cam.position);
+  }
+
+  function dibujar(w, h) {
+    if (canvas.width !== w || canvas.height !== h) engine.setSize(w, h, true);
+    scene.render();
+    return canvas;
+  }
+  return {
+    nativo: true, motor: 'babylon', ao: null,
+    update, dibujar,
+    set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
+    set _hora(h) { hora = h; }, get _hora() { return hora; },
+    set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
+    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: engine._drawCalls ? engine._drawCalls.current : 0, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, vel: Math.round(vel * 3.6) }; },
+    get _autoListo() { return autoListo; },
+    dispose() { vivo = false; try { scene.dispose(); engine.dispose(); } catch (e) {} }
+  };
+}

@@ -24,6 +24,8 @@ import { LenteShader } from './efectos.js';
 import { MUNDOS, ORDEN_MUNDOS } from './mundos.js';
 import { CLIMAS } from './clima.js';
 import { cargarBabylon, babylonListo, Puente, registrarShaders } from './babylon/puente.js';
+import { crearCarretera } from './carretera.js';
+const NATIVAS = ['ruta'];   // escenas hechas directamente en Babylon.js
 
 /* Claudengine 3.0: Babylon.js dibuja las escenas que ya pasaron al motor nuevo (las demás siguen con Three.js).
    La opción "motor" en Configuración permite volver al motor clásico para comparar. */
@@ -49,7 +51,7 @@ const Q_ALTER = { escala: 1, max: 854, bloom: false, msaa: 0, densidad: .2, seg:
 let motorAlter = false;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
-const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)' };
+const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' };
 let paseoPref = { mapa: 'auto', clima: 'auto', hora: 'auto' };
 const ORDEN = Object.keys(NOMBRES);
 
@@ -184,6 +186,12 @@ const ESCENAS = {
   /* ---------- Rally 64: circuito de montaña al estilo de consola de 64 bits (rally.js) ---------- */
   rally(c) {
     return crearRally({ c, Q: CALIDAD[calidad], sprite, renderer, brillo });
+  },
+  /* ---------- Ruta Xtreme: primera escena nativa de Babylon.js (carretera.js) ---------- */
+  ruta() {
+    const r = crearCarretera({ Q: CALIDAD[calidad] });
+    r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();   // la escena de Three queda vacía: dibuja Babylon
+    return r;
   }
 };
 
@@ -274,6 +282,7 @@ window.Scenes = {
     const r = asegurarRenderer(); if (!r) return null;
     if (cols && cols.join() !== colores.join()) { colores = cols.slice(); if (actual && actual.setColores) actual.setColores(colores); else if (actual) cambiar(nombreActual); }
     revisarMotor(nombre);
+    if (NATIVAS.includes(nombre) && !babylonListo()) { pedirBabylon(); return null; }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
     // resolución interna: calidad elegida x ajuste automático según la fluidez
     const Q = CALIDAD[calidad], ahora = performance.now(), paso = ahora - ultimoT; ultimoT = ahora;
@@ -290,6 +299,7 @@ window.Scenes = {
     if (actual && actual.maxAncho) k = Math.min(k, actual.maxAncho / w);   // look de consola: menos pixeles, suavizados al estirarse
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
     const conBabylon = usaBabylon(nombre);
+    if (actual.nativo) { if (puente) soltarPuente(); const dt = Math.min(.05, reloj.getDelta()); actual.update(dt, audio, reloj.elapsedTime); ClaEngine.ocultarMedidor(); return actual.dibujar(w, h); }
     if (!conBabylon && puente) soltarPuente();   // la escena ya no usa Babylon: se libera su memoria
     if (!conBabylon && (r.domElement.width !== w || r.domElement.height !== h)) { r.setSize(w, h, false); if (composer) composer.setSize(w, h); }
     actual.cam.aspect = w / h; actual.cam.updateProjectionMatrix();
@@ -339,7 +349,7 @@ window.Scenes = {
   _prueba() { return actual && actual._prueba && actual._prueba(); },
   _agua(n) { if (actual) actual._nivelAgua = n; },
   _sem(i, d) { if (actual && actual._saltarSem) actual._saltarSem(i, d); },
-  _info() { if (puente && usaBabylon(nombreActual)) return Object.assign({ motor: 'Babylon.js ' + BABYLON.Engine.Version, w: puente.canvas.width, h: puente.canvas.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }, puente.info()); const i = renderer.info.render; return { motor: 'Three.js', despejados: actual && actual._despejados, medidas: actual && actual._medidas, agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
+  _info() { if (actual && actual.nativo) return actual._info(); if (puente && usaBabylon(nombreActual)) return Object.assign({ motor: 'Babylon.js ' + BABYLON.Engine.Version, w: puente.canvas.width, h: puente.canvas.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }, puente.info()); const i = renderer.info.render; return { motor: 'Three.js', despejados: actual && actual._despejados, medidas: actual && actual._medidas, agua: actual && actual._agua, llamadas: i.calls, triangulos: i.triangles, w: renderer.domElement.width, h: renderer.domElement.height, escala: escalaDin, ms: +mediaMs.toFixed(1) }; },
   _mundo(n, cl) { if (actual && actual.irMundo) actual.irMundo(n, cl); },
   get clima() { return actual && actual.clima; },
   get carrera() { return actual && actual.carrera ? actual.carrera : null; },
@@ -386,6 +396,7 @@ window.Scenes = {
     await new Promise(r => setTimeout(r, 30));
     const r = asegurarRenderer(); if (!r) return false;
     revisarMotor(nombre);
+    if (NATIVAS.includes(nombre)) { paso(70, 'Encendiendo Babylon.js…'); await pedirBabylon(); if (!babylonListo()) return false; }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
     paso(85, 'Preparando luces y efectos…'); await new Promise(r => setTimeout(r, 30));
     if (nombre === 'tubo') { aplicarPendiente(); if (mundo && MUNDOS[mundo] && actual.mundoClave !== mundo && actual.irMundo) irA(mundo, pista.clima); revisarRearmar(); }
