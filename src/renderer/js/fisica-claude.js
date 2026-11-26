@@ -31,6 +31,7 @@ export const AUTOS_FISICA = {
 export class PhysicsEnginebyClaude {
   constructor(pista, auto = 'mazda2') {
     this.P = pista; this.nombre = 'PhysicsEnginebyClaude';
+    this.ritmo = 1; this.estilo = 1;   // ritmo: multiplica la velocidad buscada (el rival la usa para no despegarse); estilo: qué tan cruzado derrapa
     this.ponerAuto(auto, false);
     this.reiniciar(0);
   }
@@ -99,6 +100,7 @@ export class PhysicsEnginebyClaude {
     for (let d = 0; d < ver; d += 2) { const k = P.k[P.idx(Math.floor(this.s + d))]; if (Math.abs(k) > Math.abs(kMax)) { kMax = k; sMax = d; } }
     let vObj = 99;
     for (let d = 0; d < Math.max(30, V * 2.6); d += 2) vObj = Math.min(vObj, P.vmax[P.idx(Math.floor(this.s + d))] + d * .08);
+    vObj *= this.ritmo;
     const kAqui = this.m.k;
 
     /* ---- piloto: modo de derrape ---- */
@@ -118,7 +120,7 @@ export class PhysicsEnginebyClaude {
     }
     // ángulo buscado: más cruzado en curvas más cerradas; entra un poco antes del vértice
     const vf = clamp((V - 6) / 5, 0, 1);
-    const mag = clamp(.22 + (Math.abs(kMax) - .02) * 6.5, .22, .6) * vf;
+    const mag = clamp(.22 + (Math.abs(kMax) - .02) * 6.5, .22, .6) * vf * this.estilo;
     const objetivo = (this.modo === 'entra' || this.modo === 'derrapa') ? -this.ladoD * mag : 0;
     this.betaObj += (objetivo - this.betaObj) * Math.min(1, h * (this.modo === 'sale' ? 2 : 5));
     // entrada: freno de mano en horquillas (la cola se suelta de golpe), contramaniobra en las demás

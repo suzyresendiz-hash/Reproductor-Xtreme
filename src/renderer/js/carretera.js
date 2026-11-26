@@ -40,8 +40,8 @@ export const CLIMAS_RUTA = Object.keys(CLIMAS);
 const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'];
 const ADENTRO = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'], AFUERA = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
 // Fuji Drift: cámaras de touge (la de la curva espera al auto en el vértice, como en Initial D)
-export const TOMAS_FUJI = ['persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'];
-const ADENTRO_F = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'], AFUERA_F = ['persecucion', 'baja', 'curva', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo'];
+export const TOMAS_FUJI = ['duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'];
+const ADENTRO_F = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'], AFUERA_F = ['duelo', 'duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo'];
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
@@ -79,8 +79,8 @@ function prepararToon(B) {
   Toon.I = 1;
   // trazo de cómic sólo para los autos: contorno entintado en las orillas y rayado a mano en las sombras
   Comic = class extends B.MaterialPluginBase {
-    constructor(material) { super(material, 'Comic', 210, { COMIC: false }); this._enable(true); }
-    prepareDefines(defines) { defines.COMIC = true; }
+    constructor(material) { super(material, 'Comic', 210, { COMIC: false, COMICF: false }); this._enable(true); }
+    prepareDefines(defines) { defines.COMIC = true; defines.COMICF = toonFuerte; }
     getClassName() { return 'Comic'; }
     getCustomCode(tipo) {
       if (tipo !== 'fragment') return null;
@@ -100,10 +100,18 @@ function prepararToon(B) {
             float m2 = smoothstep(.0, .06, s2) * (1. - smoothstep(.16, .26, s2));
             marca = max(m1 * (1. - smoothstep(.26, .42, l)), m2 * (1. - smoothstep(.07, .13, l)));
           #endif
+          #ifdef COMICF
+            marca = 0.; orilla *= .55;
+          #endif
           float k = clamp(orilla + marca * .55, 0., .92);
           finalColor.rgb = mix(finalColor.rgb, tinta, k);
           float borde = smoothstep(.1, .16, ndv) * (1. - smoothstep(.22, .32, ndv)) * smoothstep(.25, .6, nW.y);
           finalColor.rgb += vec3(.95, .97, 1.) * borde * .38 * (1. - k);
+          #ifdef COMICF
+            vec3 Vd = normalize(vEyePosition.xyz - vPositionW), Ld = normalize(vec3(.25, .9, .3));
+            float sp = pow(max(dot(nW, normalize(Ld + Vd)), 0.), 40.);
+            finalColor.rgb += vec3(1.) * smoothstep(.3, .55, sp) * .4 + vec3(.32, .42, .6) * smoothstep(.5, 1., nW.y) * .12;
+          #endif
         }`
       };
     }
@@ -134,6 +142,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const sol = new B.DirectionalLight('sol', new B.Vector3(-.4, -1, .3), scene);
   const amb = new B.HemisphericLight('amb', new B.Vector3(0, 1, 0), scene);
   const faros = new B.SpotLight('faros', new B.Vector3(0, .7, 2.1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); faros.range = 60;
+  if (modo === 'drift') faros.range = 80;
   let sombras = null;
   if (Q.sombras) {
     sombras = new B.ShadowGenerator(Math.min(2048, Q.sombras), sol);
@@ -423,6 +432,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     mundoF = crearMundoFuji({ B, scene, P: pista, toon, proyectaSombra });
   }
   const auto = new B.TransformNode('auto', scene);
+  if (DRIFT) faros.parent = auto;   // los faros van con el auto por la montaña
   const pintura = toon(new B.StandardMaterial('pintura', scene)); pintura.diffuseColor = C('#1d6fe8'); pintura.specularColor = new B.Color3(.9, .9, .9); pintura.specularPower = 64;
   const negro = toon(new B.StandardMaterial('negro', scene)); negro.diffuseColor = C('#1a1c22'); negro.specularColor = new B.Color3(.2, .2, .2);
   const vidrio = toon(new B.StandardMaterial('vidrio', scene)); vidrio.diffuseColor = C('#2a3d5a'); vidrio.specularColor = new B.Color3(1, 1, 1); vidrio.specularPower = 90;
@@ -438,6 +448,36 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     gunther: { llanta: true, largo: 4.05, giro: -Math.PI / 2, rueda: .328, ancho: .95, faro: [.59, .65, 1.86], cola: [.5, .77, -1.83], maneja: 'basas', cab: { z: -.08, y: -.05, sz: .93 }, techo: 1.32, zMax: .42, zMin: -1.15 }
   };
   let autoAct = null, mallasModelo = [], contModelo = null;
+  // materiales de un auto: su textura tal cual, luz en bandas de anime, sin reflejos de metal, contorno de tinta
+  function tratarMallaAuto(m, nombre) {
+    // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
+    const pbr = m.material; toon(pbr);
+    pbr.directIntensity = 1.25; pbr.environmentIntensity = 0;
+    // sólo cel shading: nada de reflejos ni brillos de metal
+    pbr.metallic = 0; pbr.roughness = 1; pbr.specularIntensity = 0; pbr.reflectionTexture = null; pbr.clearCoat.isEnabled = false; pbr.sheen.isEnabled = false;
+    if (pbr.metallicTexture) pbr.metallicTexture = null;
+    if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
+    if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
+    pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
+    pbr.backFaceCulling = false;
+    m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (DRIFT ? (nombre === 'mazda2' ? .016 : .011) : (nombre === 'mazda2' ? .026 : .017)) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
+    m.receiveShadows = false; proyectaSombra(m);
+  }
+  // llantas nuevas (modelo aparte): reemplazan a las que venían pegadas en el modelo del auto
+  function ponerLlantasNuevas(ll, A, sigue) {
+    plantillaLlanta().then(tpl => {
+      if (!sigue() || !tpl) return;
+      for (const l of ll) {
+        l.isVisible = false; l.renderOutline = false;
+        const c = tpl.clone('llantaN', l); c.setEnabled(true); c.isVisible = true; c.parent = l; c.position.set(0, 0, 0);
+        const sc = new B.Vector3(); l.computeWorldMatrix(true).decompose(sc);
+        c.scaling.set(A.rueda / Math.abs(sc.x), A.rueda / Math.abs(sc.y), A.rueda / Math.abs(sc.z));
+        c.rotationQuaternion = null; c.rotation.set(0, /I$/.test(l.name) ? LLANTA_GIRO_I : LLANTA_GIRO_D, 0);   // el rin blanco hacia afuera
+        c.renderOutline = true; c.outlineWidth = .012 / Math.abs(sc.x * c.scaling.x); c.outlineColor = new B.Color3(0, 0, 0);
+        c.receiveShadows = false; proyectaSombra(c);
+      }
+    });
+  }
   const cargarAuto = (nombre) => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
     if (vivo === false || nombre !== autoAct) { r.meshes.forEach(m => m.dispose()); return; }
     const A = AUTOS[nombre];
@@ -451,39 +491,15 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     const k = A.largo / Math.max(mx.x - mn.x, mx.z - mn.z);
     cont.scaling.setAll(k); cont.position.set(-(mn.x + mx.x) / 2 * k, -mn.y * k, -(mn.z + mx.z) / 2 * k);
     cont.parent = auto;
-    for (const m of mallas) {
-      // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
-      const pbr = m.material; toon(pbr);
-      pbr.directIntensity = 1.25; pbr.environmentIntensity = 0;
-      // sólo cel shading: nada de reflejos ni brillos de metal
-      pbr.metallic = 0; pbr.roughness = 1; pbr.specularIntensity = 0; pbr.reflectionTexture = null; pbr.clearCoat.isEnabled = false; pbr.sheen.isEnabled = false;
-      if (pbr.metallicTexture) pbr.metallicTexture = null;
-      if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
-      if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
-      pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
-      pbr.backFaceCulling = false;
-      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (nombre === 'mazda2' ? .026 : .017) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
-      m.receiveShadows = false; proyectaSombra(m);
-    }
+    for (const m of mallas) tratarMallaAuto(m, nombre);
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
     radioLlanta = A.rueda;
-    // llantas nuevas (modelo aparte): reemplazan a las que venían pegadas en el modelo del auto
-    if (A.llanta) plantillaLlanta().then(tpl => {
-      if (contModelo !== cont || !tpl) return;
-      for (const l of llantas) {
-        l.isVisible = false; l.renderOutline = false;
-        const c = tpl.clone('llantaN', l); c.setEnabled(true); c.isVisible = true; c.parent = l; c.position.set(0, 0, 0);
-        const sc = new B.Vector3(); l.computeWorldMatrix(true).decompose(sc);
-        c.scaling.set(A.rueda / Math.abs(sc.x), A.rueda / Math.abs(sc.y), A.rueda / Math.abs(sc.z));
-        c.rotationQuaternion = null; c.rotation.set(0, /I$/.test(l.name) ? LLANTA_GIRO_I : LLANTA_GIRO_D, 0);   // el rin hacia afuera en los dos lados
-        c.renderOutline = true; c.outlineWidth = .012 / Math.abs(sc.x * c.scaling.x); c.outlineColor = new B.Color3(0, 0, 0);
-        c.receiveShadows = false; proyectaSombra(c);
-      }
-    });
+    if (A.llanta) ponerLlantasNuevas(llantas, A, () => contModelo === cont);
     // luces y cabina a la medida de este auto
     for (const [m, [x, y, z]] of [[faroI, [-A.faro[0], A.faro[1], A.faro[2]]], [faroD, A.faro], [colaI, [-A.cola[0], A.cola[1], A.cola[2]]], [colaD, A.cola]]) m.position.set(x, y, z);
     estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
     faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
+    destellos.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
     cabina.scaling.set(A.ancho, 1, A.cab.sz); cabina.position.set(0, A.cab.y, A.cab.z);
     autoListo = true;
   }).catch(e => console.warn('auto', e));
@@ -497,6 +513,25 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   faroI.rotation.y = faroD.rotation.y = Math.PI;   // miran hacia adelante
   const colaI = glow('colaI', mCola, .52, .26, -.57, .74, -1.96, false), colaD = glow('colaD', mCola, .52, .26, .57, .74, -1.96, false);
   const haz = B.MeshBuilder.CreateGround('haz', { width: 5, height: 14 }, scene); haz.material = mHaz; haz.parent = auto; haz.position.set(0, .04, 9);
+  // destello de estrella de los faros (como en el anime): textura dibujada una vez
+  const texDestello = (() => {
+    const t = new B.DynamicTexture('destello', { width: 256, height: 256 }, scene, false), g = t.getContext();
+    const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(.12, 'rgba(230,240,255,.85)'); rg.addColorStop(.35, 'rgba(180,200,255,.18)'); rg.addColorStop(1, 'rgba(160,180,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+    g.globalCompositeOperation = 'lighter';
+    for (const [a, l, w] of [[0, 128, 2.2], [Math.PI / 2, 70, 1.6], [Math.PI / 4, 58, 1.2], [-Math.PI / 4, 58, 1.2], [Math.PI / 6, 40, .8], [-Math.PI / 6, 40, .8]]) {
+      g.save(); g.translate(128, 128); g.rotate(a);
+      const lg = g.createLinearGradient(-l, 0, l, 0); lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = lg; g.fillRect(-l, -w, l * 2, w * 2); g.restore();
+    }
+    t.update(); t.hasAlpha = true; return t;
+  })();
+  const mDestello = new B.StandardMaterial('m-destello', scene); mDestello.emissiveTexture = texDestello; mDestello.opacityTexture = texDestello; mDestello.disableLighting = true;
+  mDestello.diffuseColor = new B.Color3(0, 0, 0); mDestello.specularColor = new B.Color3(0, 0, 0); mDestello.alphaMode = B.Engine.ALPHA_ADD; mDestello.disableDepthWrite = true; mDestello.backFaceCulling = false; mDestello.fogEnabled = false;
+  const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.7 }, scene); p.material = mDestello; p.parent = padre; p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
+  const destellos = DRIFT ? [destello(auto), destello(auto)] : [];
+  // qué tanto mira un auto hacia la cámara (el destello sólo se ve de frente)
+  const deFrente = (nodo) => { const f = nodo.getDirection(B.Axis.Z), d = cam.position.subtract(nodo.getAbsolutePosition()).normalize(); return clamp(B.Vector3.Dot(f, d) * 1.6 - .2, 0, 1); };
   const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x * .87, .74, -3.5); e.rotation.y = Math.PI / 2; return e; });
 
   /* ---------- interior del Mazda (manejo a la derecha, como en Japón) ----------
@@ -614,6 +649,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         }
         // color de anime: un poco más vivo y en tonos planos
         float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.04);
+        if (cel > 0.) e *= 1. - smoothstep(12., 30., d);
         vec3 p = floor(c * 10. + .5) / 10.; c = mix(c, p, .2);
         if (cel > 0.) {
           float l2 = dot(c, vec3(.299, .587, .114));
@@ -628,7 +664,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
       }`;
     tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza', 'cel'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? .8 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
+    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? .3 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
   /* ---------- desenfoque de movimiento: barrido desde el auto hacia las orillas, como los juegos de carreras ---------- */
@@ -642,8 +678,41 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         for (int i = 0; i < 16; i++) { float t = float(i) / 15.; float pe = 1. - t * .5; a += texture2D(textureSampler, vUV - d * k * t * .22).rgb * pe; w += pe; }
         gl_FragColor = vec4(a / w, 1.);
       }`;
-    mb = new B.PostProcess('desenfoque', 'rutaVelocidad', ['centro', 'fuerza', 'aspecto'], null, 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    mb.onApply = ef => { ef.setVector2('centro', mbCentro); ef.setFloat('fuerza', mbFuerza); ef.setFloat('aspecto', mb.width / Math.max(1, mb.height)); };
+    if (DRIFT && gbr) {
+      // Fuji: desenfoque de verdad (como Initial D): cada pixel del mundo se barre en la dirección en que se movió en la pantalla
+      // (con la profundidad y la cámara del cuadro anterior); los pixeles de los autos se compensan con su propio avance: quedan nítidos
+      B.Effect.ShadersStore.rutaBarridoFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex;
+        uniform mat4 invVista, prevVP; uniform vec2 proj; uniform vec3 autoPos, autoDelta, rivalPos, rivalDelta; uniform float fuerza;
+        void main(){
+          float d = texture2D(profTex, vUV).r; if (d <= 0.) d = 900.;
+          vec2 ndc = vUV * 2. - 1.;
+          vec3 w = (invVista * vec4(ndc.x * d / proj.x, ndc.y * d / proj.y, d, 1.)).xyz;
+          vec3 wp = w;
+          if (distance(w, autoPos) < 2.8) wp -= autoDelta;
+          if (distance(w, rivalPos) < 2.8) wp -= rivalDelta;
+          vec4 c = prevVP * vec4(wp, 1.); vec2 puv = c.xy / c.w * .5 + .5;
+          vec2 v = (vUV - puv) * fuerza; float L = length(v); if (L > .16) v *= .16 / L;
+          vec3 a = vec3(0.);
+          for (int i = 0; i < 20; i++) { float t = float(i) / 19. - .65; a += texture2D(textureSampler, vUV - v * t).rgb; }
+          gl_FragColor = vec4(a / 20., 1.);
+        }`;
+      mb = new B.PostProcess('desenfoque', 'rutaBarrido', ['invVista', 'prevVP', 'proj', 'autoPos', 'autoDelta', 'rivalPos', 'rivalDelta', 'fuerza'], ['profTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+      const prevVP = B.Matrix.Identity(), prevA = new B.Vector3(), prevR = new B.Vector3(), inv = new B.Matrix(); let primero = true;
+      mb.onApply = ef => {
+        const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE); ef.setTexture('profTex', gbr.getGBuffer().textures[iP]);
+        cam.getViewMatrix().invertToRef(inv); ef.setMatrix('invVista', inv);
+        const vp = scene.getTransformMatrix(), pm = cam.getProjectionMatrix().m;
+        if (primero) { prevVP.copyFrom(vp); prevA.copyFrom(auto.position); prevR.copyFrom(nodoRival.position); primero = false; }
+        ef.setMatrix('prevVP', prevVP); ef.setFloat2('proj', pm[0], pm[5]);
+        ef.setVector3('autoPos', auto.position); ef.setVector3('autoDelta', auto.position.subtract(prevA));
+        ef.setVector3('rivalPos', nodoRival.position); ef.setVector3('rivalDelta', nodoRival.position.subtract(prevR));
+        ef.setFloat('fuerza', mbFuerza);
+        prevVP.copyFrom(vp); prevA.copyFrom(auto.position); prevR.copyFrom(nodoRival.position);
+      };
+    } else {
+      mb = new B.PostProcess('desenfoque', 'rutaVelocidad', ['centro', 'fuerza', 'aspecto'], null, 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+      mb.onApply = ef => { ef.setVector2('centro', mbCentro); ef.setFloat('fuerza', mbFuerza); ef.setFloat('aspecto', mb.width / Math.max(1, mb.height)); };
+    }
   } catch (e) { console.warn('desenfoque', e); mb = null; }
   /* ---------- efectos de imagen ---------- */
   let fx = null;
@@ -653,6 +722,14 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .82; fx.bloomWeight = .55; fx.bloomKernel = 48; fx.bloomScale = .5;
     fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.05; fx.imageProcessing.exposure = 1;
     fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.6; fx.imageProcessing.vignetteColor = new B.Color4(0, 0, .05, 0);
+    if (DRIFT) {
+      fx.bloomEnabled = true; fx.bloomThreshold = .74; fx.bloomWeight = .85; fx.bloomKernel = 64; fx.bloomScale = .5;
+      const cc = new B.ColorCurves();
+      cc.globalSaturation = -6; cc.shadowsHue = 185; cc.shadowsDensity = 45; cc.shadowsSaturation = 35;
+      cc.midtonesHue = 175; cc.midtonesDensity = 10; cc.midtonesSaturation = 8; cc.highlightsHue = 45; cc.highlightsDensity = 6; cc.highlightsSaturation = 10;
+      fx.imageProcessing.colorCurvesEnabled = true; fx.imageProcessing.colorCurves = cc; fx.imageProcessing.contrast = 1.12;
+      fx.imageProcessing.vignetteWeight = 2.2;
+    }
   } catch (e) { fx = null; }
 
   // Yayo (maneja) y Basas (copiloto)
@@ -711,10 +788,11 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       for (let d = 70; d < 220; d++) { const q = P.idx(F.ci + d), kk = Math.abs(P.k[q]); if (kk > km && kk > 1 / 45) { km = kk; mejor = q; } else if (mejor >= 0 && d > 70 + 40 && kk < km * .5) break; }
       if (mejor < 0) { toma = 'persecucion'; return; }
       // del lado del barranco (vista despejada, por encima del guardarriel); si los dos lados son montaña, en el acotamiento de adentro
-      const afuera = P.k[mejor] > 0 ? 1 : -1, mA = mundoF ? mundoF.montana(mejor, afuera) : 0, mD = mundoF ? mundoF.montana(mejor, -afuera) : 0;
-      let lado = afuera, sep = P.ancho[mejor] + 2.6 + Math.random() * 2, alto = 1.8 + Math.random() * 1.8;
-      if (mA > .5 && mD > .5) { toma = 'persecucion'; return; }   // muro de los dos lados: no hay desde dónde verla
-      if (mA > .5) lado = -afuera;
+      const afuera = P.k[mejor] > 0 ? 1 : -1, mD = mundoF ? mundoF.montana(mejor, -afuera) : 0;
+      // por dentro de la curva (con barranco) mirando hacia afuera: el auto barre la curva enfrente, como en Initial D;
+      // si por dentro está la montaña, el muro tapa al auto: se usa otra toma
+      if (mD > .5) { toma = 'duelo'; return; }
+      const lado = -afuera, sep = P.ancho[mejor] + 2.2 + Math.random() * 1.5, alto = 1.5 + Math.random() * 1.5;
       const d = lado * sep;
       curvaCam = new B.Vector3(P.x[mejor] + P.tz[mejor] * d, P.y[mejor] + alto, P.z[mejor] - P.tx[mejor] * d);
       curvaS = mejor; durToma = 30;
@@ -726,17 +804,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const humoR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0;
   const STEER = 1, VOLANTE = -1;   // sentidos (de la física a los modelos; el glTF trae un espejo que invierte el giro de las llantas)
   if (DRIFT) {
-    for (let q = 0; q < 2; q++) {
-      const ps = new B.ParticleSystem('humoLlanta' + q, 450, scene);
-      ps.particleTexture = tx('humo', true); ps.emitter = new B.Vector3();
-      ps.minEmitBox = new B.Vector3(-.2, 0, -.2); ps.maxEmitBox = new B.Vector3(.2, .1, .2);
-      ps.color1 = new B.Color4(.93, .93, .96, .4); ps.color2 = new B.Color4(.86, .87, .9, .3); ps.colorDead = new B.Color4(.85, .85, .9, 0);
-      ps.addSizeGradient(0, .35); ps.addSizeGradient(.4, 2.2); ps.addSizeGradient(1, 4.2);
-      ps.minLifeTime = 1.6; ps.maxLifeTime = 3.2; ps.minEmitPower = .3; ps.maxEmitPower = 1.3;
-      ps.direction1 = new B.Vector3(-1, .25, -1); ps.direction2 = new B.Vector3(1, 1, 1); ps.gravity = new B.Vector3(0, .22, 0);
-      ps.minAngularSpeed = -.8; ps.maxAngularSpeed = .8; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.emitRate = 0; ps.start();
-      humoR.push(ps);
-    }
+    humoR.push(...crearHumoPar('humoLlanta'));
     const mm = new B.StandardMaterial('marcaLlanta', scene); mm.diffuseColor = new B.Color3(0, 0, 0); mm.emissiveColor = new B.Color3(.03, .03, .035);
     mm.specularColor = new B.Color3(0, 0, 0); mm.disableLighting = true; mm.alpha = .5; mm.zOffset = -3; mm.backFaceCulling = false;
     const mb = B.MeshBuilder.CreateGround('marcaBase', { width: .2, height: 1 }, scene); mb.material = mm; mb.isPickable = false; mb.isVisible = false;
@@ -773,67 +841,124 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     };
   }
   const llantaQ = n => n.includes('DI') ? 0 : n.includes('DD') ? 1 : n.includes('TI') ? 2 : 3;
-  function moverDrift(dt, au, t) {
-    if (!F) return;
-    F.paso(dt); vel = F.v; dist += F.v * dt;
-    if (au.beat && (au.bass || 0) > .65) sacude = Math.min(.5, sacude + .2);   // la música todavía sacude un poco la cámara
-    sacude = Math.max(0, sacude - dt * 2.2);
-    // la carrocería: rumbo + pendiente + peralte + lo que hace la suspensión
-    const P = pista, i = F.ci, cb = Math.cos(F.beta);
+  // humo de llantas (un par por auto)
+  function crearHumoPar(nom) {
+    return [0, 1].map(q => {
+      const ps = new B.ParticleSystem(nom + q, 650, scene);
+      ps.particleTexture = tx('humo', true); ps.emitter = new B.Vector3();
+      ps.minEmitBox = new B.Vector3(-.2, 0, -.2); ps.maxEmitBox = new B.Vector3(.2, .1, .2);
+      ps.color1 = new B.Color4(.95, .96, .98, .55); ps.color2 = new B.Color4(.86, .88, .92, .42); ps.colorDead = new B.Color4(.85, .87, .92, 0);
+      ps.addSizeGradient(0, .45); ps.addSizeGradient(.35, 2.8); ps.addSizeGradient(1, 5.6);
+      ps.minLifeTime = 2; ps.maxLifeTime = 3.8; ps.minEmitPower = .3; ps.maxEmitPower = 1.3;
+      ps.direction1 = new B.Vector3(-1, .25, -1); ps.direction2 = new B.Vector3(1, 1, 1); ps.gravity = new B.Vector3(0, .22, 0);
+      ps.minAngularSpeed = -.8; ps.maxAngularSpeed = .8; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.emitRate = 0; ps.start();
+      return ps;
+    });
+  }
+  // pose de un auto con su física: rumbo, pendiente, peralte, suspensión, llantas en el piso, giro de ruedas
+  function poseAuto(nodo, ll, Fq, radio) {
+    const P = pista, i = Fq.ci, cb = Math.cos(Fq.beta);
     const grado = (P.y[P.idx(i + 3)] - P.y[P.idx(i - 3)]) / 6;
-    const pitch = -Math.atan(grado) * cb - F.cab, roll = P.peralte[i] * cb + F.bal;
-    const qa = B.Quaternion.RotationYawPitchRoll(F.yaw, pitch, roll);
-    auto.rotationQuaternion = qa;
-    // ninguna llanta atraviesa el piso: se mide la más baja con la carrocería inclinada y se sube el auto lo justo
+    const pitch = -Math.atan(grado) * cb - Fq.cab, roll = P.peralte[i] * cb + Fq.bal;
+    const qa = B.Quaternion.RotationYawPitchRoll(Fq.yaw, pitch, roll);
+    nodo.rotationQuaternion = qa;
     const mr = new B.Matrix(); qa.toRotationMatrix(mr);
     let minY = 1e9; const bajos = [];
-    for (const l of llantas) {
-      if (!l._loc) { if (!l.parent) continue; l._p0 = l.position.clone(); const inv = B.Matrix.Invert(auto.computeWorldMatrix(true)); l._loc = B.Vector3.TransformCoordinates(l.getAbsolutePosition(), inv); }
-      const y = B.Vector3.TransformCoordinates(new B.Vector3(l._loc.x, l._loc.y - radioLlanta, l._loc.z), mr).y;
+    for (const l of ll) {
+      if (!l._loc) { if (!l.parent) continue; l._p0 = l.position.clone(); const inv = B.Matrix.Invert(nodo.computeWorldMatrix(true)); l._loc = B.Vector3.TransformCoordinates(l.getAbsolutePosition(), inv); }
+      const y = B.Vector3.TransformCoordinates(new B.Vector3(l._loc.x, l._loc.y - radio, l._loc.z), mr).y;
       bajos.push(y); minY = Math.min(minY, y);
     }
     if (minY > 1e8) minY = 0;
     const prom = bajos.length ? bajos.reduce((a, b) => a + b, 0) / bajos.length : minY;
-    auto.position.set(F.x, F.y - Math.max(prom, minY + .02) + F.alt * .2, F.z);   // asentado: la carrocería no flota
-    auto.computeWorldMatrix(true);
-    // las que quedaron arriba bajan (la suspensión se estira): siempre tocan el asfalto
-    llantas.forEach((l, k) => {
+    nodo.position.set(Fq.x, Fq.y - Math.max(prom, minY + .02) + Fq.alt * .2, Fq.z);   // asentado: la carrocería no flota
+    nodo.computeWorldMatrix(true);
+    ll.forEach((l, k) => {   // cada llanta se estira o se comprime hasta tocar el asfalto
       if (!l._p0 || bajos[k] === undefined) return;
-      const d = clamp(bajos[k] - Math.max(prom, minY + .02), -.14, .16);   // + baja (se estira), − sube (se comprime)
+      const d = clamp(bajos[k] - Math.max(prom, minY + .02), -.14, .16);
       l.position.copyFrom(l._p0); const pw = l.parent.computeWorldMatrix(true);
       const w = B.Vector3.TransformCoordinates(l._p0, pw); w.y -= d;
       l.position.copyFrom(B.Vector3.TransformCoordinates(w, B.Matrix.Invert(pw)));
     });
-    // llantas: cada una gira a su velocidad; las de adelante giran con la dirección
-    for (const l of llantas) {
+    for (const l of ll) {
       const q = l._q ?? (l._q = llantaQ(l.name));
       if (l._z0 === undefined) { l._z0 = l.rotation.z; l._y0 = l.rotation.y; }
-      l.rotation.z = l._z0 + F.giroRueda[q];
-      if (q < 2) l.rotation.y = l._y0 + F.delta * STEER;
+      l.rotation.z = l._z0 + Fq.giroRueda[q];
+      if (q < 2) l.rotation.y = l._y0 + Fq.delta * STEER;
     }
-    giroVol.rotation.y = clamp(F.volante, -7.5, 7.5) * VOLANTE;
-    // humo y marcas de las de atrás
-    auto.computeWorldMatrix(true);
-    let r = 0;
-    for (const l of llantas) {
-      const q = l._q; if (q < 2) continue;
-      const k = q - 2, ps = humoR[k]; if (!ps) continue;
-      const p = l.computeWorldMatrix(true).getTranslation();
-      const dsl = F.desl[q];
+  }
+  // humo y marcas de las llantas de atrás
+  function humoMarcas(ll, Fq, humos, ult, radio) {
+    for (const l of ll) {
+      const q = l._q; if (q === undefined || q < 2) continue;
+      const k = q - 2, ps = humos[k]; if (!ps) continue;
+      const p = l.computeWorldMatrix(true).getTranslation(), dsl = Fq.desl[q];
       ps.emitter.set(p.x, p.y - .15, p.z);
-      ps.emitRate = clamp((dsl - 2.5) * 10, 0, 90) * (1 - clima.moja * .7);
+      ps.emitRate = clamp((dsl - 2.2) * 14, 0, 140) * (1 - clima.moja * .7);
       if (dsl > 3.2 && clima.nieve < .5) {
-        const u = ultMarca[k];
-        if (!u) ultMarca[k] = p.clone();
+        const u = ult[k];
+        if (!u) ult[k] = p.clone();
         else if (B.Vector3.DistanceSquared(u, p) > .5) {
           const m = marcasL[iMarca++ % marcasL.length]; m.setEnabled(true);
-          m.position.set((u.x + p.x) / 2, (u.y + p.y) / 2 - radioLlanta + .03, (u.z + p.z) / 2);
+          m.position.set((u.x + p.x) / 2, (u.y + p.y) / 2 - radio + .03, (u.z + p.z) / 2);
           m.rotation.y = Math.atan2(p.x - u.x, p.z - u.z); m.scaling.z = Math.hypot(p.x - u.x, p.z - u.z) + .05;
-          ultMarca[k] = p.clone();
+          ult[k] = p.clone();
         }
-      } else ultMarca[k] = null;
-      r++;
+      } else ult[k] = null;
     }
+  }
+
+  /* ---------- Fuji Drift: el rival (un duelo, como en Initial D) ---------- */
+  const RIVAL_DE = { gunther: 'mazda2', matiz: 'gunther', mazda2: 'gunther' };
+  const nodoRival = new B.TransformNode('rival', scene);
+  let rival = null, F2 = null, rivalNombre = null;
+  const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], ultMarca2 = [null, null];
+  const destellosR = DRIFT ? [destello(nodoRival), destello(nodoRival)] : [];
+  function cargarRival(nombre) {
+    rivalNombre = nombre; const A = AUTOS[nombre];
+    F2 = new PhysicsEnginebyClaude(pista, nombre); F2.estilo = .85; F2.reiniciar(pista.idx(Math.floor(F.s) - 24));
+    cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
+      if (vivo === false) { r.meshes.forEach(m => m.dispose()); return; }
+      const raiz = r.meshes[0], mallas = r.meshes.filter(m => m.getTotalVertices() > 0);
+      const cont = new B.TransformNode('rivalModelo', scene); raiz.parent = cont; cont.rotation.y = A.giro;
+      cont.computeWorldMatrix(true); mallas.forEach(m => m.computeWorldMatrix(true));
+      let mn = new B.Vector3(1e9, 1e9, 1e9), mx = mn.scale(-1);
+      for (const m of mallas) { const b = m.getHierarchyBoundingVectors(true); mn = B.Vector3.Minimize(mn, b.min); mx = B.Vector3.Maximize(mx, b.max); }
+      const k = A.largo / Math.max(mx.x - mn.x, mx.z - mn.z);
+      cont.scaling.setAll(k); cont.position.set(-(mn.x + mx.x) / 2 * k, -mn.y * k, -(mn.z + mx.z) / 2 * k);
+      cont.parent = nodoRival;
+      for (const m of mallas) tratarMallaAuto(m, nombre);
+      const ll = r.meshes.filter(m => /^rueda/.test(m.name)); ll.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
+      if (A.llanta) ponerLlantasNuevas(ll, A, () => true);
+      // por dentro oscuro: vidrios polarizados (no se ve el interior vacío)
+      const oscuro = new B.StandardMaterial('rivalInt', scene); oscuro.diffuseColor = new B.Color3(.02, .02, .03); oscuro.emissiveColor = new B.Color3(.01, .01, .02); oscuro.specularColor = new B.Color3(0, 0, 0);
+      const caja = B.MeshBuilder.CreateBox('rivalCaja', { width: 1.15 * A.ancho, height: .42, depth: 1.55 * A.cab.sz }, scene); caja.material = oscuro; caja.parent = nodoRival; caja.position.set(0, .86 + A.cab.y, -.25 + A.cab.z);
+      // sus luces
+      const fl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rfaro', { width: .62, height: .28 }, scene); g.material = mFaro; g.parent = nodoRival; g.position.set(sg * A.faro[0], A.faro[1], A.faro[2]); g.rotation.y = Math.PI; return g; });
+      const cl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rcola', { width: .52, height: .26 }, scene); g.material = mCola; g.parent = nodoRival; g.position.set(sg * A.cola[0], A.cola[1], A.cola[2]); return g; });
+      const hz = B.MeshBuilder.CreateGround('rhaz', { width: 6.5, height: 21 }, scene); hz.material = mHaz; hz.parent = nodoRival; hz.position.set(0, .05, A.faro[2] + 9);
+      destellosR.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
+      const luz = new B.SpotLight('rfaros', new B.Vector3(0, A.faro[1], A.faro[2] + .1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); luz.range = 70; luz.parent = nodoRival; luz.diffuse = C('#dfe8ff');
+      rival = { A, ll, fl, cl, hz, luz, radio: A.rueda };
+    }).catch(e => console.warn('rival', e));
+  }
+
+  function moverDrift(dt, au, t) {
+    if (!F) return;
+    if (!F2 && autoListo) cargarRival(RIVAL_DE[autoAct] || 'gunther');
+    F.paso(dt); vel = F.v; dist += F.v * dt;
+    // el rival no se despega ni se encima: busca ir ~18 m detrás
+    if (F2) {
+      let gap = F.s - F2.s; if (gap < -pista.N / 2) gap += pista.N; if (gap > pista.N / 2) gap -= pista.N;
+      F2.ritmo = clamp(1 + (gap - 18) * .014, .8, 1.18);
+      F2.paso(dt);
+    }
+    if (au.beat && (au.bass || 0) > .65) sacude = Math.min(.5, sacude + .2);   // la música todavía sacude un poco la cámara
+    sacude = Math.max(0, sacude - dt * 2.2);
+    poseAuto(auto, llantas, F, radioLlanta);
+    giroVol.rotation.y = clamp(F.volante, -7.5, 7.5) * VOLANTE;
+    humoMarcas(llantas, F, humoR, ultMarca, radioLlanta);
+    if (F2 && rival) { poseAuto(nodoRival, rival.ll, F2, rival.radio); humoMarcas(rival.ll, F2, humoR2, ultMarca2, rival.radio); }
   }
   function update(dt, au, t) {
     tCanc += dt;
@@ -879,27 +1004,38 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     amb.diffuse = H.cielo; amb.groundColor = H.suelo; amb.intensity = H.ambK * (.9 + clima.gris * .25);
     Toon.I = sol.intensity + .0001;
     const noche = clamp(H.faroles, 0, 1), oscuro = clamp(1 - H.solK / .9, 0, 1);
+    if (DRIFT) {
+      // noche de Initial D: oscura y verde azulada (la luz la ponen los faros)
+      sol.intensity *= 1 - noche * .45; amb.intensity *= 1 - noche * .5;
+      amb.diffuse = B.Color3.Lerp(amb.diffuse, new B.Color3(.42, .62, .7), noche * .7); amb.groundColor = B.Color3.Lerp(amb.groundColor, new B.Color3(.05, .1, .12), noche * .8);
+      Toon.I = sol.intensity + .0001;
+    }
     // cielo
     const gris = new B.Color3(.55, .58, .64).scale(.4 + H.solK * .5);
     scene.fogColor = B.Color3.Lerp(H.niebla, gris, clima.gris * .6); scene.fogDensity = clima.niebla;
+    if (DRIFT) { const nn = clamp(H.faroles, 0, 1); scene.fogColor = B.Color3.Lerp(scene.fogColor, new B.Color3(.03, .07, .09), nn * .85); scene.fogDensity = Math.max(scene.fogDensity, .0045 * nn); }
     // fondo pintado: se oscurece y se pinta del color de la hora
     const tinte = B.Color3.Lerp(new B.Color3(1, 1, 1), H.horizonte, .35).scale(.35 + H.solK * .55 * nub + .1);
     const kn = clamp(clima.niebla * 260, 0, 1);
     anilloMat.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor, .18 + kn * .7); anillo.visibility = 1 - kn * .9;
     templo.material.emissiveColor = tinte;
     // cielo pintado según la hora y el clima (se cruzan en unos segundos)
-    const quiero = cieloPara(hora, climaSig);
+    const quiero = DRIFT && H.faroles > .5 && climaSig !== 'lluvia' && climaSig !== 'nieve' ? 'noche-luna' : cieloPara(hora, climaSig);   // Initial D: cielo de noche liso y oscuro
     if (quiero !== cieloB) { cieloA = cieloK > .5 ? cieloB : cieloA; cieloB = quiero; cieloK = 0; }
     { const ah = performance.now(); cieloK = Math.min(1, cieloK + Math.min(.5, (ah - (this_tc || ah)) / 1000) / 3); this_tc = ah; }   // 3 s de tiempo real
     if (climaSig === 'lluvia' && Math.random() < dt * .08) rayo = 1;   // relámpago
     rayo = Math.max(0, rayo - dt * 4);
     cieloMat.setTexture('cieloA', texCielo[cieloA]); cieloMat.setTexture('cieloB', texCielo[cieloB]); cieloMat.setFloat('mezcla', suave(cieloK)); cieloMat.setFloat('alto', .42); cieloMat.setFloat('rayo', rayo * .35);
     cieloMat.setColor3('nieblaCol', scene.fogColor); cieloMat.setFloat('nieblaK', kn);
+    if (DRIFT) { const nn = clamp(H.faroles, 0, 1); if (nn > 0) { cieloMat.setColor3('nieblaCol', new B.Color3(.02, .045, .09)); cieloMat.setFloat('nieblaK', Math.max(kn, nn * .9)); } }   // cielo de Initial D: azul marino oscuro
     scene.clearColor = new B.Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
     // de noche: faroles, faros del auto y su haz
     { const k = .25 + noche * .9; cabezaMat.emissiveColor.copyFromFloats(1 * k, .949 * k, .784 * k); for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; } }
     faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
     faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
+    if (DRIFT) { haz.scaling.set(1.3, 1, 1.5); haz.visibility = Math.min(.8, noche * .85 + clima.gris * .3); const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf);
+      if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = Math.min(.7, noche * .75 + clima.gris * .3); rival.luz.intensity = noche * 5 + clima.gris * 1.5; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); }
+      else destellosR.forEach(d => d.visibility = 0); }
     colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
     // asfalto mojado: más oscuro y con más reflejo
     camMat.diffuseColor = new B.Color3(1, 1, 1).scale(1 - clima.moja * .3);
@@ -932,7 +1068,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       if (adentro) mbCentro.set(.5, .48);
       else { const vp = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()); const pp = B.Vector3.Project(auto.position.add(new B.Vector3(0, .7, 0)), B.Matrix.Identity(), scene.getTransformMatrix(), vp); mbCentro.set(clamp(pp.x / vp.width, .15, .85), clamp(1 - pp.y / vp.height, .15, .85)); }
       const cerca = adentro ? 1 : clamp((B.Vector3.Distance(cam.position, auto.position) - 3) / 5, .15, 1);   // con el auto llenando la pantalla, barrido suave
-      const objetivo = corteMB > 0 ? 0 : (DRIFT ? clamp((vel - 12) / 30, .15, 1.6) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
+      const objetivo = corteMB > 0 ? 0 : (DRIFT ? (gbr ? 3.2 : clamp((vel - 12) / 30, .15, 1.6)) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
       mbFuerza += (objetivo - mbFuerza) * Math.min(1, dt * 6); if (corteMB > 0) { mbFuerza = 0; corteMB--; }
     }
     pasajeros.actualizar(dt, t, au, vel);
@@ -946,7 +1082,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     const A = AUTOS[autoAct] || AUTOS.mazda2;
     p.y = Math.min(p.y, A.techo - .1); p.z = clamp(p.z, A.zMin, A.zMax); p.x = clamp(p.x, -.55 * A.ancho, .55 * A.ancho);
   }
-  const MUNDO = new Set(['persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'helicoptero']);
+  const MUNDO = new Set(['persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'helicoptero', 'duelo', 'rivalCapo']);
   const tmpV = new B.Vector3();
   function camara(dt, t, au) {
     const k = enToma, s = ladoCam, sh = sacude * .05;
@@ -962,6 +1098,17 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         case 'baja': R(pos, s * 1.3, .55, -5.4); R(mira, 0, .75, 2); fov = .95; break;
         case 'dron': R(pos, s * 3, 9.5, -11); R(mira, 0, 0, 4); fov = .75; break;
         case 'contra': R(pos, s * .7, 1.1, 8.5); R(mira, 0, .8, 0); fov = .8; break;
+        case 'duelo': {   // detrás del rival: se ven los dos (el de adelante con su humo)
+          if (!rival || !F2) { R(pos, 0, 2.2, -7.6); R(mira, 0, 1, 3); break; }
+          const rp = nodoRival.position, c2 = Math.cos(F2.curso), s2 = Math.sin(F2.curso);
+          pos.set(rp.x + s * 1.2 * c2 - 6.2 * s2, rp.y + 1.5, rp.z - s * 1.2 * s2 - 6.2 * c2);
+          mira.set((rp.x + ap.x) / 2, (rp.y + ap.y) / 2 + .7, (rp.z + ap.z) / 2); fov = .75; break;
+        }
+        case 'rivalCapo': {   // desde el cofre del rival: el de adelante derrapando enfrente
+          if (!rival) { R(pos, 0, 2.2, -7.6); R(mira, 0, 1, 3); break; }
+          B.Vector3.TransformCoordinatesToRef(new B.Vector3(0, 1.22, .9), nodoRival.computeWorldMatrix(true), pos);
+          mira.set(ap.x, ap.y + .6, ap.z); fov = .62; break;
+        }
         case 'humo': R(pos, s * 2.4, .6, -5.2); R(mira, s * .3, .45, -.6); fov = .95; break;   // baja, detrás de la llanta de atrás: el humo y las marcas   // de frente: el auto viene cruzado hacia la cámara
         case 'lateral': R(pos, s * 4.4, 1.2, -.5 + Math.sin(k * .3) * 1.5); R(mira, 0, .8, .3); fov = .75; break;
         case 'helicoptero': { const a = k * .22 * s; R(pos, Math.sin(a) * 15, 8.5, Math.cos(a) * 15); R(mira, 0, .5, 0); fov = .8; break; }
