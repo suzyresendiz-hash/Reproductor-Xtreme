@@ -9,12 +9,13 @@
    Espacio del personaje (como en el modelo): mira a +z, su izquierda es +x, pies en y=0, 1.78 m.
 ============================================================================= */
 const JUNTAS = {
-  yayo: { cad: .92, col: 1.08, pec: 1.25, cue: 1.47, cab: 1.55, top: 1.78, hx: .2, hy: 1.4, cx: .5, cy: 1.39, mx: .74, my: 1.37, mus: .9, rod: .47, tob: .09 },
-  basas: { cad: .92, col: 1.08, pec: 1.25, cue: 1.47, cab: 1.55, top: 1.78, hx: .2, hy: 1.38, cx: .48, cy: 1.38, mx: .71, my: 1.37, mus: .9, rod: .5, tob: .08 }
+  yayo: { cad: .92, col: 1.08, pec: 1.25, cue: 1.47, cab: 1.55, top: 1.78, hx: .2, hy: 1.4, cx: .5, cy: 1.39, mx: .71, my: 1.39, mus: .9, rod: .47, tob: .09, boca: 1.575 },
+  basas: { cad: .92, col: 1.08, pec: 1.25, cue: 1.47, cab: 1.55, top: 1.78, hx: .2, hy: 1.38, cx: .48, cy: 1.38, mx: .7, my: 1.38, mus: .9, rod: .5, tob: .08, boca: 1.572, palmaAbajo: true }
 };
 const ESC = .8;   // caben sentados bajo el techo del Mazda (estilo anime: un poco más chicos)
 
-export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante }) {
+export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante, maneja = 'yayo', ancho = () => 1 }) {
+  const COPI = maneja === 'yayo' ? 'basas' : 'yayo', esC = n => n === maneja;   // conductor (a la derecha, volante) y copiloto
   const V = (x = 0, y = 0, z = 0) => new B.Vector3(x, y, z);
   const Q = () => B.Quaternion.Identity();
   const desde = (a, b) => { const q = new B.Quaternion(); B.Quaternion.FromUnitVectorsToRef(a.normalizeToNew(), b.normalizeToNew(), q); return q; };
@@ -33,18 +34,20 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     for (const m of r.meshes.filter(m => m.getTotalVertices() > 0)) {
       const mt = m.material; if (mt) { toon(mt); if (mt.albedoTexture) { mt.emissiveTexture = mt.albedoTexture; mt.emissiveColor = new B.Color3(.22, .22, .25); } mt.environmentIntensity = 0; mt.backFaceCulling = false; }
       m.renderOutline = true; m.outlineWidth = .012; m.outlineColor = new B.Color3(.02, .02, .05);
-      m.alwaysSelectAsActiveMesh = true; m.receiveShadows = true; proyectaSombra(m);
+      m.alwaysSelectAsActiveMesh = true; m.receiveShadows = false;
     }
     // juntas en reposo (espacio del personaje)
     const R = {};
     const pon = (k, x, y, z = 0) => R[k] = V(x, y, z);
+    pon('quijada', 0, J.boca + .025, -.02);
     pon('cadera', 0, J.cad); pon('columna', 0, J.col); pon('pecho', 0, J.pec); pon('cuello', 0, J.cue); pon('cabeza', 0, J.cab);
     for (const [s, L] of [[1, 'I'], [-1, 'D']]) {
       pon('hombro' + L, s * J.hx * .45, J.hy); pon('brazo' + L, s * J.hx, J.hy); pon('ante' + L, s * J.cx, J.cy); pon('mano' + L, s * J.mx, J.my);
+      pon('dedos' + L, s * (J.mx + .09), J.my - .005); pon('puntas' + L, s * (J.mx + .135), J.my - .01); pon('pulgar' + L, s * (J.mx + .015), J.my + .015, .01);
       pon('muslo' + L, s * .12, J.mus); pon('pierna' + L, s * .13, J.rod); pon('pie' + L, s * .14, J.tob);
     }
-    const PADRE = { cadera: null, columna: 'cadera', pecho: 'columna', cuello: 'pecho', cabeza: 'cuello' };
-    for (const L of ['I', 'D']) Object.assign(PADRE, { ['hombro' + L]: 'pecho', ['brazo' + L]: 'hombro' + L, ['ante' + L]: 'brazo' + L, ['mano' + L]: 'ante' + L, ['muslo' + L]: 'cadera', ['pierna' + L]: 'muslo' + L, ['pie' + L]: 'pierna' + L });
+    const PADRE = { cadera: null, columna: 'cadera', pecho: 'columna', cuello: 'pecho', cabeza: 'cuello', quijada: 'cabeza' };
+    for (const L of ['I', 'D']) Object.assign(PADRE, { ['hombro' + L]: 'pecho', ['brazo' + L]: 'hombro' + L, ['ante' + L]: 'brazo' + L, ['mano' + L]: 'ante' + L, ['dedos' + L]: 'mano' + L, ['puntas' + L]: 'dedos' + L, ['pulgar' + L]: 'mano' + L, ['muslo' + L]: 'cadera', ['pierna' + L]: 'muslo' + L, ['pie' + L]: 'pierna' + L });
     for (const k of Object.keys(PADRE)) { const t = nodos[k]; if (t && !t.rotationQuaternion) t.rotationQuaternion = Q(); }
     pj[n] = { raiz, nodos, R, PADRE, J, W: {}, P: {}, piel, cab: V(), boca: V(), manoW: { I: V(), D: V() }, dirMano: { I: V(), D: V() } };
   }
@@ -58,6 +61,16 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     const t = p.nodos[k]; if (t) t.rotationQuaternion.copyFrom(L);
     // posición de la junta: la del padre + el hueso del padre girado
     p.P[k] = pa ? p.P[pa].add(rot(Wp, p.R[k].subtract(p.R[pa]))) : p.R[k].clone();
+  }
+  const local = (p, k, q) => fijar(p, k, p.W[p.PADRE[k]].multiply(q));
+  // dedos: cuánto se cierran (palma hacia +z en el modelo); pulgar hacia la palma
+  function agarre(p, L, a1, a2, a3) {
+    if (window.__curl !== undefined) { a1 = a2 = window.__curl; }
+    const s = L === 'I' ? 1 : -1;
+    const eje = p.J.palmaAbajo ? B.Axis.Z : B.Axis.Y;   // Basas tiene la palma hacia abajo; Yayo hacia el frente
+    local(p, 'dedos' + L, B.Quaternion.RotationAxis(eje, -s * a1));
+    local(p, 'puntas' + L, B.Quaternion.RotationAxis(eje, -s * a2));
+    local(p, 'pulgar' + L, B.Quaternion.RotationAxis(B.Axis.X, a3).multiply(B.Quaternion.RotationAxis(B.Axis.Y, -s * a3 * .4)));
   }
   const heredar = (p, k) => fijar(p, k, p.W[p.PADRE[k]] ? p.W[p.PADRE[k]].clone() : Q());
   const apuntar = (p, k, hijo, dir) => fijar(p, k, desde(p.R[hijo].subtract(p.R[k]), dir).multiply(Q()));
@@ -88,9 +101,9 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     // piernas: muslos al frente, rodillas dobladas, pies en el piso
     for (const L of ['I', 'D']) {
       const s = L === 'I' ? 1 : -1;
-      fijar(p, 'muslo' + L, B.Quaternion.RotationAxis(B.Axis.X, -1.5).multiply(B.Quaternion.RotationAxis(B.Axis.Z, s * .08)));
-      fijar(p, 'pierna' + L, B.Quaternion.RotationAxis(B.Axis.X, -.12));
-      fijar(p, 'pie' + L, B.Quaternion.RotationAxis(B.Axis.X, .05));
+      fijar(p, 'muslo' + L, B.Quaternion.RotationAxis(B.Axis.X, -1.8).multiply(B.Quaternion.RotationAxis(B.Axis.Z, s * .1)));   // muslos un poco hacia arriba
+      fijar(p, 'pierna' + L, B.Quaternion.RotationAxis(B.Axis.X, -.55));   // espinillas inclinadas: los pies van adelante, sobre el piso
+      fijar(p, 'pie' + L, B.Quaternion.RotationAxis(B.Axis.X, -.25));
     }
   }
   function cabeza(p, mirarDir, cab) {
@@ -106,8 +119,7 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
 
   /* ---------- el porro y el humo ---------- */
   let porro = null;
-  const puff = new B.DynamicTexture('puff', { width: 64, height: 64 }, scene, false);
-  { const g = puff.getContext(), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.55, 'rgba(240,240,245,.75)'); gr.addColorStop(.75, 'rgba(225,225,235,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); puff.update(); puff.hasAlpha = true; }
+  const puff = new B.Texture('texturas/carretera/humo.webp', scene, false, true); puff.hasAlpha = true;   // nube suave (archivo: siempre con su transparencia)
   const humo = (n, cap) => {
     const s = new B.ParticleSystem(n, cap, scene); s.particleTexture = puff; s.emitter = V(); s.emitRate = 0;
     s.color1 = new B.Color4(.92, .92, .96, .55); s.color2 = new B.Color4(.8, .82, .9, .4); s.colorDead = new B.Color4(.85, .85, .9, 0);
@@ -118,16 +130,17 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
   hilo.addSizeGradient(0, .015); hilo.addSizeGradient(1, .09);
   const bocanada = humo('bocanada', 400);
   bocanada.minSize = .04; bocanada.maxSize = .09; bocanada.minLifeTime = 1.2; bocanada.maxLifeTime = 2; bocanada.minEmitPower = .25; bocanada.maxEmitPower = .6;
+  bocanada.color1 = new B.Color4(.92, .92, .96, .35); bocanada.color2 = new B.Color4(.85, .85, .9, .25);
   bocanada.addSizeGradient(0, .05); bocanada.addSizeGradient(1, .35); bocanada.addVelocityGradient(0, 1); bocanada.addVelocityGradient(1, .2);
   const ventana = humo('ventana', 600);   // humo que sale por las ventanas y se queda atrás
-  ventana.minSize = .2; ventana.maxSize = .45; ventana.minLifeTime = 1.4; ventana.maxLifeTime = 2.4; ventana.minEmitPower = 1; ventana.maxEmitPower = 2;
-  ventana.addSizeGradient(0, .25); ventana.addSizeGradient(1, 1.6);
-  ventana.color1 = new B.Color4(.95, .95, .98, .5); ventana.color2 = new B.Color4(.85, .87, .92, .35);
+  ventana.minSize = .15; ventana.maxSize = .3; ventana.minLifeTime = .8; ventana.maxLifeTime = 1.3; ventana.minEmitPower = 1; ventana.maxEmitPower = 2;
+  ventana.addSizeGradient(0, .15); ventana.addSizeGradient(1, 2.4);   // velo que se abre y se desvanece (no bolitas)
+  ventana.color1 = new B.Color4(.95, .95, .98, .22); ventana.color2 = new B.Color4(.85, .87, .92, .14); ventana.colorDead = new B.Color4(.9, .9, .95, 0);
 
   // quién lo tiene y qué está haciendo
   const E = { quien: 'basas', fase: 'tiene', t: 0, dur: 2, fumadas: 0, exhala: 0, ventanaT: 6 };
   const otro = q => q === 'yayo' ? 'basas' : 'yayo';
-  const manoPorro = q => q === 'yayo' ? 'I' : 'D';   // la mano del lado del otro
+  const manoPorro = q => esC(q) ? 'I' : 'D';   // la mano del lado del otro
 
   /* ---------- cuadro a cuadro ---------- */
   const tmp = V();
@@ -147,11 +160,11 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     for (const n of ['yayo', 'basas']) {
       const p = pj[n]; if (!p) continue;
       p.W = {}; p.P = {};
-      sentar(p, t + (n === 'basas' ? 1.7 : 0), ritmo, n === 'basas' ? .16 : .08);
+      sentar(p, t + (esC(n) ? 0 : 1.7), ritmo, esC(n) ? .08 : .16);
       // cabeza: Yayo mira el camino (y de reojo al pasar el porro); Basas mira a los lados con el ritmo
-      let mirar = V(0, 0, 1), inclina = Math.sin(t * 2.2 + (n === 'basas' ? 1 : 0)) * .04 * (.5 + ritmo);
-      if (n === 'basas') mirar = V(Math.sin(t * .25) * .35 - .15, .02, 1);
-      if (E.fase === 'pasa') mirar = mirar.add(V(n === 'yayo' ? .4 : -.4, -.15, 0).scale(kFase));
+      let mirar = V(0, 0, 1), inclina = Math.sin(t * 2.2 + (n === 'basas' ? 1 : 0)) * .04 * (.5 + ritmo) + (au.beat ? .06 : 0) * (esC(n) ? .7 : 1.4);
+      if (!esC(n)) mirar = V(Math.sin(t * .25) * .35 - .15, .02, 1);
+      if (E.fase === 'pasa') mirar = mirar.add(V(esC(n) ? .4 : -.4, -.15, 0).scale(kFase));
       if (E.fase === 'fuma' && E.quien === n) inclina -= .12 * kFase;
       heredar(p, 'cuello'); cabeza(p, mirar.normalize(), inclina);
       // brazos
@@ -159,28 +172,37 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
       for (const L of ['I', 'D']) {
         const s = L === 'I' ? 1 : -1, hy = p.R['hombro' + L].y;
         let obj, polo = V(s, -1, -.3);
-        if (n === 'yayo') {
+        if (esC(n)) {
           // volante (10 y 2): las manos siguen al aro cuando gira
           const g = volante ? volante.rotation.z : 0;
           obj = V(s * .19 * Math.cos(g) + .02 * Math.sin(g), hy - .05 - s * .19 * Math.sin(g) * .6, .47);
         } else {
           // Basas: el brazo de la ventana descansa en la puerta, el otro en la pierna
-          obj = L === 'I' ? V(.36, hy - .38, .18) : V(-.12, hy - .58, .26);
+          obj = L === 'I' ? V(.46 - (1 - ancho()) * 1.3, 1.13, .28) : V(-.1, 1.1, .36);   // en autos más angostos el brazo no se sale de la puerta
         }
         if (tienePorro && L === manoPorro(n)) {
-          const reposo = n === 'yayo' ? V(.24, hy - .36, .38) : V(-.18, hy - .4, .3);
+          const reposo = esC(n) ? V(.24, 1.15, .4) : V(-.2, 1.14, .34);
           const boca = p.bocaLocal.add(V(0, -.08, .1));
-          const centro = V(n === 'yayo' ? .48 : -.48, hy - .3, .36);   // hacia el otro, sobre la consola
+          const centro = V(esC(n) ? .48 : -.48, hy - .3, .36);   // hacia el otro, sobre la consola
           if (E.fase === 'fuma') obj = B.Vector3.Lerp(reposo, boca, kFase);
           else if (E.fase === 'pasa') obj = B.Vector3.Lerp(reposo, centro, kFase);
           else obj = reposo;
           polo = V(s * .6, -1, -.6);
         } else if (!tienePorro && E.fase === 'pasa' && L === manoPorro(n)) {
-          const centro = V(n === 'yayo' ? .48 : -.48, hy - .3, .36);
+          const centro = V(esC(n) ? .48 : -.48, hy - .3, .36);
           obj = B.Vector3.Lerp(obj, centro, Math.min(1, kFase * 1.4));
         }
         ik(p, L, obj, polo.normalize());
+        const conPorro = tienePorro && L === manoPorro(n);
+        if (conPorro) agarre(p, L, .55, .65, .75);                     // pellizco: el porro entre índice y pulgar
+        else if (esC(n)) agarre(p, L, 1.25, 1.15, .95);          // puño cerrado en el aro del volante
+        else agarre(p, L, .35, .3, .2);                                // mano relajada
       }
+      // cantar: la boca se abre con la voz de la canción (no mientras fuma)
+      const voz = Math.min(1, (au.mid || 0) * 1.4 + (au.level || 0) * .5), sil = Math.abs(Math.sin(t * (6.5 + (n === 'basas' ? 1.3 : 0)) + (n === 'basas' ? 1 : 0)));
+      const abre = (E.fase === 'fuma' && E.quien === n) ? .02 : (.04 + voz * (.35 + .65 * sil) * .26);
+      p.abre = (p.abre || 0) + (abre - (p.abre || 0)) * Math.min(1, dt * 18);
+      local(p, 'quijada', B.Quaternion.RotationAxis(B.Axis.X, p.abre));
       // puntos en el mundo (cámaras y humo)
       p.cab.copyFrom(aMundo(p, p.cabLocal)); p.boca.copyFrom(aMundo(p, p.bocaLocal));
     }
@@ -199,7 +221,7 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     }
     // bocanada al soltar el humo
     if (E.exhala > 0) {
-      E.exhala -= dt; const q = pj[E.quien === 'yayo' ? 'yayo' : 'basas'];
+      E.exhala -= dt; const q = pj[E.quien];
       if (q) { bocanada.emitter = q.boca.clone(); bocanada.direction1 = V(-.15, .05, .3); bocanada.direction2 = V(.15, .2, .6); bocanada.emitRate = E.exhala > .3 ? 140 : 0; }
     } else bocanada.emitRate = 0;
     // humo por las ventanas, de vez en cuando (se lo lleva el viento hacia atrás)
@@ -207,7 +229,7 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     if (E.ventanaT <= 0) { E.ventanaT = 6 + Math.random() * 9; E.ventanaV = 1.4; E.ventanaL = Math.random() < .5 ? -1 : 1; }
     if (E.ventanaV > 0) {
       E.ventanaV -= dt;
-      ventana.emitter = V(E.ventanaL * .95, 1.15, -.1);
+      ventana.emitter = V(E.ventanaL * 1.05, 1.12, -.1);
       ventana.direction1 = V(E.ventanaL * 1, .4, -vel * .5); ventana.direction2 = V(E.ventanaL * 2, .9, -vel * .7);
       ventana.emitRate = 70;
     } else ventana.emitRate = 0;
@@ -216,8 +238,9 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
   // carga los tres modelos
   (async () => {
     try {
-      await armar('yayo', V(.37, -.14, -.06));
-      await armar('basas', V(-.37, -.16, -.06));
+      const a = ancho();
+      await armar(maneja, V(.37 * a, -.15, -.06));
+      await armar(COPI, V(-.37 * a, -.15, -.06));
       const r = await cargar('porro');
       const malla = r.meshes.find(m => m.getTotalVertices() > 0), cont = new B.TransformNode('porro', scene);
       r.meshes[0].parent = cont; r.meshes[0].rotation = V(0, -Math.PI / 2, 0); r.meshes[0].rotationQuaternion = null;   // el modelo es largo en x
@@ -233,9 +256,10 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     actualizar, get listo() { return listo; },
     cabeza: n => pj[n] ? pj[n].cab : null,
     get porroPos() { return porro ? porro.position : null; },
+    get _dedos() { const p = pj.basas; if (!p) return null; const t = p.nodos.dedosD, m = p.nodos.manoD; return [!!t, t && t.rotationQuaternion && t.rotationQuaternion.asArray().map(v => +v.toFixed(2)), Object.keys(p.nodos).filter(k => /dedo|punta|pulg|quij/.test(k)), p.piel && p.piel.skeleton && p.piel.skeleton.bones.filter(b => /dedo/.test(b.name)).map(b => [b.name, !!b.getTransformNode(), b.getTransformNode() && b.getTransformNode().name])]; },
     get estado() { return E.quien + ':' + E.fase; }, set _fase(f) { E.fase = f; E.dur = 400; E.t = 200; E.exhala = f === 'tiene' ? 300 : 0; },
     get _humo() { return [hilo.getActiveCount(), bocanada.getActiveCount(), ventana.getActiveCount(), bocanada.emitter && bocanada.emitter.asArray && bocanada.emitter.asArray().map(v => +v.toFixed(2))]; },
     get _porroInfo() { if (!porro) return null; const m = porro.getChildMeshes().find(x => x.getTotalVertices() > 0); const b = m.getBoundingInfo().boundingBox; return [porro.position.asArray().map(v => +v.toFixed(2)), b.extendSizeWorld.asArray().map(v => +v.toFixed(3)), m.isEnabled(), m.isVisible]; },
-    detener() { vivo = false; [hilo, bocanada, ventana].forEach(s => s.dispose()); }
+    detener() { vivo = false; listo = false; [hilo, bocanada, ventana].forEach(s => s.dispose()); for (const n in pj) pj[n].raiz.dispose(false, true); if (porro) porro.dispose(false, true); }
   };
 }

@@ -164,7 +164,7 @@ export function crearCarretera({ Q, letra = () => null }) {
   // horizonte: la ciudad de DRPIELZ (torre de Tokio, rueda de la fortuna, el Fuji) en un anillo alrededor de todo
   const anillo = B.MeshBuilder.CreateCylinder('anillo', { diameter: 1300, height: 160, tessellation: 64, cap: B.Mesh.NO_CAP, sideOrientation: B.Mesh.BACKSIDE }, scene);
   const anilloMat = new B.StandardMaterial('anilloMat', scene); anilloMat.diffuseTexture = tx('skyline', true, true); anilloMat.diffuseTexture.wrapU = B.Texture.MIRROR_ADDRESSMODE; anilloMat.diffuseTexture.uScale = 4;
-  anilloMat.useAlphaFromDiffuseTexture = true; anilloMat.transparencyMode = B.Material.MATERIAL_ALPHATEST; anilloMat.alphaCutOff = .35;
+  anilloMat.useAlphaFromDiffuseTexture = true; anilloMat.transparencyMode = B.Material.MATERIAL_ALPHATEST; anilloMat.alphaCutOff = .5;
   anilloMat.emissiveColor = new B.Color3(1, 1, 1); anilloMat.disableLighting = true; anilloMat.fogEnabled = false; anilloMat.backFaceCulling = false;
   anillo.material = anilloMat; anillo.position.y = 60; anillo.isPickable = false; anillo.infiniteDistance = true;
   // un templo con su torii que aparece de vez en cuando a lo lejos
@@ -183,6 +183,7 @@ export function crearCarretera({ Q, letra = () => null }) {
   let espejo = null;
   if (Q.sombras >= 2048) {
     espejo = new B.MirrorTexture('espejo', { ratio: .35 }, scene, true);
+    espejo.refreshRate = 2;   // el reflejo se rehace cada dos cuadros
     espejo.mirrorPlane = new B.Plane(0, -1, 0, 0); espejo.level = .12; espejo.adaptiveBlurKernel = 24;
     camMat.reflectionTexture = espejo;
   }
@@ -325,7 +326,7 @@ export function crearCarretera({ Q, letra = () => null }) {
   const grupoDecor = (lista, n, ubicar) => {
     const bases = lista.map(([nm, w, h]) => tarjeta(nm, w, h));
     for (let i = 0; i < n; i++) {
-      const nodo = new B.TransformNode('decor', scene), cl = bases.map(b => { const c = b.clone('dc'); c.isVisible = true; c.parent = nodo; c.billboardMode = B.Mesh.BILLBOARDMODE_Y; c.setEnabled(false); return c; });
+      const nodo = new B.TransformNode('decor', scene), cl = bases.map(b => { const c = b.createInstance('dc'); c.parent = nodo; c.billboardMode = B.Mesh.BILLBOARDMODE_Y; c.setEnabled(false); return c; });   // instancias: una sola llamada de dibujo por tipo
       reciclar(nodo, (i / n) * LARGO - ATRAS + rnd(0, LARGO / n), nd => { const k = Math.floor(Math.random() * cl.length); cl.forEach((c, j) => c.setEnabled(j === k)); ubicar(nd, k); });
     }
   };
@@ -377,15 +378,24 @@ export function crearCarretera({ Q, letra = () => null }) {
   const piezasAuto = [], ruedas = [];
   // el modelo real: Mazda 2 (de DRPIELZ). Mientras carga se ve el auto provisional
   let autoListo = false;
-  const cargarAuto = () => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', 'mazda2.glb', scene)).then(r => {
-    if (vivo === false) return;
+  // los autos para elegir: largo (m), giro del modelo, radio de llanta, ancho de la cabina, luces y quién maneja
+  const AUTOS = {
+    mazda2: { largo: 4.32, giro: -Math.PI / 2, rueda: .317, ancho: 1, faro: [.6, .68, 2.0], cola: [.57, .74, -1.96], maneja: 'yayo' },
+    matiz: { largo: 3.55, giro: -Math.PI / 2, rueda: .305, ancho: .9, faro: [.55, .74, 1.62], cola: [.56, .86, -1.66], maneja: 'basas' },
+    gunther: { largo: 4.05, giro: -Math.PI / 2, rueda: .32, ancho: .95, faro: [.56, .66, 1.9], cola: [.58, .78, -1.92], maneja: 'basas' }
+  };
+  let autoAct = null, mallasModelo = [], contModelo = null;
+  const cargarAuto = (nombre) => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
+    if (vivo === false || nombre !== autoAct) { r.meshes.forEach(m => m.dispose()); return; }
+    const A = AUTOS[nombre];
+    if (contModelo) { contModelo.dispose(); mallasModelo.forEach(m => m.dispose()); }
     const raiz = r.meshes[0], mallas = r.meshes.filter(m => m.getTotalVertices() > 0);
-    const cont = new B.TransformNode('mazda', scene); raiz.parent = cont;
-    cont.rotation.y = -Math.PI / 2;   // el modelo mira hacia -x; el auto avanza hacia +z
+    const cont = contModelo = new B.TransformNode(nombre, scene); raiz.parent = cont; mallasModelo = r.meshes;
+    cont.rotation.y = A.giro;   // los modelos miran hacia -x; el auto avanza hacia +z
     cont.computeWorldMatrix(true); mallas.forEach(m => m.computeWorldMatrix(true));
     let mn = new B.Vector3(1e9, 1e9, 1e9), mx = mn.scale(-1);
     for (const m of mallas) { const b = m.getHierarchyBoundingVectors(true); mn = B.Vector3.Minimize(mn, b.min); mx = B.Vector3.Maximize(mx, b.max); }
-    const k = 4.32 / Math.max(mx.x - mn.x, mx.z - mn.z);
+    const k = A.largo / Math.max(mx.x - mn.x, mx.z - mn.z);
     cont.scaling.setAll(k); cont.position.set(-(mn.x + mx.x) / 2 * k, -mn.y * k, -(mn.z + mx.z) / 2 * k);
     cont.parent = auto;
     for (const m of mallas) {
@@ -396,11 +406,18 @@ export function crearCarretera({ Q, letra = () => null }) {
       if (pbr.bumpTexture) pbr.bumpTexture.level = .6;
       pbr.backFaceCulling = false;
       m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .02 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
-      m.receiveShadows = true; proyectaSombra(m); alEspejo(m);
+      m.receiveShadows = false; proyectaSombra(m); alEspejo(m);
     }
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
+    radioLlanta = A.rueda;
+    // luces y cabina a la medida de este auto
+    for (const [m, [x, y, z]] of [[faroI, [-A.faro[0], A.faro[1], A.faro[2]]], [faroD, A.faro], [colaI, [-A.cola[0], A.cola[1], A.cola[2]]], [colaD, A.cola]]) m.position.set(x, y, z);
+    estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
+    faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
+    cabina.scaling.x = A.ancho;
     autoListo = true;
   }).catch(e => console.warn('auto', e));
+  let radioLlanta = .317;
   let vivo = true, llantas = [];
   // luces del auto: faros (resplandor + haz en el piso) y calaveras
   const glow = (n, mat, w, h, x, y, z, bb = true) => { const p = B.MeshBuilder.CreatePlane(n, { width: w, height: h }, scene); p.material = mat; p.parent = auto; p.position.set(x, y, z); if (bb) p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; alEspejo(p); return p; };
@@ -481,16 +498,20 @@ export function crearCarretera({ Q, letra = () => null }) {
   const copo = new B.DynamicTexture('copo', { width: 32, height: 32 }, scene, false);
   { const g = copo.getContext(), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); copo.update(); copo.hasAlpha = true; }
   const emisor = new B.TransformNode('emisor', scene);
-  const lluvia = new B.ParticleSystem('lluvia', Q.sombras ? 5000 : 2000, scene);
+  const lluvia = new B.ParticleSystem('lluvia', Q.sombras ? 2600 : 1400, scene);
   lluvia.particleTexture = gota; lluvia.emitter = emisor; lluvia.minEmitBox = new B.Vector3(-14, 10, 3); lluvia.maxEmitBox = new B.Vector3(14, 12, 30);
   lluvia.direction1 = new B.Vector3(-.5, -30, -14); lluvia.direction2 = new B.Vector3(.5, -34, -16); lluvia.minSize = .025; lluvia.maxSize = .04; lluvia.minScaleY = 6; lluvia.maxScaleY = 10;
   lluvia.startPositionFunction = (wm, out) => {   // nada de gotas pegadas al lente
-    let x, y, z; do { x = rnd(-14, 14); y = rnd(8, 12); z = rnd(-8, 34); } while (Math.abs(x) < 2.2 && Math.abs(z) < 4);
-    B.Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, wm, out);
+    for (let i = 0; i < 8; i++) {   // ni pegadas al lente ni dentro del auto
+      const x = rnd(-14, 14), y = rnd(8, 12), z = rnd(-8, 34);
+      B.Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, wm, out);
+      if (!(Math.abs(x) < 2.2 && Math.abs(z) < 4) && !(Math.abs(out.x) < 1.2 && Math.abs(out.z) < 2.6)) return;
+    }
   };
   lluvia.minLifeTime = .35; lluvia.maxLifeTime = .5; lluvia.emitRate = 0; lluvia.billboardMode = B.ParticleSystem.BILLBOARDMODE_STRETCHED; lluvia.color1 = new B.Color4(.8, .85, 1, .55); lluvia.color2 = new B.Color4(.7, .8, 1, .4); lluvia.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; lluvia.start();
   const nieve = new B.ParticleSystem('nieve', 2500, scene);
-  nieve.particleTexture = copo; nieve.emitter = emisor; nieve.minEmitBox = new B.Vector3(-18, 8, -4); nieve.maxEmitBox = new B.Vector3(18, 14, 40);
+  nieve.particleTexture = new B.Texture('texturas/carretera/humo.webp', scene, false, true); nieve.particleTexture.hasAlpha = true; nieve.emitter = emisor; nieve.minEmitBox = new B.Vector3(-18, 8, 4); nieve.maxEmitBox = new B.Vector3(18, 14, 40);
+  nieve.startPositionFunction = (wm, out) => { for (let i = 0; i < 8; i++) { B.Vector3.TransformCoordinatesFromFloatsToRef(rnd(-18, 18), rnd(8, 14), rnd(4, 40), wm, out); if (!(Math.abs(out.x) < 1.2 && Math.abs(out.z) < 2.6)) return; } };
   nieve.direction1 = new B.Vector3(-1, -3, -12); nieve.direction2 = new B.Vector3(1, -4.5, -16); nieve.minSize = .06; nieve.maxSize = .16; nieve.minLifeTime = 1.6; nieve.maxLifeTime = 2.6; nieve.emitRate = 0; nieve.color1 = new B.Color4(1, 1, 1, .9); nieve.color2 = new B.Color4(.9, .95, 1, .7); nieve.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; nieve.start();
   // salpicadura de las llantas con lluvia y nubecitas de polvo con los golpes fuertes
   const polvoMat = matRecorte('polvo'); polvoMat.disableLighting = true; polvoMat.diffuseColor = new B.Color3(0, 0, 0); polvoMat.emissiveTexture = polvoMat.diffuseTexture; polvoMat.emissiveColor = new B.Color3(0, 0, 0); polvoMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND; polvoMat.disableDepthWrite = true;
@@ -507,8 +528,8 @@ export function crearCarretera({ Q, letra = () => null }) {
   if (Q.sombras && !window.__sinTinta) try {
     gbr = scene.enableGeometryBufferRenderer(.75);
     B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float fuerza;
-      float pr(vec2 o){ return texture2D(profTex, vUV + o * px * 1.6).r; }
-      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * 1.3).rgb; }
+      float pr(vec2 o){ return texture2D(profTex, vUV + o * px * 1.15).r; }
+      vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * 1.1).rgb; }
       void main(){
         vec3 c = texture2D(textureSampler, vUV).rgb;
         float d = pr(vec2(0.)), e = 0.;
@@ -521,13 +542,13 @@ export function crearCarretera({ Q, letra = () => null }) {
           e = max(e, smoothstep(.55, .85, dn) * (1. - smoothstep(40., 120., d)));   // quiebre de forma (sólo de cerca)
         }
         // color de anime: un poco más vivo y en tonos planos
-        float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.12);
-        vec3 p = floor(c * 10. + .5) / 10.; c = mix(c, p, .35);
+        float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.04);
+        vec3 p = floor(c * 10. + .5) / 10.; c = mix(c, p, .2);
         gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
       }`;
     tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
     const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE);
-    tinta.onApply = ef => { const g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', 1.); };
+    tinta.onApply = ef => { const g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
   /* ---------- efectos de imagen ---------- */
@@ -536,16 +557,24 @@ export function crearCarretera({ Q, letra = () => null }) {
     fx = new B.DefaultRenderingPipeline('ruta', true, scene, [cam]);
     fx.samples = Q.sombras >= 2048 ? 4 : 1; fx.fxaaEnabled = !(Q.sombras >= 2048);
     fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .82; fx.bloomWeight = .55; fx.bloomKernel = 48; fx.bloomScale = .5;
-    fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.12; fx.imageProcessing.exposure = 1;
+    fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.05; fx.imageProcessing.exposure = 1;
     fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.6; fx.imageProcessing.vignetteColor = new B.Color4(0, 0, .05, 0);
   } catch (e) { fx = null; }
 
-  cargarAuto();
   // Yayo (maneja) y Basas (copiloto)
   const cargarGlb = n => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', n + '.glb', scene));
-  const pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante });
+  let pasajeros = null;
+  // cambiar de auto: el modelo, sus medidas y quién maneja (Basas en el Matiz y el Gunther)
+  function ponerAuto(nombre) {
+    if (!AUTOS[nombre]) nombre = 'mazda2';
+    if (nombre === autoAct) return;
+    const antes = autoAct ? AUTOS[autoAct].maneja : null; autoAct = nombre; autoListo = false; llantas = [];
+    cargarAuto(nombre);
+    if (!pasajeros || antes !== AUTOS[nombre].maneja) { if (pasajeros) pasajeros.detener(); pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante, maneja: AUTOS[nombre].maneja, ancho: () => AUTOS[autoAct].ancho }); }
+  }
   /* ---------- estado ---------- */
-  const pref = () => { try { const s = window.setting; return { hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
+  const pref = () => { try { const s = window.setting; return { auto: s('rutaAuto') || 'mazda2', hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { auto: 'mazda2', hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
+  ponerAuto(pref().auto);
   let hora = 17.2, climaAct = 'despejado', climaSig = 'despejado', mezcla = 1, climaT = rnd(70, 140);
   const clima = { ...CLIMAS.despejado };
   let this_tc = 0, cuadroI = 0, vel = 25, dist = 0, toma = 'persecucion', enToma = 0, durToma = 8, tUlt = 0, sacude = 0, ladoCam = 1, lineaCentro = 'blanca', tramoCentro = 120;
@@ -576,9 +605,9 @@ export function crearCarretera({ Q, letra = () => null }) {
     tramoCentro -= paso; if (tramoCentro <= 0) { tramoCentro = rnd(250, 600); lineaCentro = P.centro !== 'auto' ? P.centro : (lineaCentro === 'blanca' ? 'amarilla' : 'blanca'); camMat.diffuseTexture = texCamino[lineaCentro]; }
     // ruedas giran y el auto vibra con el bajo
     for (const r of ruedas) r.rotation.x += paso / .34;
-    for (const l of llantas) l.rotation.z += paso / .317;
+    for (const l of llantas) l.rotation.z += paso / radioLlanta;
     volante.rotation.z = Math.sin(t * .7) * .06 + Math.sin(t * 2.3) * .015;
-    if ((cuadroI = (cuadroI || 0) + 1) % 3 === 0) dibujarInstrumentos(vel * 3.6, 1.2 + (vel % 22) / 22 * 4 + (au.level || 0) * 1.6);
+    if ((cuadroI = (cuadroI || 0) + 1) % 6 === 0) dibujarInstrumentos(vel * 3.6, 1.2 + (vel % 22) / 22 * 4 + (au.level || 0) * 1.6);
     const l = letra(), clave = l ? l.txt + '|' + l.sig : '';
     if (clave !== letraUlt) { letraUlt = clave; dibujarPantalla(l, t); }   // las llantas del Mazda giran según la velocidad
     auto.position.y = Math.sin(t * 31) * .006 * (vel / 40) + (au.bass || 0) * .025;
@@ -607,7 +636,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     // fondo pintado: se oscurece y se pinta del color de la hora
     const tinte = B.Color3.Lerp(new B.Color3(1, 1, 1), H.horizonte, .35).scale(.35 + H.solK * .55 * nub + .1);
     const kn = clamp(clima.niebla * 260, 0, 1);
-    anilloMat.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor, kn * .8); anillo.visibility = 1 - kn * .9;
+    anilloMat.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor, .18 + kn * .7); anillo.visibility = 1 - kn * .9;
     templo.material.emissiveColor = tinte;
     // cielo pintado según la hora y el clima (se cruzan en unos segundos)
     const quiero = cieloPara(hora, climaSig);
@@ -627,7 +656,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     camMat.diffuseColor = new B.Color3(1, 1, 1).scale(1 - clima.moja * .3);
     camMat.specularColor = new B.Color3(.08, .08, .1).scale(1 + clima.moja * 6); camMat.specularPower = 40 + clima.moja * 80;
     if (espejo) espejo.level = .08 + clima.moja * .32;
-    lluvia.emitRate = clima.lluvia * (Q.sombras ? 4500 : 1800); nieve.emitRate = clima.nieve * 900;
+    lluvia.emitRate = clima.lluvia * (Q.sombras ? 2400 : 1200); nieve.emitRate = clima.nieve * 900;
     // polvo y líneas de velocidad
     for (const s of polvos) if (s.vida > 0) { s.vida -= dt * 1.4; s.p.position.z -= dt * vel * .4; s.p.scaling.setAll(.5 + (1 - s.vida) * .7); s.p.visibility = Math.max(0, s.vida) * (1 - clima.moja * .6); if (s.vida <= 0) s.p.setEnabled(false); }
     const kVel = clamp((vel - 32) / 30, 0, 1);
@@ -637,6 +666,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     enToma += dt;
     if (P.toma !== 'auto' && toma !== P.toma) ponerToma(P.toma);
     else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) { const kIn = Math.min(.85, .5 + tCanc / 240); ponerToma(elegir((Math.random() < kIn ? ADENTRO : AFUERA).filter(k => k !== toma))); }
+    if (P.auto !== autoAct) ponerAuto(P.auto);
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
@@ -656,21 +686,30 @@ export function crearCarretera({ Q, letra = () => null }) {
       case 'capo': pos.set(0, 1.25, .6); mira.set(0, 1.05, 20); fov = 1.05; break;
       case 'interior': pos.set(.37, 1.17, -.32 + Math.sin(t * 9) * .004); mira.set(.25 + Math.sin(t * .2) * .4, 1.05, 12); fov = 1.15; break;   // desde el asiento del conductor
       case 'cabina': pos.set(-.02, 1.3, -.42); mira.set(.18, 1.04, .62); fov = 1.0; break;   // sobre el hombro: tablero, volante y la pantalla con la letra
-      case 'yayo': { const c = pasajeros.cabeza('yayo') || V3(.37, 1.2, -.05); pos.set(.12 + Math.sin(k * .3) * .04, 1.16, .5); mira.copyFrom(c); fov = .8; break; }   // de frente a Yayo, desde el tablero
-      case 'basas': { const c = pasajeros.cabeza('basas') || V3(-.37, 1.2, -.05); pos.set(-.1 - Math.sin(k * .3) * .04, 1.16, .52); mira.copyFrom(c); fov = .8; break; }
+      case 'yayo': { const c = pasajeros.cabeza('yayo') || V3(.37, 1.2, -.05); pos.set(c.x * .35 + Math.sin(k * .3) * .04, 1.16, .5); mira.copyFrom(c); fov = .8; break; }   // de frente a Yayo, desde el tablero
+      case 'basas': { const c = pasajeros.cabeza('basas') || V3(-.37, 1.2, -.05); pos.set(c.x * .35 - Math.sin(k * .3) * .04, 1.16, .52); mira.copyFrom(c); fov = .8; break; }
       case 'ambos': pos.set(0, 1.22, .6); mira.set(0, 1.0, -.3); fov = 1.15; break;   // desde el tablero, a los dos
       case 'porro': { const pp = pasajeros.porroPos; if (pp) { pos.set(pp.x * .2, pp.y + .24, Math.min(.38, pp.z + .28)); mira.set(pp.x, pp.y + .03, pp.z); } else { pos.set(0, 1.1, .4); mira.set(0, .9, -.2); } fov = .7; break; }
       case 'trasera': pos.set(Math.sin(k * .2) * .1, 1.3, -.85); mira.set(0, 1.0, 3); fov = 1.1; break;   // desde el asiento de atrás, entre los dos
-      case 'ventanilla': { const s2 = s; pos.set(s2 * 1.25, 1.12, .35 + Math.sin(k * .25) * .25); mira.set(s2 * .37, 1.05, -.05); fov = .85; break; }   // por fuera de la ventana, al lado de uno de los dos
+      case 'ventanilla': { const s2 = s; pos.set(s2 * 1.35, 1.15, -.35 + Math.sin(k * .25) * .15); mira.set(s2 * .37, 1.05, -.05); fov = .85; break; }   // por fuera de la ventana, al lado de uno de los dos
       case 'giro': { const a = k * .35 * s; pos.set(Math.sin(a) * 7, 1.6 + Math.sin(k * .4) * .6, Math.cos(a) * 7); mira.set(0, .7, 0); fov = .8; break; }
     }
+    if (window.__camDbg) { const d = window.__camDbg; pos.set(...d.pos); mira.set(...d.mira); fov = d.fov || .6; }
     pos.x += (Math.random() - .5) * sh; pos.y += (Math.random() - .5) * sh;
     cam.position.copyFrom(pos); cam.setTarget(mira); cam.fov = fov - sacude * .04;
     emisor.position.copyFrom(cam.position);
   }
 
+  let instr = null; try { instr = new B.SceneInstrumentation(scene); } catch (e) {}
+  // resolución dinámica: si los cuadros por segundo caen, se dibuja un poco más chico (y vuelve cuando hay aire)
+  let escalaHW = 1, revisa = 0;
   function dibujar(w, h) {
     if (canvas.width !== w || canvas.height !== h) engine.setSize(w, h, true);
+    if (++revisa % 30 === 0) {
+      const fps = engine.getFps();
+      const nueva = fps < 38 ? Math.min(1.6, escalaHW + .15) : fps > 56 ? Math.max(1, escalaHW - .05) : escalaHW;
+      if (Math.abs(nueva - escalaHW) > .01) { escalaHW = nueva; engine.setHardwareScalingLevel(escalaHW); }
+    }
     scene.render();
     return canvas;
   }
@@ -680,9 +719,9 @@ export function crearCarretera({ Q, letra = () => null }) {
     set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _hora(h) { hora = h; }, get _hora() { return hora; },
     set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
-    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: engine._drawCalls ? engine._drawCalls.current : 0, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
+    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: instr ? instr.drawCallsCounter.current : 0, fps: Math.round(engine.getFps()), escala: escalaHW, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
     get _autoListo() { return autoListo; },
-    get _estadoPorro() { return pasajeros.estado; }, set _fasePorro(f) { pasajeros._fase = f; }, get _porroInfo() { return pasajeros._porroInfo; }, get _humo() { return pasajeros._humo; }, get _pasajeros() { return pasajeros.listo; },
+    get _estadoPorro() { return pasajeros.estado; }, set _fasePorro(f) { pasajeros._fase = f; }, get _porroInfo() { return pasajeros._porroInfo; }, get _humo() { return pasajeros._humo; }, get _dedos() { return pasajeros._dedos; }, get _pasajeros() { return pasajeros.listo; },
     dispose() { vivo = false; pasajeros.detener(); try { scene.dispose(); engine.dispose(); } catch (e) {} }
   };
 }

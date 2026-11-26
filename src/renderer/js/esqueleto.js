@@ -21,11 +21,11 @@ function distSegmento(p, a, b) {
 export function armarEsqueleto(geo, material, def, sombras) {
   const g = geo.index ? geo : geo; const P = g.attributes.position, n = P.count;
   const huesos = [], porNombre = {}, datos = [];
-  for (const [nombre, padre, junta, punta, lado, grupo, radio] of def.huesos) {
+  for (const [nombre, padre, junta, punta, lado, grupo, radio, caja] of def.huesos) {
     const b = new THREE.Bone(); b.name = nombre;
     const J = V(...junta), T = V(...punta), pa = padre ? porNombre[padre] : null;
     if (pa) { b.position.copy(J).sub(pa.userData.junta); pa.add(b); } else b.position.copy(J);
-    b.userData = { junta: J, punta: T, lado, grupo, radio: radio || 0, reposo: V().subVectors(T, J).normalize() };
+    b.userData = { junta: J, punta: T, lado, grupo, radio: radio || 0, caja: caja || null, reposo: V().subVectors(T, J).normalize() };
     huesos.push(b); porNombre[nombre] = b; datos.push(b.userData);
   }
   const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), p = V(), d = new Float32Array(huesos.length);
@@ -34,7 +34,8 @@ export function armarEsqueleto(geo, material, def, sombras) {
     p.set(P.getX(v), P.getY(v), P.getZ(v));
     for (let k = 0; k < datos.length; k++) {
       const h = datos[k];
-      if (h.lado && p.x * h.lado < -.015) { d[k] = 1e9; continue; }                         // el otro lado del cuerpo
+      if (h.lado && p.x * h.lado < -.015) { d[k] = 1e9; continue; }
+      if (h.caja && (p.x < h.caja[0] || p.y < h.caja[1] || p.z < h.caja[2] || p.x > h.caja[3] || p.y > h.caja[4] || p.z > h.caja[5])) { d[k] = 1e9; continue; }   // sólo dentro de su caja (quijada, dedos)                         // el otro lado del cuerpo
       let dist = distSegmento(p, h.junta, h.punta);
       // fuera del grosor de un brazo o pierna su influencia baja poco a poco (sin cortes: los cortes hacen picos)
       if (h.radio && dist > h.radio) dist *= 1 + (dist - h.radio) / h.radio * 3;
