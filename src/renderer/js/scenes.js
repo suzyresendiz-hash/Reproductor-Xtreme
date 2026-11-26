@@ -49,6 +49,7 @@ let pista = { mundo: 'auto', clima: 'auto', nave: 'flecha' }, pasoLente = null, 
 /* ClaEngineMobile (tema Tubo GrandPrix Alter): la misma pista con menos de todo; los detalles finos los pone claengine.js */
 const Q_ALTER = { escala: 1, max: 854, bloom: false, msaa: 0, densidad: .2, seg: 600, radial: 16, terreno: 32, sombras: 0, luces: 0, lluvia: 200, naves: 6, lente: false, tex: 512 };
 let motorAlter = false;
+let resMalas = 0, resBuenas = 0, resCambio = 0;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
 const NOMBRES = { tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' };
@@ -291,11 +292,18 @@ window.Scenes = {
     if (modoMax && paso > 2 && paso < 1000) { minPaso = Math.min(minPaso, paso); if (cuadros % 300 === 299) { objetivoMs = Math.max(6, minPaso); minPaso = 99; } }
     if (!resDin) escalaDin = 1;
     else if (++cuadros % 45 === 0) {
-      // baja la resolución sólo si no se alcanza el límite de cuadros elegido
-      if (mediaMs > objetivoMs * 1.55 && escalaDin > .5) escalaDin = Math.max(.5, escalaDin - .1);
-      else if (mediaMs < objetivoMs * 1.15 && escalaDin < 1) escalaDin = Math.min(1, escalaDin + .05);
+      // baja la resolución sólo si no se alcanza el límite de cuadros elegido, y con paciencia:
+      // la caída o la holgura tienen que sostenerse y entre cambios pasan al menos 6 s
+      // (cada cambio rehace las texturas de los efectos; cambiar seguido saturaba el programa)
+      if (mediaMs > objetivoMs * 1.55) { resMalas++; resBuenas = 0; } else if (mediaMs < objetivoMs * 1.15) { resBuenas++; resMalas = 0; } else resMalas = resBuenas = 0;
+      if (ahora - resCambio > 6000) {
+        if (resMalas >= 3 && escalaDin > .5) { escalaDin = Math.max(.5, +(escalaDin - .15).toFixed(2)); resCambio = ahora; resMalas = 0; }
+        else if (resBuenas >= 12 && escalaDin < 1) { escalaDin = Math.min(1, +(escalaDin + .15).toFixed(2)); resCambio = ahora; resBuenas = 0; }
+      }
     }
-    let k = Math.min(Q.escala * escalaDin, Q.max / w, (Q.max * .6) / h);
+    // las escenas nativas (Ruta, Fuji) llevan su propio ajuste de resolución: aquí no se toca su tamaño
+    // (dos ajustes a la vez se peleaban: cada cambio rehacía todas las texturas y el programa se saturaba)
+    let k = Math.min(Q.escala * (actual && actual.nativo ? 1 : escalaDin), Q.max / w, (Q.max * .6) / h);
     if (actual && actual.maxAncho) k = Math.min(k, actual.maxAncho / w);   // look de consola: menos pixeles, suavizados al estirarse
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
     const conBabylon = usaBabylon(nombre);

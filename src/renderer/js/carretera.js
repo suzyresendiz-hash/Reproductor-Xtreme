@@ -76,7 +76,7 @@ function prepararToon(B) {
           float l = dot(finalColor.rgb, vec3(.3, .59, .11));
           float ndv = abs(dot(normalize(normalW), normalize(vEyePosition.xyz - vPositionW)));
           // contorno dibujado: donde la superficie se dobla hacia afuera de la vista
-          float orilla = 1. - smoothstep(.1, .2, ndv);
+          float orilla = (1. - smoothstep(.05, .1, ndv)) * .6;
           // rayado: una dirección en el medio tono, cruzado en la sombra
           vec2 p = gl_FragCoord.xy;
           float r1 = smoothstep(.62, .78, fract((p.x + p.y) / 5.)) * (1. - smoothstep(.34, .44, l));
@@ -398,9 +398,10 @@ export function crearCarretera({ Q, letra = () => null }) {
   let autoListo = false;
   // los autos para elegir: largo (m), giro del modelo, radio de llanta, ancho de la cabina, luces y quién maneja
   const AUTOS = {
-    mazda2: { largo: 4.32, giro: -Math.PI / 2, rueda: .317, ancho: 1, faro: [.6, .68, 2.0], cola: [.57, .74, -1.96], maneja: 'yayo' },
-    matiz: { largo: 3.55, giro: -Math.PI / 2, rueda: .305, ancho: .9, faro: [.55, .74, 1.62], cola: [.56, .86, -1.66], maneja: 'basas' },
-    gunther: { largo: 4.05, giro: -Math.PI / 2, rueda: .32, ancho: .95, faro: [.56, .66, 1.9], cola: [.58, .78, -1.92], maneja: 'basas' }
+    mazda2: { largo: 4.32, giro: -Math.PI / 2, rueda: .317, ancho: 1, faro: [.6, .68, 2.0], cola: [.57, .74, -1.96], maneja: 'yayo', cab: { z: 0, y: 0, sz: 1 } },
+    // medidas sacadas del modelo (partir2.mjs): radio de llanta, calaveras y faros
+    matiz: { largo: 3.55, giro: -Math.PI / 2, rueda: .256, ancho: .9, faro: [.55, .56, 1.5], cola: [.5, .91, -1.57], maneja: 'basas', cab: { z: -.06, y: -.1, sz: .85 } },
+    gunther: { largo: 4.05, giro: -Math.PI / 2, rueda: .328, ancho: .95, faro: [.59, .65, 1.86], cola: [.5, .77, -1.83], maneja: 'basas', cab: { z: -.08, y: -.05, sz: .93 } }
   };
   let autoAct = null, mallasModelo = [], contModelo = null;
   const cargarAuto = (nombre) => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
@@ -425,9 +426,9 @@ export function crearCarretera({ Q, letra = () => null }) {
       if (pbr.metallicTexture) pbr.metallicTexture = null;
       if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
       if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
-      if (pbr.bumpTexture) pbr.bumpTexture.level = .6;
+      pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
       pbr.backFaceCulling = false;
-      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = .03 / Math.abs(es.x || 1); } m.outlineColor = new B.Color3(.02, .02, .05);
+      m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (nombre === 'mazda2' ? .022 : .008) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
       m.receiveShadows = false; proyectaSombra(m);
     }
     llantas = r.meshes.filter(m => /^rueda/.test(m.name)); llantas.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
@@ -436,7 +437,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     for (const [m, [x, y, z]] of [[faroI, [-A.faro[0], A.faro[1], A.faro[2]]], [faroD, A.faro], [colaI, [-A.cola[0], A.cola[1], A.cola[2]]], [colaD, A.cola]]) m.position.set(x, y, z);
     estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
     faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
-    cabina.scaling.x = A.ancho;
+    cabina.scaling.set(A.ancho, 1, A.cab.sz); cabina.position.set(0, A.cab.y, A.cab.z);
     autoListo = true;
   }).catch(e => console.warn('auto', e));
   let radioLlanta = .317;
@@ -561,7 +562,7 @@ export function crearCarretera({ Q, letra = () => null }) {
           e = smoothstep(.018, .04, lap / max(d, .5));
           vec3 n0 = nr(vec2(0.));
           float dn = (1. - dot(n0, nr(vec2(1, 0)))) + (1. - dot(n0, nr(vec2(0, 1))));
-          e = max(e, smoothstep(.55, .85, dn) * (1. - smoothstep(40., 120., d)));   // quiebre de forma (sólo de cerca)
+          e = max(e, smoothstep(.55, .85, dn) * (1. - smoothstep(40., 120., d)));
         }
         // color de anime: un poco más vivo y en tonos planos
         float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, 1.04);
@@ -592,7 +593,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     if (nombre === autoAct) return;
     const antes = autoAct ? AUTOS[autoAct].maneja : null; autoAct = nombre; autoListo = false; llantas = [];
     cargarAuto(nombre);
-    if (!pasajeros || antes !== AUTOS[nombre].maneja) { if (pasajeros) pasajeros.detener(); pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante, maneja: AUTOS[nombre].maneja, ancho: () => AUTOS[autoAct].ancho }); }
+    if (!pasajeros || antes !== AUTOS[nombre].maneja) { if (pasajeros) pasajeros.detener(); pasajeros = crearPasajeros({ B, scene, auto, cargar: cargarGlb, toon, proyectaSombra, volante, maneja: AUTOS[nombre].maneja, ancho: () => AUTOS[autoAct].ancho, cab: () => AUTOS[autoAct].cab }); }
   }
   /* ---------- estado ---------- */
   const pref = () => { try { const s = window.setting; return { auto: s('rutaAuto') || 'mazda2', hora: s('rutaHora') || 'ciclo', clima: s('rutaClima') || 'auto', toma: s('rutaToma') || 'auto', centro: s('rutaCentro') || 'auto' }; } catch (e) { return { auto: 'mazda2', hora: 'ciclo', clima: 'auto', toma: 'auto', centro: 'auto' }; } };
@@ -609,7 +610,7 @@ export function crearCarretera({ Q, letra = () => null }) {
   };
   function ponerToma(k) { toma = k; enToma = 0; durToma = rnd(6, 11); ladoCam = Math.random() < .5 ? -1 : 1; }
 
-  let tCanc = 0;
+  let tCanc = 0, compilado = null;
   function update(dt, au, t) {
     tCanc += dt;
     const P = pref();
@@ -670,7 +671,7 @@ export function crearCarretera({ Q, letra = () => null }) {
     cieloMat.setColor3('nieblaCol', scene.fogColor); cieloMat.setFloat('nieblaK', kn);
     scene.clearColor = new B.Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
     // de noche: faroles, faros del auto y su haz
-    for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; l.cab.material.emissiveColor = C('#fff2c8').scale(.25 + noche * .9); }
+    { const k = .25 + noche * .9; cabezaMat.emissiveColor.copyFromFloats(1 * k, .949 * k, .784 * k); for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; } }
     faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
     faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
     colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
@@ -689,6 +690,12 @@ export function crearCarretera({ Q, letra = () => null }) {
     if (P.toma !== 'auto' && toma !== P.toma) ponerToma(P.toma);
     else if (P.toma === 'auto' && (enToma > durToma || (au.beat && (au.bass || 0) > .8 && enToma > 4))) { const kIn = Math.min(.85, .5 + tCanc / 240); ponerToma(elegir((Math.random() < kIn ? ADENTRO : AFUERA).filter(k => k !== toma))); }
     if (P.auto !== autoAct) ponerAuto(P.auto);
+    // en cuanto están el auto y los personajes, se compilan de una vez los shaders de todo lo que hay
+    // (si no, cada cosa se compila la primera vez que sale en cámara y el cuadro se atora)
+    if (autoListo && pasajeros.listo && compilado !== autoAct) {
+      compilado = autoAct;
+      for (const m of scene.meshes) { const mt = m.material; if (mt && mt.forceCompilation && !m.isDisposed()) try { mt.forceCompilation(m, undefined, { useInstances: !!(m.instances && m.instances.length) }); } catch (e) {} }
+    }
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
     if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
@@ -723,16 +730,29 @@ export function crearCarretera({ Q, letra = () => null }) {
   }
 
   let instr = null; try { instr = new B.SceneInstrumentation(scene); } catch (e) {}
-  // resolución dinámica: si los cuadros por segundo caen, se dibuja un poco más chico (y vuelve cuando hay aire)
-  let escalaHW = 1, revisa = 0;
+  // resolución dinámica, con paciencia: se mide en ventanas de 2 s y sólo cambia si la caída (o la holgura)
+  // se sostiene, como mucho cada 8 s y en tres escalones. Cada cambio rehace las texturas de los efectos,
+  // así que cambiar seguido era justo lo que saturaba el programa.
+  let escalaHW = 1, ventanaT = performance.now(), ventanaN = 0, malas = 0, buenas = 0, ultimoCambio = 0;
+  const ESCALONES = [1, 1.25, 1.5];
   function dibujar(w, h) {
     if (canvas.width !== w || canvas.height !== h) engine.setSize(w, h, true);
-    if (++revisa % 30 === 0) {
-      const fps = engine.getFps();
-      const nueva = fps < 38 ? Math.min(1.6, escalaHW + .15) : fps > 56 ? Math.max(1, escalaHW - .05) : escalaHW;
-      if (Math.abs(nueva - escalaHW) > .01) { escalaHW = nueva; engine.setHardwareScalingLevel(escalaHW); }
+    ventanaN++;
+    const ahora = performance.now();
+    if (ahora - ventanaT > 2000) {
+      const fps = ventanaN * 1000 / (ahora - ventanaT); ventanaT = ahora; ventanaN = 0;
+      if (fps < 40) { malas++; buenas = 0; } else if (fps > 57) { buenas++; malas = 0; } else { malas = 0; buenas = 0; }
+      const k = ESCALONES.indexOf(escalaHW);
+      if (ahora - ultimoCambio > 8000) {
+        let nueva = escalaHW;
+        if (malas >= 2 && k < ESCALONES.length - 1) nueva = ESCALONES[k + 1];
+        else if (buenas >= 5 && k > 0) nueva = ESCALONES[k - 1];
+        if (nueva !== escalaHW) { escalaHW = nueva; engine.setHardwareScalingLevel(escalaHW); ultimoCambio = ahora; malas = buenas = 0; }
+      }
     }
+    const t0 = performance.now();
     scene.render();
+    if (window.__medir) { const ms = performance.now() - t0, ef = Object.keys(engine._compiledEffects || {}).length; window.__medir.push([+(performance.now() / 1000).toFixed(2), +ms.toFixed(1), toma, climaSig, ef, escalaHW, scene.getActiveMeshes().length, pasajeros ? pasajeros.estado : '']); }
     return canvas;
   }
   return {

@@ -14,7 +14,7 @@ const JUNTAS = {
 };
 const ESC = .8;   // caben sentados bajo el techo del Mazda (estilo anime: un poco más chicos)
 
-export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante, maneja = 'yayo', ancho = () => 1 }) {
+export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, volante, maneja = 'yayo', ancho = () => 1, cab = () => ({ z: 0, y: 0, sz: 1 }) }) {
   const COPI = maneja === 'yayo' ? 'basas' : 'yayo', esC = n => n === maneja;   // conductor (a la derecha, volante) y copiloto
   const V = (x = 0, y = 0, z = 0) => new B.Vector3(x, y, z);
   const Q = () => B.Quaternion.Identity();
@@ -132,9 +132,9 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
   bocanada.minSize = .04; bocanada.maxSize = .09; bocanada.minLifeTime = 1.2; bocanada.maxLifeTime = 2; bocanada.minEmitPower = .25; bocanada.maxEmitPower = .6;
   bocanada.color1 = new B.Color4(.92, .92, .96, .35); bocanada.color2 = new B.Color4(.85, .85, .9, .25);
   bocanada.addSizeGradient(0, .05); bocanada.addSizeGradient(1, .35); bocanada.addVelocityGradient(0, 1); bocanada.addVelocityGradient(1, .2);
-  const ventana = humo('ventana', 600);   // humo que sale por las ventanas y se queda atrás
+  const ventana = humo('ventana', 220);   // humo que sale por las ventanas y se queda atrás
   ventana.minSize = .15; ventana.maxSize = .3; ventana.minLifeTime = .8; ventana.maxLifeTime = 1.3; ventana.minEmitPower = 1; ventana.maxEmitPower = 2;
-  ventana.addSizeGradient(0, .15); ventana.addSizeGradient(1, 2.4);   // velo que se abre y se desvanece (no bolitas)
+  ventana.addSizeGradient(0, .15); ventana.addSizeGradient(1, 1.7);   // velo que se abre y se desvanece (no bolitas)
   ventana.color1 = new B.Color4(.95, .95, .98, .22); ventana.color2 = new B.Color4(.85, .87, .92, .14); ventana.colorDead = new B.Color4(.9, .9, .95, 0);
 
   // quién lo tiene y qué está haciendo
@@ -174,8 +174,13 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
         let obj, polo = V(s, -1, -.3);
         if (esC(n)) {
           // volante (10 y 2): las manos siguen al aro cuando gira
+          // el aro del volante, donde quede en cada auto: sus puntos de "10 y 2" llevados al espacio del personaje
           const g = volante ? volante.rotation.z : 0;
-          obj = V(s * .19 * Math.cos(g) + .02 * Math.sin(g), hy - .05 - s * .19 * Math.sin(g) * .6, .47);
+          if (volante) {
+            const ang = s > 0 ? Math.PI * .83 : Math.PI * .17, rr = .18;   // el giro ya viene en la matriz del volante
+            const wm = volante.getWorldMatrix(), loc = V(Math.cos(ang) * rr, 0, -Math.sin(ang) * rr);   // el aro está en el plano xz del volante
+            obj = aPersonaje(p, B.Vector3.TransformCoordinates(loc, wm));
+          } else obj = V(s * .19, hy - .05, .47);
         } else {
           // Basas: el brazo de la ventana descansa en la puerta, el otro en la pierna
           obj = L === 'I' ? V(.46 - (1 - ancho()) * 1.3, 1.13, .28) : V(-.1, 1.1, .36);   // en autos más angostos el brazo no se sale de la puerta
@@ -222,7 +227,7 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
     // bocanada al soltar el humo
     if (E.exhala > 0) {
       E.exhala -= dt; const q = pj[E.quien];
-      if (q) { bocanada.emitter = q.boca.clone(); bocanada.direction1 = V(-.15, .05, .3); bocanada.direction2 = V(.15, .2, .6); bocanada.emitRate = E.exhala > .3 ? 140 : 0; }
+      if (q) { bocanada.emitter = q.boca.clone(); bocanada.direction1 = V(-.15, .05, .3); bocanada.direction2 = V(.15, .2, .6); bocanada.emitRate = E.exhala > .3 ? 70 : 0; }
     } else bocanada.emitRate = 0;
     // humo por las ventanas, de vez en cuando (se lo lleva el viento hacia atrás)
     E.ventanaT -= dt;
@@ -231,7 +236,7 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
       E.ventanaV -= dt;
       ventana.emitter = V(E.ventanaL * 1.05, 1.12, -.1);
       ventana.direction1 = V(E.ventanaL * 1, .4, -vel * .5); ventana.direction2 = V(E.ventanaL * 2, .9, -vel * .7);
-      ventana.emitRate = 70;
+      ventana.emitRate = 30;
     } else ventana.emitRate = 0;
   }
 
@@ -239,8 +244,9 @@ export function crearPasajeros({ B, scene, auto, cargar, toon, proyectaSombra, v
   (async () => {
     try {
       const a = ancho();
-      await armar(maneja, V(.37 * a, -.15, -.06));
-      await armar(COPI, V(-.37 * a, -.15, -.06));
+      const cb = cab();   // la cabina de cada auto va un poco más abajo o más atrás
+      await armar(maneja, V(.37 * a, -.15 + cb.y, -.06 + cb.z));
+      await armar(COPI, V(-.37 * a, -.15 + cb.y, -.06 + cb.z));
       const r = await cargar('porro');
       const malla = r.meshes.find(m => m.getTotalVertices() > 0), cont = new B.TransformNode('porro', scene);
       r.meshes[0].parent = cont; r.meshes[0].rotation = V(0, -Math.PI / 2, 0); r.meshes[0].rotationQuaternion = null;   // el modelo es largo en x
