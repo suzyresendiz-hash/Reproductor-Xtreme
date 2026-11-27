@@ -447,25 +447,51 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const AUTOS = {
     mazda2: { largo: 4.32, giro: -Math.PI / 2, rueda: .317, ancho: 1, faro: [.6, .68, 2.0], cola: [.57, .74, -1.96], maneja: 'yayo', cab: { z: 0, y: 0, sz: 1 }, techo: 1.38, zMax: .58, zMin: -1.25 },
     // medidas sacadas del modelo (partir2.mjs): radio de llanta, calaveras y faros
-    matiz: { llanta: true, largo: 3.55, giro: -Math.PI / 2, rueda: .256, ancho: .9, faro: [.55, .56, 1.5], cola: [.5, .91, -1.57], maneja: 'basas', cab: { z: -.06, y: -.1, sz: .85 }, techo: 1.24, zMax: .3, zMin: -1.0 },
-    gunther: { llanta: true, largo: 4.05, giro: -Math.PI / 2, rueda: .328, ancho: .95, faro: [.59, .65, 1.86], cola: [.5, .77, -1.83], maneja: 'basas', cab: { z: -.08, y: -.05, sz: .93 }, techo: 1.32, zMax: .42, zMin: -1.15 }
+    matiz: { llanta: true, pilar: .625, largo: 3.55, giro: -Math.PI / 2, rueda: .256, ancho: .9, faro: [.55, .56, 1.5], cola: [.5, .91, -1.57], maneja: 'basas', cab: { z: -.06, y: -.1, sz: .85 }, techo: 1.24, zMax: .3, zMin: -1.0 },
+    gunther: { llanta: true, pilar: .585, largo: 4.05, giro: -Math.PI / 2, rueda: .328, ancho: .95, faro: [.59, .65, 1.86], cola: [.5, .77, -1.83], maneja: 'basas', cab: { z: -.08, y: -.05, sz: .93 }, techo: 1.32, zMax: .42, zMin: -1.15 }
   };
   let autoAct = null, mallasModelo = [], contModelo = null;
   // materiales de un auto: su textura tal cual, luz en bandas de anime, sin reflejos de metal, contorno de tinta
   const matsAuto = new Set();
-  function tratarMallaAuto(m, nombre) {
-    // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
-    const pbr = m.material; toon(pbr);
+  function tratarPbr(pbr) {
+    toon(pbr);
     pbr.directIntensity = 1.25; pbr.environmentIntensity = 0;
     // sólo cel shading: nada de reflejos ni brillos de metal
     pbr.metallic = 0; pbr.roughness = 1; pbr.specularIntensity = 0; pbr.reflectionTexture = null; pbr.clearCoat.isEnabled = false; pbr.sheen.isEnabled = false;
     if (pbr.metallicTexture) pbr.metallicTexture = null;
     if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
     if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
-    if (/vidrio/.test(pbr.name)) pbr.emissiveColor = new B.Color3(.035, .04, .055);
-    else if (DRIFT) { matsAuto.add(pbr); pbr.directIntensity = 1.0; }   // cristales polarizados: oscuros (el brillo lo pone el cómic)
+    if (!/vidrio/.test(pbr.name) && DRIFT) { matsAuto.add(pbr); pbr.directIntensity = 1.0; }   // cristales polarizados: oscuros (el brillo lo pone el cómic)
     pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
     pbr.backFaceCulling = false;
+  }
+  // polarizado: parabrisas y puertas de adelante con un tinte ligero (se alcanza a ver a quien maneja);
+  // puertas de atrás y medallón, oscuros. El corte va en el poste entre las dos puertas.
+  function polarizar(m, nombre) {
+    const A = AUTOS[nombre], base = m.material, P = m.getVerticesData('position'), I = m.getIndices();
+    const cuerpo = m.parent && m.parent.parent ? m.parent.parent.getChildMeshes().find(x => /cuerpo/.test(x.name)) : null;
+    let x0 = 1e9, x1 = -1e9;
+    const Pc = cuerpo ? cuerpo.getVerticesData('position') : P;
+    for (let i = 0; i < Pc.length; i += 3) { x0 = Math.min(x0, Pc[i]); x1 = Math.max(x1, Pc[i]); }
+    const corte = x0 + (A.pilar || .6) * (x1 - x0), del = [], tras = [];
+    for (let t = 0; t < I.length; t += 3) { const cx = (P[I[t] * 3] + P[I[t + 1] * 3] + P[I[t + 2] * 3]) / 3; (cx < corte ? del : tras).push(I[t], I[t + 1], I[t + 2]); }
+    m.setIndices(del.concat(tras)); m.subMeshes = [];
+    const nv = m.getTotalVertices();
+    new B.SubMesh(0, 0, nv, 0, del.length, m); new B.SubMesh(1, 0, nv, del.length, tras.length, m);
+    const hacer = (nom, alfa, brillo) => {
+      const v = base.clone(nom); tratarPbr(v);
+      v.albedoColor = new B.Color3(.16, .19, .25); v.emissiveColor = new B.Color3(brillo, brillo * 1.12, brillo * 1.5);
+      v.alpha = alfa; v.transparencyMode = B.Material.MATERIAL_ALPHABLEND; v.backFaceCulling = true; v.separateCullingPass = false;
+      return v;
+    };
+    const mm = new B.MultiMaterial('polarizado-' + nombre, scene);
+    mm.subMaterials.push(hacer('vidrio-del', .62, .05), hacer('vidrio-tras', .93, .025));
+    m.material = mm;
+  }
+  function tratarMallaAuto(m, nombre) {
+    // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
+    const pbr = m.material;
+    if (/vidrio/.test(pbr.name)) polarizar(m, nombre); else tratarPbr(pbr);
     m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (DRIFT ? (nombre === 'mazda2' ? .016 : .011) : (nombre === 'mazda2' ? .026 : .017)) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
     m.receiveShadows = false; proyectaSombra(m);
   }
@@ -484,7 +510,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       }
     });
   }
-  const cargarAuto = (nombre) => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
+  const cargarAuto = (nombre) => cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + (DRIFT && AUTOS[nombre] && AUTOS[nombre].pilar ? '-vidrio' : '') + '.glb', scene)).then(r => {   // en Fuji, con sus cristales polarizados
     if (vivo === false || nombre !== autoAct) { r.meshes.forEach(m => m.dispose()); return; }
     const A = AUTOS[nombre];
     if (contModelo) { contModelo.dispose(); mallasModelo.forEach(m => m.dispose()); }
@@ -505,11 +531,12 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     for (const [m, [x, y, z]] of [[faroI, [-A.faro[0], A.faro[1], A.faro[2]]], [faroD, A.faro], [colaI, [-A.cola[0], A.cola[1], A.cola[2]]], [colaD, A.cola]]) m.position.set(x, y, z);
     estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
     faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
-    destellos.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
+    destellos.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03));
     conos.forEach((c, i) => c.position.set((i ? 1 : -1) * A.faro[0], A.faro[1] - .35, A.faro[2] + 7.6));
     if (sombraAuto) sombraAuto.scaling.set(A.ancho, 1, A.largo / 4.2);
     cabina.scaling.set(A.ancho, 1, A.cab.sz); cabina.position.set(0, A.cab.y, A.cab.z);
     autoListo = true;
+    if (!DRIFT || rival) setTimeout(calentar, 50);   // en Ruta no hay rival: se precalienta al tener el auto
   }).catch(e => console.warn('auto', e));
   let radioLlanta = .317;
   let vivo = true, llantas = [];
@@ -536,8 +563,20 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   })();
   const mDestello = new B.StandardMaterial('m-destello', scene); mDestello.emissiveTexture = texDestello; mDestello.opacityTexture = texDestello; mDestello.disableLighting = true;
   mDestello.diffuseColor = new B.Color3(0, 0, 0); mDestello.specularColor = new B.Color3(0, 0, 0); mDestello.alphaMode = B.Engine.ALPHA_ADD; mDestello.disableDepthWrite = true; mDestello.backFaceCulling = false; mDestello.fogEnabled = false;
-  const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.25 }, scene); p.material = mDestello; p.parent = padre; p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
+  const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.25 }, scene); p.material = mDestello; p._nodo = padre; p._loc = new B.Vector3(); p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
   const destellos = DRIFT ? [destello(auto), destello(auto)] : [];
+  // cada destello va sobre su faro, pero adelantado hacia la cámara sobre la misma línea de vista:
+  // en pantalla queda exacto encima del faro y la carrocería ya no le tapa medio destello (que lo hacía verse corrido)
+  const vTmp = new B.Vector3();
+  const colocarDestellos = () => {
+    for (const d of destellos.concat(destellosR)) {
+      if (!d._nodo || d.visibility <= 0) continue;
+      B.Vector3.TransformCoordinatesToRef(d._loc, d._nodo.computeWorldMatrix(true), d.position);
+      cam.position.subtractToRef(d.position, vTmp); const dist = vTmp.length(); if (dist < .01) continue;
+      const k = Math.min(1.1, dist * .45); d.position.addInPlace(vTmp.scaleInPlace(k / dist)); d.scaling.setAll((dist - k) / dist);
+    }
+  };
+  if (DRIFT) scene.onBeforeRenderObservable.add(colocarDestellos);
   const texCono = (() => { const t = new B.DynamicTexture('cono', { width: 8, height: 256 }, scene, false), g = t.getContext(); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.08, 'rgba(230,240,255,.8)'); gr.addColorStop(.45, 'rgba(200,220,255,.25)'); gr.addColorStop(1, 'rgba(200,220,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 256); t.update(); t.hasAlpha = true; return t; })();
   const mCono = new B.StandardMaterial('m-cono', scene); mCono.emissiveTexture = texCono; mCono.opacityTexture = texCono; mCono.disableLighting = true; mCono.diffuseColor = new B.Color3(0, 0, 0);
   mCono.specularColor = new B.Color3(0, 0, 0); mCono.alphaMode = B.Engine.ALPHA_ADD; mCono.disableDepthWrite = true; mCono.backFaceCulling = false; mCono.fogEnabled = false; mCono.alpha = .085;
@@ -936,6 +975,19 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   let rival = null, F2 = null, rivalNombre = null;
   const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], ultMarca2 = [null, null];
   const destellosR = DRIFT ? [destello(nodoRival), destello(nodoRival)] : [];
+  const luzRival = DRIFT ? (() => { const l = new B.SpotLight('rfaros', new B.Vector3(0, .7, 2), new B.Vector3(0, -.12, 1), 1.1, 6, scene); l.range = 34; l.parent = nodoRival; l.diffuse = C('#dfe8ff'); l.intensity = 0; return l; })() : null;
+  // precalentado: un cuadro con TODO encendido (marcas, humo, faroles, lo que aún no sale) para que la tarjeta
+  // compile sus shaders de una vez. Si no, se compilan cuando cada cosa aparece en la pista y el juego se atora ahí.
+  function calentar() {
+    if (vivo === false) return;
+    const ms = scene.meshes.filter(m => m.material || m.sourceMesh);
+    const est = ms.map(m => [m.isEnabled(false), m.isVisible, m.visibility, m.alwaysSelectAsActiveMesh]);
+    const pasada = v => { for (const m of ms) { m.setEnabled(true); m.isVisible = true; m.visibility = v; m.alwaysSelectAsActiveMesh = true; } try { scene.render(false); } catch (e) {} };
+    const E = scene.getEngine(); E.setColorWrite(false);   // no se ve: sólo compila
+    try { pasada(1); pasada(.5); } finally { E.setColorWrite(true); ms.forEach((m, i) => { const e = est[i]; m.setEnabled(e[0]); m.isVisible = e[1]; m.visibility = e[2]; m.alwaysSelectAsActiveMesh = e[3]; }); }
+    try { scene.render(false); } catch (e) {}
+    for (const ps of scene.particleSystems) try { ps.isReady(); } catch (e) {}
+  }
   function cargarRival(nombre) {
     rivalNombre = nombre; const A = AUTOS[nombre];
     F2 = new PhysicsEnginebyClaude(pista, nombre); F2.estilo = .85; F2.reiniciar(pista.idx(Math.floor(F.s) - 24));
@@ -955,12 +1007,13 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       // sus luces
       const fl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rfaro', { width: .62, height: .28 }, scene); g.material = mFaro; g.parent = nodoRival; g.position.set(sg * A.faro[0], A.faro[1], A.faro[2]); g.rotation.y = Math.PI; return g; });
       const cl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rcola', { width: .52, height: .26 }, scene); g.material = mCola; g.parent = nodoRival; g.position.set(sg * A.cola[0], A.cola[1], A.cola[2]); return g; });
-      const hz = B.MeshBuilder.CreateGround('rhaz', { width: 6.5, height: 21 }, scene); hz.material = mHaz; hz.parent = nodoRival; hz.position.set(0, .05, A.faro[2] + 9);
-      destellosR.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
+      const hz = B.MeshBuilder.CreateGround('rhaz', { width: 6.5, height: 21 }, scene); hz.material = mHaz; hz.setEnabled(false); hz.parent = nodoRival; hz.position.set(0, .05, A.faro[2] + 9);
+      destellosR.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03));
       const so = contacto(nodoRival, 1.75 * A.ancho, A.largo);
       const cr = [];
-      const luz = new B.SpotLight('rfaros', new B.Vector3(0, A.faro[1], A.faro[2] + .1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); luz.range = 34; luz.parent = nodoRival; luz.diffuse = C('#dfe8ff');
+      const luz = luzRival; luz.position.set(0, A.faro[1], A.faro[2] + .1);
       rival = { A, ll, fl, cl, hz, luz, cr, radio: A.rueda };
+      setTimeout(calentar, 50);
     }).catch(e => console.warn('rival', e));
   }
 
@@ -981,7 +1034,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     humoMarcas(llantas, F, humoR, ultMarca, radioLlanta);
     if (F2 && rival) { poseAuto(nodoRival, rival.ll, F2, rival.radio); humoMarcas(rival.ll, F2, humoR2, ultMarca2, rival.radio); }
   }
+  let pUlt = 0, pEf = 0, pM = 0, pT = 0;
   function update(dt, au, t) {
+    if (window.__perf) { const ah = performance.now(), E = scene.getEngine(), ne = Object.keys(E._compiledEffects || {}).length; if (ne !== pEf && pEf) { const ks = Object.keys(E._compiledEffects); console.warn('NUEVOS', ks.slice(pEf).map(k => k.slice(0, 40) + '…' + k.length).join(' | '), 's', F ? F.s.toFixed(0) : '-', 't', tCanc.toFixed(0), 'listo', autoListo); } if (pUlt && ah - pUlt > 45 && !window.__perfSolo) console.warn('TIRON', (ah - pUlt).toFixed(0), 'efectos+', ne - pEf, 'mallas+', scene.meshes.length - pM, 'tex+', scene.textures.length - pT, 's', F ? F.s.toFixed(0) : '-', 'v', F ? F.v.toFixed(0) : '-'); pUlt = ah; pEf = ne; pM = scene.meshes.length; pT = scene.textures.length; }
     tCanc += dt;
     const P = pref();
     if (!DRIFT) {
@@ -1054,8 +1109,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     { const k = .25 + noche * .9; cabezaMat.emissiveColor.copyFromFloats(1 * k, .949 * k, .784 * k); for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; } }
     faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
     faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
-    if (DRIFT) { haz.scaling.set(1.3, 1, 1.5); haz.visibility = Math.min(.8, noche * .85 + clima.gris * .3); const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf); conos.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c));
-      if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = Math.min(.42, noche * .45 + clima.gris * .2); rival.luz.intensity = noche * 1.6 + clima.gris * .6; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); rival.cr.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c)); }
+    if (DRIFT) { haz.visibility = 0; const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf); conos.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c));
+      if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = 0; rival.luz.intensity = noche * 1.6 + clima.gris * .6; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); rival.cr.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c)); }
       else destellosR.forEach(d => d.visibility = 0); }
     colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
     // asfalto mojado: más oscuro y con más reflejo

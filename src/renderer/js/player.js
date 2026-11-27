@@ -175,16 +175,27 @@ const Player = (() => {
   function setMuted(m) { setting('muted', !!m); Engine.setMuted(!!m); Spot.volume(m ? 0 : setting('vol')); changed(); }
 
   /* ---------------- Spotify como fuente ---------------- */
+  // Spotify avisa su posición a cada rato: sólo se repinta si cambió algo que se ve (la barra de tiempo
+  // ya avanza sola). La portada se queda fija por canción aunque llegue de dos lados (cuenta y app).
+  let spFirma = '', spArtK = '', spArt = null;
   function onSpotify(s) {
     const antes = sp;
-    sp = s || { found: false };
+    sp = s ? Object.assign({}, s) : { found: false };
+    if (sp.found) {
+      const k = (sp.title || '') + '|' + (sp.artist || '');
+      if (k === spArtK && spArt) sp.cover = spArt; else if (sp.cover) { spArtK = k; spArt = sp.cover; }
+    }
+    const pred = antes.found && antes.status === 'Playing' && antes.upd ? (antes.pos || 0) + (Date.now() - antes.upd) : antes.pos || 0;
+    const firma = [sp.found, sp.status, sp.title, sp.artist, sp.album, sp.dur, sp.via, sp.cover ? sp.cover.length : 0, sp.volume].join('|');
+    const salto = sp.found && Math.abs((sp.pos || 0) - pred) > 2500;
+    const repinta = firma !== spFirma || salto; spFirma = firma;
     const status = sp.found ? sp.status : '';
     const empezo = status === 'Playing' && spPrevStatus !== 'Playing';
     spPrevStatus = status;
     if (empezo && setting('spAuto') && source !== 'spotify') useSpotify(true);
     if (empezo && setting('noMix') && (!Engine.paused || Engine.melodyOn)) { Engine.pause(); Engine.melody(false); }
     if (!sp.found && source === 'spotify' && antes.found) { source = 'local'; Engine.stopLoop(); }
-    changed();
+    if (repinta || empezo) changed();
   }
   function useSpotify(on) {
     source = on ? 'spotify' : 'local';

@@ -90,8 +90,11 @@ function recibir(s) {
   }
   s.via = 'app';
   ultimo = s;
-  enviar('sp-now', s);
+  // la portada (imagen completa en base64) viaja una sola vez por canción, no en cada aviso de posición
+  if (s.cover && s.key === portadaEnviada) { const sin = Object.assign({}, s); delete sin.cover; enviar('sp-now', sin); }
+  else { portadaEnviada = s.cover ? s.key : null; enviar('sp-now', s); }
 }
+let portadaEnviada = null;
 function orden(c) { if (ps && ps.stdin.writable) ps.stdin.write(String(c).replace(/[^\w ]/g, '') + '\n'); }
 
 /* ---------------------------- Tu cuenta (Web API) ---------------------------- */
