@@ -61,10 +61,12 @@ function prepararToon(B) {
           float q = smoothstep(.05, .09, k) * .45 + smoothstep(.38, .44, k) * .55 + smoothstep(1.05, 1.15, k) * .12;
           float raya = step(.55, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.)) * (1. - smoothstep(.36, .42, k)) * smoothstep(.0, .06, k);
           #ifdef TOONF
-            q = .38 + smoothstep(.34, .37, k) * .62 + smoothstep(1.1, 1.14, k) * .14;
-            raya = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 6.)) * (1. - smoothstep(.33, .36, k));
-            q *= 1. - raya * .28;
-            vec3 tono = mix(vec3(.62, .66, 1.0), vec3(1.), smoothstep(.34, .37, k));
+            float sh = 1. - smoothstep(.33, .37, k), hondo = 1. - smoothstep(.05, .12, k);
+            float l1 = fract((gl_FragCoord.x + gl_FragCoord.y) / 5.), l2 = fract((gl_FragCoord.x - gl_FragCoord.y) / 5.);
+            float r1 = smoothstep(.36, .46, l1) * (1. - smoothstep(.74, .84, l1)), r2 = smoothstep(.36, .46, l2) * (1. - smoothstep(.74, .84, l2));
+            float rayas = max(r1 * sh, r2 * hondo);
+            q = (.8 + smoothstep(.34, .37, k) * .2 + smoothstep(1.1, 1.14, k) * .14) * (1. - rayas * .6);
+            vec3 tono = mix(vec3(1.), vec3(.5, .58, .95), rayas);
             return c / m * q * tono * max(toonI, .05);
           #else
             q *= 1. - raya * .18;
@@ -108,6 +110,7 @@ function prepararToon(B) {
           float borde = smoothstep(.1, .16, ndv) * (1. - smoothstep(.22, .32, ndv)) * smoothstep(.25, .6, nW.y);
           finalColor.rgb += vec3(.95, .97, 1.) * borde * .38 * (1. - k);
           #ifdef COMICF
+            finalColor.rgb *= mix(.42, 1., smoothstep(-.7, .35, nW.y));
             vec3 Vd = normalize(vEyePosition.xyz - vPositionW), Ld = normalize(vec3(.25, .9, .3));
             float sp = pow(max(dot(nW, normalize(Ld + Vd)), 0.), 40.);
             finalColor.rgb += vec3(1.) * smoothstep(.3, .55, sp) * .4 + vec3(.32, .42, .6) * smoothstep(.5, 1., nW.y) * .12;
@@ -449,6 +452,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   };
   let autoAct = null, mallasModelo = [], contModelo = null;
   // materiales de un auto: su textura tal cual, luz en bandas de anime, sin reflejos de metal, contorno de tinta
+  const matsAuto = new Set();
   function tratarMallaAuto(m, nombre) {
     // se queda el material físico del modelo (sus texturas tal cual) con la luz en bandas de anime encima
     const pbr = m.material; toon(pbr);
@@ -458,6 +462,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     if (pbr.metallicTexture) pbr.metallicTexture = null;
     if (!pbr._comic) { pbr._comic = true; new Comic(pbr); }
     if (pbr.albedoTexture) { pbr.emissiveTexture = pbr.albedoTexture; pbr.emissiveColor = new B.Color3(.28, .28, .32); }   // nunca se hunde en negro
+    if (/vidrio/.test(pbr.name)) pbr.emissiveColor = new B.Color3(.035, .04, .055);
+    else if (DRIFT) { matsAuto.add(pbr); pbr.directIntensity = 1.0; }   // cristales polarizados: oscuros (el brillo lo pone el cómic)
     pbr.bumpTexture = null;   // el relieve de estos modelos trae remolinos que la tinta dibujaba como líneas
     pbr.backFaceCulling = false;
     m.renderOutline = true; { const es = new B.Vector3(); m.computeWorldMatrix(true).decompose(es); m.outlineWidth = (DRIFT ? (nombre === 'mazda2' ? .016 : .011) : (nombre === 'mazda2' ? .026 : .017)) / Math.abs(es.x || 1); /* en modelos con superficie ondulada un contorno grueso asoma y dibuja remolinos */ } m.outlineColor = new B.Color3(.02, .02, .05);
@@ -500,6 +506,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
     faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
     destellos.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
+    conos.forEach((c, i) => c.position.set((i ? 1 : -1) * A.faro[0], A.faro[1] - .35, A.faro[2] + 7.6));
+    if (sombraAuto) sombraAuto.scaling.set(A.ancho, 1, A.largo / 4.2);
     cabina.scaling.set(A.ancho, 1, A.cab.sz); cabina.position.set(0, A.cab.y, A.cab.z);
     autoListo = true;
   }).catch(e => console.warn('auto', e));
@@ -528,8 +536,18 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   })();
   const mDestello = new B.StandardMaterial('m-destello', scene); mDestello.emissiveTexture = texDestello; mDestello.opacityTexture = texDestello; mDestello.disableLighting = true;
   mDestello.diffuseColor = new B.Color3(0, 0, 0); mDestello.specularColor = new B.Color3(0, 0, 0); mDestello.alphaMode = B.Engine.ALPHA_ADD; mDestello.disableDepthWrite = true; mDestello.backFaceCulling = false; mDestello.fogEnabled = false;
-  const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.7 }, scene); p.material = mDestello; p.parent = padre; p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
+  const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.25 }, scene); p.material = mDestello; p.parent = padre; p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
   const destellos = DRIFT ? [destello(auto), destello(auto)] : [];
+  const texCono = (() => { const t = new B.DynamicTexture('cono', { width: 8, height: 256 }, scene, false), g = t.getContext(); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.08, 'rgba(230,240,255,.8)'); gr.addColorStop(.45, 'rgba(200,220,255,.25)'); gr.addColorStop(1, 'rgba(200,220,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 8, 256); t.update(); t.hasAlpha = true; return t; })();
+  const mCono = new B.StandardMaterial('m-cono', scene); mCono.emissiveTexture = texCono; mCono.opacityTexture = texCono; mCono.disableLighting = true; mCono.diffuseColor = new B.Color3(0, 0, 0);
+  mCono.specularColor = new B.Color3(0, 0, 0); mCono.alphaMode = B.Engine.ALPHA_ADD; mCono.disableDepthWrite = true; mCono.backFaceCulling = false; mCono.fogEnabled = false; mCono.alpha = .085;
+  const conoLuz = (padre) => { const c = B.MeshBuilder.CreateCylinder('conoLuz', { diameterTop: 3.4, diameterBottom: .18, height: 15, tessellation: 20, cap: B.Mesh.NO_CAP }, scene); c.material = mCono; c.parent = padre; c.rotation.x = Math.PI / 2; c.isPickable = false; return c; };
+  const conos = [];
+  const lejosCam = c => clamp((B.Vector3.Distance(cam.position, c.getAbsolutePosition()) - 7) / 7, 0, 1);   // con la cámara dentro del cono, se apaga (si no, todo blanco)
+  const texContacto = (() => { const t = new B.DynamicTexture('contacto', { width: 128, height: 128 }, scene, false), g = t.getContext(); const rg = g.createRadialGradient(64, 64, 4, 64, 64, 64); rg.addColorStop(0, 'rgba(0,0,0,.85)'); rg.addColorStop(.55, 'rgba(0,0,0,.6)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, 128, 128); t.update(); t.hasAlpha = true; return t; })();
+  const mContacto = new B.StandardMaterial('m-contacto', scene); mContacto.diffuseColor = new B.Color3(0, 0, 0); mContacto.specularColor = new B.Color3(0, 0, 0); mContacto.opacityTexture = texContacto; mContacto.disableLighting = true; mContacto.zOffset = -4; mContacto.disableDepthWrite = true;
+  const contacto = (padre, ancho, largo) => { const g = B.MeshBuilder.CreateGround('contacto', { width: ancho * 1.25, height: largo * 1.12 }, scene); g.material = mContacto; g.parent = padre; g.position.y = .035; g.isPickable = false; return g; };
+  const sombraAuto = DRIFT ? contacto(auto, 1.75, 4.2) : null;
   // qué tanto mira un auto hacia la cámara (el destello sólo se ve de frente)
   const deFrente = (nodo) => { const f = nodo.getDirection(B.Axis.Z), d = cam.position.subtract(nodo.getAbsolutePosition()).normalize(); return clamp(B.Vector3.Dot(f, d) * 1.6 - .2, 0, 1); };
   const estelas = [-.66, .66].map(x => { const e = B.MeshBuilder.CreatePlane('estela', { width: 3, height: .22 }, scene); e.material = mEstela; e.parent = auto; e.position.set(x * .87, .74, -3.5); e.rotation.y = Math.PI / 2; return e; });
@@ -682,21 +700,24 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       // Fuji: desenfoque de verdad (como Initial D): cada pixel del mundo se barre en la dirección en que se movió en la pantalla
       // (con la profundidad y la cámara del cuadro anterior); los pixeles de los autos se compensan con su propio avance: quedan nítidos
       B.Effect.ShadersStore.rutaBarridoFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex;
-        uniform mat4 invVista, prevVP; uniform vec2 proj; uniform vec3 autoPos, autoDelta, rivalPos, rivalDelta; uniform float fuerza;
+        uniform mat4 invVista, prevVP; uniform vec2 proj; uniform vec3 autoPos, autoDelta, rivalPos, rivalDelta, autoFwd, rivalFwd; uniform float fuerza;
+        float zona(vec3 w, vec3 p, vec3 f){ vec3 d = w - p; float a = dot(d, f); vec3 sd = d - f * a; return (a > -5. && a < 16. && length(sd) < 4.5) ? 1. : 0.; }
         void main(){
           float d = texture2D(profTex, vUV).r; if (d <= 0.) d = 900.;
           vec2 ndc = vUV * 2. - 1.;
           vec3 w = (invVista * vec4(ndc.x * d / proj.x, ndc.y * d / proj.y, d, 1.)).xyz;
           vec3 wp = w;
-          if (distance(w, autoPos) < 2.8) wp -= autoDelta;
-          if (distance(w, rivalPos) < 2.8) wp -= rivalDelta;
+          vec3 c0 = texture2D(textureSampler, vUV).rgb; float lum = dot(c0, vec3(.3, .59, .11));
+          float luz = smoothstep(.5, .8, lum);
+          if (distance(w, autoPos) < 3.) wp -= autoDelta; else if (luz > 0. && zona(w, autoPos, autoFwd) > 0.) wp -= autoDelta;
+          if (distance(w, rivalPos) < 3.) wp -= rivalDelta; else if (luz > 0. && zona(w, rivalPos, rivalFwd) > 0.) wp -= rivalDelta;
           vec4 c = prevVP * vec4(wp, 1.); vec2 puv = c.xy / c.w * .5 + .5;
-          vec2 v = (vUV - puv) * fuerza; float L = length(v); if (L > .16) v *= .16 / L;
+          vec2 v = (vUV - puv) * fuerza * (1. - smoothstep(.85, 1., lum) * .7); float L = length(v); if (L > .075) v *= .075 / L;
           vec3 a = vec3(0.);
           for (int i = 0; i < 20; i++) { float t = float(i) / 19. - .65; a += texture2D(textureSampler, vUV - v * t).rgb; }
           gl_FragColor = vec4(a / 20., 1.);
         }`;
-      mb = new B.PostProcess('desenfoque', 'rutaBarrido', ['invVista', 'prevVP', 'proj', 'autoPos', 'autoDelta', 'rivalPos', 'rivalDelta', 'fuerza'], ['profTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+      mb = new B.PostProcess('desenfoque', 'rutaBarrido', ['invVista', 'prevVP', 'proj', 'autoPos', 'autoDelta', 'rivalPos', 'rivalDelta', 'autoFwd', 'rivalFwd', 'fuerza'], ['profTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
       const prevVP = B.Matrix.Identity(), prevA = new B.Vector3(), prevR = new B.Vector3(), inv = new B.Matrix(); let primero = true;
       mb.onApply = ef => {
         const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE); ef.setTexture('profTex', gbr.getGBuffer().textures[iP]);
@@ -706,6 +727,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         ef.setMatrix('prevVP', prevVP); ef.setFloat2('proj', pm[0], pm[5]);
         ef.setVector3('autoPos', auto.position); ef.setVector3('autoDelta', auto.position.subtract(prevA));
         ef.setVector3('rivalPos', nodoRival.position); ef.setVector3('rivalDelta', nodoRival.position.subtract(prevR));
+        ef.setVector3('autoFwd', auto.getDirection(B.Axis.Z)); ef.setVector3('rivalFwd', nodoRival.getDirection(B.Axis.Z));
         ef.setFloat('fuerza', mbFuerza);
         prevVP.copyFrom(vp); prevA.copyFrom(auto.position); prevR.copyFrom(nodoRival.position);
       };
@@ -909,7 +931,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   }
 
   /* ---------- Fuji Drift: el rival (un duelo, como en Initial D) ---------- */
-  const RIVAL_DE = { gunther: 'mazda2', matiz: 'gunther', mazda2: 'gunther' };
+  const RIVAL_DE = { gunther: 'matiz', matiz: 'gunther', mazda2: 'gunther' };
   const nodoRival = new B.TransformNode('rival', scene);
   let rival = null, F2 = null, rivalNombre = null;
   const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], ultMarca2 = [null, null];
@@ -917,7 +939,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   function cargarRival(nombre) {
     rivalNombre = nombre; const A = AUTOS[nombre];
     F2 = new PhysicsEnginebyClaude(pista, nombre); F2.estilo = .85; F2.reiniciar(pista.idx(Math.floor(F.s) - 24));
-    cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '.glb', scene)).then(r => {
+    cargarLoaders().then(() => B.SceneLoader.ImportMeshAsync('', 'modelos/ruta/', nombre + '-vidrio.glb', scene)).then(r => {   // con sus cristales del modelo original
       if (vivo === false) { r.meshes.forEach(m => m.dispose()); return; }
       const raiz = r.meshes[0], mallas = r.meshes.filter(m => m.getTotalVertices() > 0);
       const cont = new B.TransformNode('rivalModelo', scene); raiz.parent = cont; cont.rotation.y = A.giro;
@@ -930,16 +952,15 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       for (const m of mallas) tratarMallaAuto(m, nombre);
       const ll = r.meshes.filter(m => /^rueda/.test(m.name)); ll.forEach(m => { if (m.rotationQuaternion) { m.rotation = m.rotationQuaternion.toEulerAngles(); m.rotationQuaternion = null; } });
       if (A.llanta) ponerLlantasNuevas(ll, A, () => true);
-      // por dentro oscuro: vidrios polarizados (no se ve el interior vacío)
-      const oscuro = new B.StandardMaterial('rivalInt', scene); oscuro.diffuseColor = new B.Color3(.02, .02, .03); oscuro.emissiveColor = new B.Color3(.01, .01, .02); oscuro.specularColor = new B.Color3(0, 0, 0);
-      const caja = B.MeshBuilder.CreateBox('rivalCaja', { width: 1.15 * A.ancho, height: .42, depth: 1.55 * A.cab.sz }, scene); caja.material = oscuro; caja.parent = nodoRival; caja.position.set(0, .86 + A.cab.y, -.25 + A.cab.z);
       // sus luces
       const fl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rfaro', { width: .62, height: .28 }, scene); g.material = mFaro; g.parent = nodoRival; g.position.set(sg * A.faro[0], A.faro[1], A.faro[2]); g.rotation.y = Math.PI; return g; });
       const cl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rcola', { width: .52, height: .26 }, scene); g.material = mCola; g.parent = nodoRival; g.position.set(sg * A.cola[0], A.cola[1], A.cola[2]); return g; });
       const hz = B.MeshBuilder.CreateGround('rhaz', { width: 6.5, height: 21 }, scene); hz.material = mHaz; hz.parent = nodoRival; hz.position.set(0, .05, A.faro[2] + 9);
       destellosR.forEach((d, i) => d.position.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .08));
-      const luz = new B.SpotLight('rfaros', new B.Vector3(0, A.faro[1], A.faro[2] + .1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); luz.range = 70; luz.parent = nodoRival; luz.diffuse = C('#dfe8ff');
-      rival = { A, ll, fl, cl, hz, luz, radio: A.rueda };
+      const so = contacto(nodoRival, 1.75 * A.ancho, A.largo);
+      const cr = [];
+      const luz = new B.SpotLight('rfaros', new B.Vector3(0, A.faro[1], A.faro[2] + .1), new B.Vector3(0, -.12, 1), 1.1, 6, scene); luz.range = 34; luz.parent = nodoRival; luz.diffuse = C('#dfe8ff');
+      rival = { A, ll, fl, cl, hz, luz, cr, radio: A.rueda };
     }).catch(e => console.warn('rival', e));
   }
 
@@ -1033,8 +1054,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     { const k = .25 + noche * .9; cabezaMat.emissiveColor.copyFromFloats(1 * k, .949 * k, .784 * k); for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; } }
     faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
     faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
-    if (DRIFT) { haz.scaling.set(1.3, 1, 1.5); haz.visibility = Math.min(.8, noche * .85 + clima.gris * .3); const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf);
-      if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = Math.min(.7, noche * .75 + clima.gris * .3); rival.luz.intensity = noche * 5 + clima.gris * 1.5; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); }
+    if (DRIFT) { haz.scaling.set(1.3, 1, 1.5); haz.visibility = Math.min(.8, noche * .85 + clima.gris * .3); const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf); conos.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c));
+      if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = Math.min(.42, noche * .45 + clima.gris * .2); rival.luz.intensity = noche * 1.6 + clima.gris * .6; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); rival.cr.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c)); }
       else destellosR.forEach(d => d.visibility = 0); }
     colaI.visibility = colaD.visibility = .45 + noche * .55; estelas.forEach(e => e.visibility = noche * (.2 + (au.bass || 0) * .35));
     // asfalto mojado: más oscuro y con más reflejo
@@ -1060,6 +1081,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       for (const m of scene.meshes) { const mt = m.material; if (mt && mt.forceCompilation && !m.isDisposed()) try { mt.forceCompilation(m, undefined, { useInstances: !!(m.instances && m.instances.length) }); } catch (e) {} }
     }
     if (DRIFT && mundoF && F) mundoF.actualizar(F.ci, cam, noche);
+    if (DRIFT) { const k = clamp(.04 + amb.intensity * .16 + sol.intensity * .05, .04, .26); for (const m of matsAuto) m.emissiveColor.copyFromFloats(k, k, k * 1.12); }   // los autos no brillan más que la escena
     actualizarViento();
     // desenfoque: más fuerte mientras más rápido (en los cortes de cámara se apaga un momento)
     if (mb) {
@@ -1068,7 +1090,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       if (adentro) mbCentro.set(.5, .48);
       else { const vp = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()); const pp = B.Vector3.Project(auto.position.add(new B.Vector3(0, .7, 0)), B.Matrix.Identity(), scene.getTransformMatrix(), vp); mbCentro.set(clamp(pp.x / vp.width, .15, .85), clamp(1 - pp.y / vp.height, .15, .85)); }
       const cerca = adentro ? 1 : clamp((B.Vector3.Distance(cam.position, auto.position) - 3) / 5, .15, 1);   // con el auto llenando la pantalla, barrido suave
-      const objetivo = corteMB > 0 ? 0 : (DRIFT ? (gbr ? 3.2 : clamp((vel - 12) / 30, .15, 1.6)) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
+      const objetivo = corteMB > 0 ? 0 : (DRIFT ? (gbr ? clamp(vel / 38, .3, 1.3) * clamp(engine.getFps() / 50, .35, 1) : clamp((vel - 12) / 30, .15, 1.6)) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
       mbFuerza += (objetivo - mbFuerza) * Math.min(1, dt * 6); if (corteMB > 0) { mbFuerza = 0; corteMB--; }
     }
     pasajeros.actualizar(dt, t, au, vel);
