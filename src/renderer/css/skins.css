@@ -1481,3 +1481,41 @@ button svg{pointer-events:none}
 .cfx-demo b{font:italic 900 20px "Arial Black",Arial;letter-spacing:3px;text-shadow:0 0 10px rgba(232,38,46,.9);animation:cfxdemo 2.4s ease-in-out infinite}
 .cfx-demo small{font:600 12px "Segoe UI",Arial;letter-spacing:1px;color:#dfe3ea}
 @keyframes cfxdemo{50%{opacity:.55}}
+
+/* ───────────────────────────── Simple (tipo VLC) ───────────────────────────── */
+[data-theme=simple]{
+ --font:"Segoe UI",Tahoma,sans-serif;
+ --p-font:"Segoe UI",sans-serif;--p-bg:#262626;--p-ink:#e6e6e6;--p-muted:#9a9a9a;--p-edge:#3c3c3c;--p-field:#1b1b1b;--p-sel:#ff8800;--p-accent:#ff8800;--p-rad:3px;
+ --p-btn-bg:#333;--p-btn-ink:#e6e6e6;--p-btn-bd:1px solid #444;--p-btn-rad:3px;--p-btn-sh:none;
+ --rng-h:4px;--rng-bg:#4a4a4a;--rng-fill:#ff8800;--th-w:12px;--th-h:12px;--th-bg:#e6e6e6;--th-bd:0;
+ --dw-w:420px;--dw-h:300px;--dw-bg:#262626;--dw-bd:1px solid #3c3c3c;--dw-rad:0;--dw-head-bg:#1f1f1f;--dw-head-ink:#e6e6e6;--dw-head-h:28px;--dw-sh:0 6px 18px rgba(0,0,0,.5);
+ --v1:#ff8800;--v2:#ffb14a;--v3:#fff1d6;
+ --desk:#101010;--sb-thumb:#555;--sb-bd:2px solid transparent;--sb-rad:4px}
+.vlc{width:var(--fw,640px);height:var(--fh,440px);display:flex;flex-direction:column;background:#2b2b2b;color:#e6e6e6;border:1px solid #111;box-shadow:0 8px 24px rgba(0,0,0,.55);font:12px "Segoe UI",Tahoma,sans-serif;overflow:hidden}
+.vlc .grow{flex:1}
+.vlc-cono{width:14px;height:14px;flex:none;background:linear-gradient(#ff9a1f,#ff7a00);clip-path:polygon(50% 0,90% 100%,10% 100%);position:relative}
+.vlc-cono::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0 4px,#fff 4px 6px);clip-path:polygon(50% 0,90% 100%,10% 100%);opacity:.85}
+.vlc-tb{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 10px;background:#1f1f1f;border-bottom:1px solid #111}
+.vlc-tb b{flex:1;min-width:0;font-weight:500;color:#ddd;overflow:hidden;white-space:nowrap}
+.vlc-caps{display:flex;align-self:stretch}
+.vlc-caps button{width:42px;display:grid;place-items:center;padding:0;background:transparent;border:0;color:#cfcfcf;font-size:10px}
+.vlc-caps button:hover{background:#3a3a3a}.vlc-caps button.x:hover{background:#c42b1c;color:#fff}
+.vlc-menu{height:24px;flex:none;display:flex;align-items:stretch;padding:0 4px;background:#262626;border-bottom:1px solid #1a1a1a}
+.vlc-menu button{padding:0 10px;background:transparent;border:0;color:#d8d8d8;font:12px "Segoe UI",sans-serif}
+.vlc-menu button:hover,.vlc-menu button[aria-current=true]{background:#3a3a3a;color:#fff}
+.vlc-scr{flex:1;min-height:60px;position:relative;background:#000;border-radius:0}
+.vlc-seek{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px 2px;font-size:11px;color:#bdbdbd;font-variant-numeric:tabular-nums}
+.vlc-seek .rng{flex:1}
+.vlc-ctl{flex:none;display:flex;align-items:center;gap:2px;padding:4px 8px 6px}
+.vlc-ctl button,.vlcm button{width:30px;height:28px;display:grid;place-items:center;padding:0;background:transparent;border:1px solid transparent;border-radius:3px;color:#dcdcdc;font-size:13px}
+.vlc-ctl button:hover,.vlcm button:hover{background:#3a3a3a;border-color:#4a4a4a}
+.vlc-ctl button[aria-pressed=true]{color:#ff8800}
+.vlc-ctl .vlc-play,.vlcm .vlc-play{width:38px;height:34px;font-size:16px;color:#fff}
+.vlc-sep{width:1px;height:20px;background:#444;margin:0 6px}
+.vlc-vol{width:110px}
+.vlc-pv{width:38px;text-align:right;font-size:11px;color:#bdbdbd}
+.vlc-st{height:22px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:#1f1f1f;border-top:1px solid #111;font-size:11px;color:#9a9a9a;white-space:nowrap;overflow:hidden}
+.vlcm{width:340px;display:flex;flex-direction:column;gap:4px;padding:6px 8px 8px;background:#2b2b2b;border:1px solid #111;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#e6e6e6;font:12px "Segoe UI",sans-serif}
+.vlcm-t{display:flex;align-items:center;gap:6px}.vlcm-t b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-weight:500}
+.vlcm-c{display:flex;align-items:center;gap:2px}.vlcm .vlc-vol{width:90px}
+.vlcm .rng{width:100%}

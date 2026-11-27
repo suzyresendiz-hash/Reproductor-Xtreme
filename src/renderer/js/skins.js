@@ -20,6 +20,32 @@ const MINI_GENERIC = `
 
 const SKINS = {};
 
+/* ───────────────────────────── Simple: limpio y funcional, al estilo VLC ─────────────────────────────
+   Tema flexible: al estirarlo con la agarradera la pantalla crece y los controles se reacomodan (no se deforma) */
+SKINS.simple = {
+  name: 'Simple (tipo VLC)', drawer: 'right', flexible: true, w: 640, h: 440, card: 'linear-gradient(#3a3a3a 0 14%,#111 14% 78%,#2d2d2d 78%)',
+  html: `
+<div class="vlc">
+  <header class="vlc-tb" data-grab><span class="vlc-cono"></span><b data-marquee="title"><span></span></b><div class="vlc-caps">${B('mini', 'mini', '', 'Miniatura')}${B('min', 'minus', '', 'Minimizar')}${B('close', 'x', 'x', 'Cerrar')}</div></header>
+  <nav class="vlc-menu">${T('open', 'Medio')}${T('folder', 'Carpeta')}${T('go:list', 'Lista')}${T('go:eq', 'Audio')}${T('go:opt', 'Opciones')}<span class="grow" data-grab></span></nav>
+  ${SCR('vlc-scr')}
+  <div class="vlc-seek"><span data-show="time">0:00</span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur">0:00</span></div>
+  <div class="vlc-ctl">
+    ${B('play', 'play', 'vlc-play', 'Reproducir')}<i class="vlc-sep"></i>
+    ${B('prev', 'prev', '', 'Anterior')}${B('stop', 'stop', '', 'Detener')}${B('next', 'next', '', 'Siguiente')}<i class="vlc-sep"></i>
+    ${B('full', 'full', '', 'Pantalla completa')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('go:list', 'list', '', 'Lista de reproducción')}${B('shuffle', 'shuf', '', 'Aleatorio')}${B('repeat', 'rep', '', 'Repetir')}
+    <span class="grow"></span>${B('mute', 'vol', '', 'Silencio')}<input type="range" class="rng vlc-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span class="vlc-pv" data-show="vol"></span>
+  </div>
+  <footer class="vlc-st" data-grab><span data-show="artist"></span><span class="grow"></span><span data-show="status"></span></footer>
+</div>`,
+  mini: `
+<div class="vlcm" data-grab>
+  <div class="vlcm-t"><span class="vlc-cono"></span><b data-marquee="title"><span></span></b>${B('normal', 'restore', '', 'Volver')}${B('close', 'x', 'x', 'Cerrar')}</div>
+  <input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso">
+  <div class="vlcm-c">${B('prev', 'prev', '', 'Anterior')}${B('play', 'play', 'vlc-play', 'Reproducir')}${B('stop', 'stop', '', 'Detener')}${B('next', 'next', '', 'Siguiente')}<span class="grow"></span><input type="range" class="rng vlc-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen"></div>
+</div>`
+};
+
 /* ───────────────────────────── Winamp clásico: tres ventanas apiladas ───────────────────────────── */
 SKINS.winamp = {
   name: 'Winamp', drawer: 'bottom', card: 'linear-gradient(#3a3a4d 0 18%,#000 18% 60%,#3a3a4d 60%)',

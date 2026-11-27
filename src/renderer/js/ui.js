@@ -85,7 +85,8 @@ function renderSkin(id) {
   document.querySelectorAll('.th').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === id)));
   if (s.init) try { s.init($('skin')); } catch (e) { console.error(e); }
   lastArt = undefined;
-  requestAnimationFrame(() => { Vis.readTheme(); Vis.setFuente(getComputedStyle(root).getPropertyValue('--font').trim()); document.querySelectorAll('.rng').forEach(paintRange); refresh(); fitSoon(); });
+  aplicarForma();
+  requestAnimationFrame(() => { aplicarForma(); Vis.readTheme(); Vis.setFuente(getComputedStyle(root).getPropertyValue('--font').trim()); document.querySelectorAll('.rng').forEach(paintRange); refresh(); fitSoon(); });
 }
 
 /* ======================= Páginas, secciones y cajón ======================= */
@@ -196,19 +197,62 @@ function ponerMax(info) {
   if (!maxInfo) { const st = $('stage'); st.style.left = st.style.top = ''; zoom = setting('zoom'); if (XP) XP.win.zoom(zoom); }
   pintarMax(); fitSoon();
 }
-/* agarradera de la esquina: arrastrarla agranda o achica todo el tema */
+/* agarradera de la esquina: arrastrarla estira el tema a la forma que quieras (con Shift, en proporción);
+   los temas flexibles (como Simple) no se deforman: crecen y se reacomodan */
+let shiftOn = false, arr0 = null;
+addEventListener('keydown', e => { if (e.key === 'Shift') shiftOn = true; });
+addEventListener('keyup', e => { if (e.key === 'Shift') shiftOn = false; });
+addEventListener('blur', () => { shiftOn = false; });
+const formaDe = id => Object.assign({}, (setting('formas') || {})[id]);
+function guardarForma(id, f) { const all = Object.assign({}, setting('formas') || {}); if (f) all[id] = f; else delete all[id]; setting('formas', all); }
+/* aplica la forma guardada del tema: ancho/alto propios (flexible) o estirado a lo ancho */
+function aplicarForma(f = formaDe(skinId)) {
+  const sk = $('skin'), raiz = sk.firstElementChild; if (!raiz) return;
+  if (SKINS[skinId] && SKINS[skinId].flexible) {
+    sk.style.width = sk.style.height = ''; raiz.style.transform = '';
+    raiz.style.setProperty('--fw', (f.w || SKINS[skinId].w || 640) + 'px'); raiz.style.setProperty('--fh', (f.h || SKINS[skinId].h || 440) + 'px');
+    return;
+  }
+  const ex = f.ex || 1;
+  raiz.style.transform = ''; sk.style.width = sk.style.height = '';
+  if (Math.abs(ex - 1) < .005) return;
+  const w = raiz.offsetWidth, h = raiz.offsetHeight;
+  raiz.style.transformOrigin = '0 0'; raiz.style.transform = `scaleX(${ex})`;
+  sk.style.width = Math.round(w * ex) + 'px'; sk.style.height = h + 'px';
+}
 function iniciarAgarradera() {
-  const g = document.createElement('div'); g.id = 'grip'; g.title = 'Arrastra para cambiar el tamaño · doble clic: tamaño normal';
+  const g = document.createElement('div'); g.id = 'grip'; g.title = 'Arrastra para estirar el tema a tu gusto · Shift: en proporción · doble clic: tamaño normal';
   $('stage').append(g);
   g.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !XP || maxInfo) return;
     e.preventDefault(); e.stopPropagation();
     try { g.setPointerCapture(e.pointerId); } catch (er) {}
+    const f = formaDe(skinId), raiz = $('skin').firstElementChild;
+    arr0 = { z: zoom, ex: f.ex || 1, w: raiz ? raiz.offsetWidth : 640, h: raiz ? raiz.offsetHeight : 440 };
     g.classList.add('on'); arrastrando = true; XP.win.resize(true, zoom);
-    const fin = () => { g.classList.remove('on'); arrastrando = false; XP.win.resize(false); g.removeEventListener('pointerup', fin); g.removeEventListener('lostpointercapture', fin); setting('zoom', zoom); syncZoomOpt(); fitSoon(); };
+    const fin = () => {
+      g.classList.remove('on'); arrastrando = false; XP.win.resize(false); g.removeEventListener('pointerup', fin); g.removeEventListener('lostpointercapture', fin);
+      setting('zoom', zoom); syncZoomOpt(); fitSoon(); arr0 = null;
+    };
     g.addEventListener('pointerup', fin); g.addEventListener('lostpointercapture', fin);
   });
-  g.addEventListener('dblclick', e => { e.stopPropagation(); if (!maxInfo) setZoom(1); syncZoomOpt(); });
+  g.addEventListener('dblclick', e => { e.stopPropagation(); if (maxInfo) return; guardarForma(skinId, null); aplicarForma({}); setZoom(1); syncZoomOpt(); });
+}
+/* durante el arrastre: rx/ry = cuánto creció la ventana a lo ancho y a lo alto */
+function arrastreVivo({ rx, ry }) {
+  if (!arr0) return;
+  const flex = SKINS[skinId] && SKINS[skinId].flexible;
+  let z = arr0.z;
+  if (shiftOn) z = clamp(arr0.z * (rx + ry) / 2, .5, 2.5);
+  else if (!flex) z = clamp(arr0.z * ry, .5, 2.5);
+  if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
+  const f = formaDe(skinId);
+  if (!shiftOn) {
+    if (flex) { f.w = Math.round(clamp(arr0.w * rx, 300, 3000)); f.h = Math.round(clamp(arr0.h * ry, 220, 2000)); }
+    else f.ex = clamp(arr0.ex * rx * arr0.z / z, .35, 3.5);
+    guardarForma(skinId, f);
+  }
+  aplicarForma(f); fitNow();
 }
 function syncZoomOpt() { const z = $('zoom'); if (z) { z.value = Math.round(setting('zoom') * 100); paintRange(z); etiquetaZoom(); } }
 // si la pantalla obliga a encogerlo, se dice a cuánto quedó
@@ -220,7 +264,7 @@ function fitNow() {
   if (m === 'full') return;
   if (m === 'normal' && maxInfo) return layoutMax();
   const el = m === 'mini' ? $('mini') : $('stage');
-  if (m === 'normal') acomodarCajon();
+  if (m === 'normal') { aplicarForma(); acomodarCajon(); }
   const r = el.getBoundingClientRect();
   if (ajusta() && !arrastrando && r.width && r.height) {
     const z = Math.max(.5, Math.floor(Math.min(setting('zoom'), limite(r)) * 100) / 100);
@@ -648,7 +692,7 @@ function wireDrop() {
   if (XP) {
     XP.onMode(m => { root.dataset.mode = m; lastArt = undefined; refresh(); fitSoon(); });
     XP.onMax(ponerMax);
-    XP.onZoomLive(z => { zoom = z; fitNow(); });
+    XP.onZoomLive(arrastreVivo);
     XP.onArea(a => { area = a; fitSoon(); });
     XP.win.area().then(a => { if (a) { area = a; fitSoon(); } }).catch(() => {});
     XP.onCmd(c => ({ toggle: Player.toggle, next: Player.next, prev: Player.prev, config: () => openPanel('opt'), biblioteca: () => openPanel('list'), videos: () => openPanel('video') })[c]?.());

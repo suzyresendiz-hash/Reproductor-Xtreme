@@ -252,18 +252,18 @@ function pararSeguimiento() { clearInterval(seguir); seguir = null; }
 /* ---------- Cambiar el tamaño: el tema entero se agranda o se achica (zoom), así cada forma se conserva ---------- */
 let redim = null, maximizado = false, antesMax = null;
 function pararRedim() { clearInterval(redim); redim = null; }
-function empezarRedim(z0) {
+function empezarRedim() {
+  // la interfaz decide cómo se estira cada tema: aquí sólo se mide cuánto creció el arrastre a lo ancho y a lo alto
   pararRedim(); if (!win || maximizado) return;
   ponerIgnorar(false);
   const c0 = screen.getCursorScreenPoint(), b0 = win.getBounds(), t0 = Date.now();
-  z0 = Number(z0) || 1; let ult = z0;
-  const wa = screen.getDisplayMatching(b0).workArea, zTope = Math.min(2.5, z0 * Math.min((wa.x + wa.width - b0.x) / b0.width, (wa.y + wa.height - b0.y) / b0.height));
+  let ult = '';
   redim = setInterval(() => {
     if (!win || Date.now() - t0 > 120000) return pararRedim();
     const c = screen.getCursorScreenPoint();
-    const r = ((b0.width + c.x - c0.x) / b0.width + (b0.height + c.y - c0.y) / b0.height) / 2;
-    const z = Math.round(Math.min(zTope, Math.max(.5, z0 * r)) * 100) / 100;
-    if (z !== ult) { ult = z; win.webContents.setZoomFactor(z); enviar('zoom-live', z); }
+    const rx = Math.max(.2, (b0.width + c.x - c0.x) / b0.width), ry = Math.max(.2, (b0.height + c.y - c0.y) / b0.height);
+    const k = rx.toFixed(3) + ',' + ry.toFixed(3);
+    if (k !== ult) { ult = k; enviar('zoom-live', { rx, ry }); }
   }, 16);
 }
 /* Maximizar: la ventana ocupa la pantalla (sin la barra de tareas) con el fondo del tema y el reproductor en grande al centro */
@@ -388,7 +388,7 @@ ipcMain.on('win:quit', () => app.quit());
 ipcMain.handle('win:area', () => areaLibre());
 ipcMain.on('win:fit', (e, w, h, forMode) => { if (forMode === mode) ajustar(w, h); else if (forMode === 'mini' || forMode === 'normal') tamPedido[forMode] = { w: Math.round(w), h: Math.round(h) }; });
 ipcMain.on('win:zoom', (e, z) => { if (win) win.webContents.setZoomFactor(Math.min(2.5, Math.max(0.5, Number(z) || 1))); });
-ipcMain.on('win:resize', (e, on, z0) => { if (on) empezarRedim(z0); else pararRedim(); });
+ipcMain.on('win:resize', (e, on) => { if (on) empezarRedim(); else pararRedim(); });
 ipcMain.on('win:max', (e, v) => maximizar(v === 'toggle' ? !maximizado : !!v));
 ipcMain.on('win:drag', (e, on) => { if (on) seguirCursor(); else { pararSeguimiento(); guardarPosicion(); } });
 ipcMain.on('win:top', (e, v) => { if (win && mode === 'mini') win.setAlwaysOnTop(!!v, 'floating'); });
