@@ -84,7 +84,9 @@ function servidorInterfaz() {
       if (!file.startsWith(RENDERER + path.sep) || !TIPOS[path.extname(file)]) { res.writeHead(404); return res.end(); }
       fs.readFile(file, (err, data) => {
         if (err) { res.writeHead(404); return res.end(); }
-        res.writeHead(200, { 'Content-Type': TIPOS[path.extname(file)], 'Cache-Control': 'no-store' });
+        const cab = { 'Content-Type': TIPOS[path.extname(file)], 'Cache-Control': 'no-store' };
+        if (path.extname(file) === '.html') cab['Document-Policy'] = 'js-profiling';   // deja al monitor de rendimiento tomar muestras de qué código corre
+        res.writeHead(200, cab);
         res.end(data);
       });
     });

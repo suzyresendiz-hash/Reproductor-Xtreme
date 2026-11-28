@@ -10,6 +10,8 @@
    Se carga antes que todo para poder medir los temporizadores de los demás scripts.
 ============================================================================= */
 const Mon = window.Mon = (() => {
+  // Vis, Player y Engine se declaran con const en sus scripts: existen por nombre, pero no como window.X
+  const G = n => { try { return n === 'Vis' ? (typeof Vis !== 'undefined' ? Vis : null) : n === 'Player' ? (typeof Player !== 'undefined' ? Player : null) : n === 'Engine' ? (typeof Engine !== 'undefined' ? Engine : null) : window[n]; } catch (e) { return null; } };
   let on = false, caja = null, tPinta = 0;
   // ---------- temporizadores medidos (lo que corre en la ventana) ----------
   const tareas = [];          // [fin, nombre, ms] de las tareas de más de 8 ms (últimos 10 s)
@@ -37,6 +39,26 @@ const Mon = window.Mon = (() => {
     g.__medida = true; obj[clave] = g;
   }
 
+  // ---------- muestras de qué código corre (API Profiler de Chromium) ----------
+  let prof = null, profT = 0; const ventanasLargas = [];   // [t0, t1, índice del congelón]
+  function arrancarProf() { try { if (typeof Profiler === 'undefined') return; prof = new Profiler({ sampleInterval: 10, maxBufferSize: 20000 }); profT = performance.now(); } catch (e) { prof = null; } }
+  async function cosechar() {
+    if (!prof) return; const p = prof; prof = null; arrancarProf();
+    let tr; try { tr = await p.stop(); } catch (e) { return; }
+    const nom = fid => { const f = tr.frames[fid]; if (!f) return '?'; const url = f.resourceId != null ? String(tr.resources[f.resourceId] || '') : ''; return (f.name || '(anónima)') + (url ? ' · ' + url.split('/').slice(-1)[0] + ':' + (f.line || '?') : ''); };
+    for (const w of ventanasLargas.splice(0)) {
+      const propio = {}, total = {}; let n = 0;
+      for (const sm of tr.samples) {
+        if (sm.timestamp < w[0] || sm.timestamp > w[1] || sm.stackId == null) continue; n++;
+        let st = tr.stacks[sm.stackId], hoja = true; const vistos = new Set();
+        while (st) { const k = nom(st.frameId); if (/monitor\.js/.test(k)) { st = st.parentId != null ? tr.stacks[st.parentId] : null; continue; } if (hoja) { propio[k] = (propio[k] || 0) + 1; hoja = false; } if (!vistos.has(k)) { vistos.add(k); total[k] = (total[k] || 0) + 1; } st = st.parentId != null ? tr.stacks[st.parentId] : null; }
+      }
+      const c = congelones.find(x => x._id === w[2]); if (!c || !n) continue;
+      const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${Math.round(v * 100 / n)}%`).join(' | ');
+      c.muestras = `muestras ${n} · donde se fue el tiempo: ${top(propio)}\n    llamadas que lo contenían: ${top(total)}`;
+    }
+  }
+  let idC = 0;
   // ---------- cuadros ----------
   const hist = [];            // intervalos entre cuadros (ms), últimos 3 s
   const congelones = [];      // los últimos 60, con su causa
@@ -48,7 +70,7 @@ const Mon = window.Mon = (() => {
     const mias = tareas.filter(enGap).sort((a, b) => b[2] - a[2]);
     const sumaMias = mias.reduce((s, x) => s + x[2], 0);
     const largas = lt.filter(([s, d]) => s < t1 && s + d > t0).reduce((s, x) => s + x[1], 0);
-    const v = window.Vis && Vis._medida || {};
+    const v = (G('Vis') && G('Vis')._medida) || {};
     const lagP = Math.max(principal.lag, ...principalHist.filter(x => x[0] > t0 - 1200 && x[0] < t1 + 1200).map(x => x[1]));
     let causa, detalle = '';
     if (sumaMias > gap * .5) {
@@ -74,12 +96,12 @@ const Mon = window.Mon = (() => {
   }
   const desglose = v => `pasos del cuadro: sonido ${(v.muestra || 0).toFixed(0)} · espectros 2D ${(v.dosD || 0).toFixed(0)} · medir ${(v.fit || 0).toFixed(0)} · escena ${(v.render || 0).toFixed(0)} (lógica ${(v.upd || 0).toFixed(0)}, dibujo ${(v.dib || 0).toFixed(0)}) · colocar ${(v.montar || 0).toFixed(0)} · letra ${(v.sub || 0).toFixed(0)} ms`;
   function estadoAhora() {
-    let n = {}; try { n = Player.now(); } catch (e) {}
+    let n = {}; try { n = G('Player').now(); } catch (e) {}
     const sc = (window.setting && setting('scene')) || '';
     const info = (() => { try { return window.Scenes && !Scenes.stub && Scenes._info ? Scenes._info() : null; } catch (e) { return null; } })();
     return {
       fuente: n.source || '', suena: !!n.playing, cancion: (n.title || '').slice(0, 40),
-      captura: !!(window.Engine && Engine.loopActive), escena: sc, letra: (() => { try { const L = window.Letras && Letras.ahora(); return !!(L && (L.txt || L.sig)); } catch (e) { return false; } })(),
+      captura: !!(G('Engine') && G('Engine').loopActive), escena: sc, letra: (() => { try { const L = window.Letras && Letras.ahora(); return !!(L && (L.txt || L.sig)); } catch (e) { return false; } })(),
       res: info ? `${info.w || '?'}x${info.h || '?'}${info.escala && info.escala !== 1 ? ' (resolución ÷' + info.escala + ')' : ''}${info.rescate ? ' · MODO RESCATE' : ''}` : '', llamadas: info ? info.llamadas : '', mallas: info ? info.mallas : ''
     };
   }
@@ -90,13 +112,15 @@ const Mon = window.Mon = (() => {
       const d = t - ult; hist.push([t, d]);
       while (hist.length && hist[0][0] < t - 3000) hist.shift();
       if (d > 150) {
-        const c = clasificar(ult, t), e = estadoAhora();
-        congelones.push(Object.assign({ hora: new Date().toLocaleTimeString(), ms: Math.round(d) }, c, e));
+        const c = clasificar(ult, t), e = estadoAhora(), id = ++idC;
+        congelones.push(Object.assign({ _id: id, hora: new Date().toLocaleTimeString(), ms: Math.round(d) }, c, e));
+        if (prof) ventanasLargas.push([ult, t, id]);
         if (congelones.length > 60) congelones.shift();
       }
     }
     ult = t;
     if (t - tPinta > 500) { tPinta = t; pintar(); }
+    if (prof && t - profT > 3000) cosechar();
   }
   rAF.call(window, cuadro);
 
@@ -105,7 +129,7 @@ const Mon = window.Mon = (() => {
     const ds = hist.map(x => x[1]), n = ds.length;
     const fps = n ? Math.round(n / ((hist[n - 1][0] - hist[0][0] + ds[0]) / 1000)) : 0;
     const peor = n ? Math.max(...ds) : 0, prom = n ? ds.reduce((a, b) => a + b, 0) / n : 0;
-    const v = window.Vis && Vis._medida || {};
+    const v = (G('Vis') && G('Vis')._medida) || {};
     let heap = ''; try { heap = Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB'; } catch (e) {}
     return { fps, peor: Math.round(peor), prom: prom.toFixed(1), v, heap };
   }
@@ -119,18 +143,18 @@ const Mon = window.Mon = (() => {
 Cuadro del visualizador  ${(v.js || 0).toFixed(1)} ms
   ${desglose(v)}
 Escena  ${e.escena}${e.res ? ' · ' + e.res : ''}${e.llamadas !== '' ? ' · llamadas ' + e.llamadas : ''}${e.mallas !== '' ? ' · mallas ' + e.mallas : ''}
-Música  ${e.fuente === 'spotify' ? 'Spotify' : 'tus archivos'} · ${e.suena ? 'sonando' : 'en pausa'}${e.fuente === 'spotify' ? ' · captura de sonido ' + (e.captura ? 'activa' : 'apagada' + (window.Engine && Engine.loopError ? ' (' + Engine.loopError + ')' : '')) + ' · avisos ' + principal.avisosSp + '/s' : ''}
+Música  ${e.fuente === 'spotify' ? 'Spotify' : 'tus archivos'} · ${e.suena ? 'sonando' : 'en pausa'}${e.fuente === 'spotify' ? ' · captura de sonido ' + (e.captura ? 'activa' : 'apagada' + (G('Engine') && G('Engine').loopError ? ' (' + G('Engine').loopError + ')' : '')) + ' · avisos ' + principal.avisosSp + '/s' : ''}
 Memoria de la ventana (JS)  ${r.heap}
 Proceso principal  retraso ${principal.lag} ms
   ${procs || '(midiendo…)'}
-Congelones  ${congelones.length}${u ? `   último: ${u.ms} ms a las ${u.hora}\n  → ${u.causa}\n    ${u.detalle}` : ''}`;
+Congelones  ${congelones.length}${u ? `   último: ${u.ms} ms a las ${u.hora}\n  → ${u.causa}\n    ${u.detalle}${u.muestras ? '\n    ' + u.muestras : ''}` : ''}\nMuestras de código  ${typeof Profiler === 'undefined' ? 'no disponibles' : prof ? 'activas' : 'apagadas'}`;
   }
   function informe() {
     const r = resumen();
     const l = [`Reproductor Xtreme · informe de rendimiento · ${new Date().toLocaleString()}`, '', `Ahora: ${r.fps} cuadros/s, peor cuadro ${r.peor} ms`, ''];
     l.push('Procesos:'); principal.procs.forEach(p => l.push(`  ${p.tipo}: CPU ${p.cpu}% · ${p.memMB} MB`)); l.push('');
     l.push(`Congelones registrados: ${congelones.length}`);
-    congelones.forEach(c => l.push(`- ${c.hora} · ${c.ms} ms · ${c.causa}\n    ${c.detalle}\n    música: ${c.fuente} ${c.suena ? 'sonando' : 'en pausa'}${c.fuente === 'spotify' ? ', captura ' + (c.captura ? 'activa' : 'apagada') : ''}${c.letra ? ' · con letra en pantalla' : ''} · escena ${c.escena} ${c.res}`));
+    congelones.forEach(c => l.push(`- ${c.hora} · ${c.ms} ms · ${c.causa}\n    ${c.detalle}\n${c.muestras ? '    ' + c.muestras + '\n' : ''}    música: ${c.fuente} ${c.suena ? 'sonando' : 'en pausa'}${c.fuente === 'spotify' ? ', captura ' + (c.captura ? 'activa' : 'apagada') : ''}${c.letra ? ' · con letra en pantalla' : ''} · escena ${c.escena} ${c.res}`));
     // resumen por causa
     const porCausa = {}; congelones.forEach(c => { porCausa[c.causa] = (porCausa[c.causa] || 0) + 1; });
     l.push('', 'Por causa:'); Object.entries(porCausa).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => l.push(`  ${n} × ${k}`));
@@ -155,7 +179,7 @@ Congelones  ${congelones.length}${u ? `   último: ${u.ms} ms a las ${u.hora}\n 
   function activar(v) {
     on = !!v; if (window.setting) setting('monitor', on);
     try { window.xp && xp.diag && xp.diag.activar(on); } catch (e) {}
-    if (on) { if (!caja) crearCaja(); caja.hidden = false; pintar(); } else if (caja) caja.hidden = true;
+    if (on) { if (!caja) crearCaja(); caja.hidden = false; pintar(); if (!prof) arrancarProf(); } else { if (caja) caja.hidden = true; if (prof) { try { prof.stop(); } catch (e) {} prof = null; } }
     const c = document.getElementById('monitorChk'); if (c) c.checked = on;
   }
   try { window.xp && xp.diag && xp.diag.onMain(d => { principal = d; principalHist.push([performance.now(), d.lag]); if (principalHist.length > 30) principalHist.shift(); }); } catch (e) {}
@@ -163,7 +187,7 @@ Congelones  ${congelones.length}${u ? `   último: ${u.ms} ms a las ${u.hora}\n 
   return {
     activar, get on() { return on; }, informe, medirFuncion,
     iniciar() {   // cuando ya existen Player y los ajustes
-      medirFuncion(window.Player, 'onSpotify', 'aviso de Spotify (estado nuevo)');
+      medirFuncion(G('Player'), 'onSpotify', 'aviso de Spotify (estado nuevo)');
       if (window.App && App.emit && !App.emit.__medida) { const em = App.emit; App.emit = function (ev) { if (!on) return em.apply(this, arguments); const t = performance.now(); try { return em.apply(this, arguments); } finally { anotar('evento ' + ev, t); } }; App.emit.__medida = true; }
       if (window.setting && setting('monitor')) activar(true);
     }
