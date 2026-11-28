@@ -226,3 +226,13 @@ canvas[data-vis].c3d-blur,canvas[data-vivo].c3d-blur{filter:blur(9px) brightness
 @keyframes casinoAviso { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
 /* con una escena 3D en pantalla no hay destello de golpe encima: saturaba la tarjeta de video */
 [data-en3d] .scr::after,[data-en3d] #full::after{display:none}
+/* barra de carga del visualizador 3D */
+.c3d .c3d-carga{position:relative;z-index:2;display:none;flex-direction:column;align-items:center;gap:7px;width:min(78%,360px);color:#fff;text-align:center;font:600 13px/1.25 var(--font,system-ui);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.c3d.cargando .c3d-carga{display:flex}
+.c3d.cargando .c3d-rueda{display:none}
+.c3d .c3d-tit{font-size:14px;letter-spacing:.2px}
+.c3d .c3d-barra{width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.c3d .c3d-barra i{display:block;height:100%;width:2%;border-radius:inherit;background:linear-gradient(90deg,var(--accent,#3d8bfd),#8fd1ff);transition:width .25s ease-out;box-shadow:0 0 10px rgba(120,190,255,.6)}
+.c3d .c3d-txt{font-weight:400;font-size:11.5px;opacity:.82}
+#full .c3d .c3d-carga{width:min(50%,520px);font-size:16px}
+#full .c3d .c3d-tit{font-size:20px}

@@ -563,24 +563,24 @@ function buildOptions() {
   };
   bind('vt', 'vt', 'value'); bind('vc', 'vc', 'value');
   // visualizadores que quedan: el espectro (2D), la pista de tubos y el paseo Frutiger Aero
-  if (!['ninguna', ...ESCENAS_OK].includes(setting('scene'))) setting('scene', 'ninguna');
+  // el reproductor abre siempre sin visualizador: el 3D se carga (con su barra) cuando eliges uno
+  setting('scene', 'ninguna');
   if (setting('vt') !== 'espectro') setting('vt', 'espectro');
   if (!['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].includes(setting('pNave'))) setting('pNave', 'delta');   // la flota ahora son tus 7 modelos
   bind('scene', 'scene', 'value', () => anunciarEscena());
-  // al abrir el programa se precarga la escena 3D elegida (modelos, texturas y shaders) sin dibujarla
-  // la pantalla de arranque muestra cada paso; al terminar se abre el reproductor
+  // ya no se precarga nada al abrir: el reproductor se muestra en cuanto la interfaz está lista
   const avisar = (p, t) => { try { xp.carga && xp.carga(p, t); } catch (e) {} };
-  const listo = () => { try { xp.listo && xp.listo(); } catch (e) {} };
-  avisar(40, 'Interfaz lista');
-  (function precargaInicial(intentos) {
-    if (window.Scenes && Scenes.precargar) {
-      const sc = setting('scene');
-      if (!ESCENAS_OK.includes(sc)) { avisar(100, 'Listo'); setTimeout(listo, 200); return; }
-      avisar(50, sc === 'tubo' ? 'Cargando las naves…' : sc === 'rally' ? 'Cargando los coches…' : sc === 'cocina' ? 'Prendiendo la plancha…' : sc === 'casino' ? 'Abriendo el casino…' : 'Cargando el paseo…');
-      Scenes.precargar(sc, null, avisar).then(listo, listo);
-    } else if (intentos > 0) setTimeout(() => precargaInicial(intentos - 1), 200);
-    else listo();
-  })(50); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); (() => { const c = $('sfxNaves'), r = $('sfxVol'); c.checked = setting('sfxNaves') !== false; r.value = Math.round((setting('sfxVol') ?? .8) * 100); if (typeof paintRange === "function") paintRange(r);
+  avisar(100, 'Listo');
+  requestAnimationFrame(() => setTimeout(() => { try { xp.listo && xp.listo(); } catch (e) {} }, 0));
+  // cuando llega el motor 3D, se le pasa lo que ya estaba en pantalla (portada, título, letra, ajustes)
+  App.on('scenes-listo', () => {
+    try {
+      Scenes.setCalidad(setting('gfx')); Scenes.setMotor(setting('motor3d')); Scenes.setObjetivo(setting('fps')); Scenes.setResDin(setting('resDin'));
+      Scenes.setPista({ mundo: setting('pMundo'), clima: setting('pClima'), nave: setting('pNave') });
+      if (Scenes.setPaseo) Scenes.setPaseo({ mapa: setting('aMapa'), clima: setting('aClima'), hora: setting('aHora') });
+    } catch (e) { console.warn(e); }
+    lastArt = undefined; refresh(); App.emit('letra');
+  }); bind('scene3dScreen', 'scene3dScreen', 'checked'); bind('gfx', 'gfx', 'value', () => { if (window.Scenes) window.Scenes.setCalidad(setting('gfx')); }); (() => { const c = $('sfxNaves'), r = $('sfxVol'); c.checked = setting('sfxNaves') !== false; r.value = Math.round((setting('sfxVol') ?? .8) * 100); if (typeof paintRange === "function") paintRange(r);
     c.addEventListener('change', () => setting('sfxNaves', c.checked)); r.addEventListener('input', () => { setting('sfxVol', r.value / 100); if (typeof paintRange === "function") paintRange(r); }); })();
   bind('teclaBoost', 'teclaBoost', 'checked');
   bind('motor3d', 'motor3d', 'value', () => { if (window.Scenes) window.Scenes.setMotor(setting('motor3d')); }); bind('fps', 'fps', 'value', () => { if (window.Scenes) window.Scenes.setObjetivo(setting('fps')); }); bind('pausa3d', 'pausa3d', 'checked'); bind('resDin', 'resDin', 'checked', () => { if (window.Scenes) window.Scenes.setResDin(setting('resDin')); }); bind('sceneAuto', 'sceneAuto', 'checked');

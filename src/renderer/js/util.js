@@ -94,3 +94,12 @@ function rgb2hsl([r, g, b]) {
   }
   return [Math.round(h), Math.round(s * 100), Math.round(l * 100)];
 }
+
+/* Mientras no se elige un visualizador 3D, el motor no se carga: este sustituto responde por él
+   (no dibuja nada) y se reemplaza solo cuando llega el de verdad (js/scenes.js). */
+if (!window.Scenes) {
+  const base = { stub: true, disponible: false, lista: false, carrera: null, mundo: '', mundoClave: '', clima: null, plano: null, MUNDOS_INFO: {},
+    ORDEN: ['tubo', 'paseo', 'rally', 'ruta', 'fuji', 'cocina', 'casino'], NOMBRES: {}, calidad: 'media', escala: 1, motor: 'babylon', motorActivo: 'babylon',
+    render: () => null, necesita: () => true, precargar: () => Promise.resolve(false) };
+  window.Scenes = new Proxy(base, { get: (o, k) => (k in o ? o[k] : (typeof k === 'string' && k !== 'then' && k !== 'toJSON' ? () => undefined : undefined)) });
+}

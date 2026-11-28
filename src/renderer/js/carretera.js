@@ -1288,6 +1288,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   }
   return {
     nativo: true, motor: 'babylon', ao: null,
+    get listo() { return autoListo; },
     update, dibujar,
     set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _hora(h) { hora = h; }, get _hora() { return hora; },

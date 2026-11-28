@@ -168,7 +168,8 @@ const Vis = (() => {
   /* ---------- Escenas 3D en la pantalla del tema y a pantalla completa ---------- */
   function usa3D(cv, mode) {
     const esc = setting('scene');
-    if (!esc || esc === 'ninguna' || !window.Scenes || !window.Scenes.disponible) return false;
+    if (!esc || esc === 'ninguna' || !window.Scenes) return false;
+    if (!window.Scenes.stub && !window.Scenes.disponible) return false;
     if (mode === 'full') return true;
     if (!setting('scene3dScreen')) return false;
     // Claudengine corre en cualquier pantalla del tema que tenga espacio, aunque sea una franja
@@ -187,12 +188,12 @@ const Vis = (() => {
   }
   setInterval(rotarEscena, 1000);
 
-  let last = 0, medioCuadro = false;
+  let last = 0, medioCuadro = false, ult3D = 0;
   // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
   const intervalo = () => { const f = window.ClaEngine && ClaEngine.activo && ClaEngine.fps ? ClaEngine.fps : setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden || now - last < intervalo()) return;
+    if (document.hidden || now - last < (en3DActivo ? intervalo() : Math.max(intervalo(), 30))) return;
     if (window.CarreraFx && CarreraFx.libre) return;          // la selección de Tubo GP trabaja sola: sin visualizador ni 3D detrás
     last = now;
     const mode = document.documentElement.dataset.mode;
@@ -217,7 +218,13 @@ const Vis = (() => {
       }
       subtitulo(x, w, h, colors(cv), mode, cv);
     }
-    if (en3D.length) ultimos3D = en3D; else if (vivoCv) soltarVivo();
+    if (en3D.length) { ultimos3D = en3D; ult3D = now; } else if (vivoCv) soltarVivo();
+    // con sólo el espectro, el motor 3D se descarga a los 12 s (memoria y tarjeta de video libres)
+    if (!en3D.length && !pausa3D && window.Scenes && !window.Scenes.stub && window.Scenes.cargada && now - ult3D > 12000) {
+      try { window.Scenes.descargar(); } catch (e) { console.warn(e); }
+      if (vivoGl) { vivoGl.remove(); vivoGl = null; vivoCv = null; }
+      ultimos3D.forEach(cv => { delete cv.dataset.d3; });
+    }
     if (vivoCv && !en3D.includes(vivoCv)) soltarVivo();
     const hay3D = en3D.length > 0;
     if (hay3D !== en3DActivo) { en3DActivo = hay3D; if (hay3D) document.documentElement.dataset.en3d = '1'; else delete document.documentElement.dataset.en3d; }
@@ -240,7 +247,7 @@ const Vis = (() => {
     const conts = new Set(ultimos3D.map(cv => cv.parentElement).filter(Boolean));
     conts.forEach(c => {
       let v = c.querySelector(':scope > .c3d');
-      if (!v) { v = document.createElement('div'); v.className = 'c3d'; v.innerHTML = '<i class="c3d-rueda"></i><span class="c3d-negro"></span>'; c.append(v); }
+      if (!v) { v = document.createElement('div'); v.className = 'c3d'; v.innerHTML = '<i class="c3d-rueda"></i><span class="c3d-negro"></span><div class="c3d-carga"><b class="c3d-tit"></b><div class="c3d-barra"><i></i></div><small class="c3d-txt"></small></div>'; c.append(v); }
       v.classList.toggle('on', !!on); if (negro !== undefined) v.classList.toggle('negro', !!negro);
     });
     ultimos3D.forEach(cv => cv.classList.toggle('c3d-blur', !!on));
@@ -249,22 +256,55 @@ const Vis = (() => {
   function quitarNegro() { clearTimeout(tNegro); document.querySelectorAll('.c3d.negro').forEach(v => v.classList.add('sale')); tNegro = setTimeout(() => document.querySelectorAll('.c3d').forEach(v => v.classList.remove('negro', 'sale')), 950); }
   /* cargar una escena (abrir Tubo GP, cambiar de escena o de calidad) sin trabar la interfaz:
      ruedita sobre la última imagen, se construye detrás de un velo negro y entra con un fundido */
+  /* barra de carga sobre la pantalla del visualizador */
+  function barra(p, txt, tit) {
+    document.querySelectorAll('.c3d').forEach(v => {
+      v.classList.toggle('cargando', p != null);
+      if (p == null) return;
+      const i = v.querySelector('.c3d-barra i'); if (i) i.style.width = Math.max(2, Math.min(100, p)) + '%';
+      const t = v.querySelector('.c3d-txt'); if (t && txt) t.textContent = txt + ' · ' + Math.round(p) + '%';
+      const h = v.querySelector('.c3d-tit'); if (h && tit) h.textContent = tit;
+    });
+  }
+  /* el motor 3D (Three.js, Babylon.js y las escenas) ya no se carga al abrir: llega la primera vez que se elige
+     un visualizador 3D (o un tema que lo usa) */
+  let promesa3D = null;
+  function cargar3D() {
+    if (window.Scenes && !window.Scenes.stub) return Promise.resolve(true);
+    if (!promesa3D) promesa3D = import('./scenes.js').then(() => { App.emit('scenes-listo'); return true; }, e => { console.error('No se pudo cargar el motor 3D', e); promesa3D = null; return false; });
+    return promesa3D;
+  }
+  const NOMBRE_ESC = { tubo: 'Tubo GP', paseo: 'Paseo Frutiger Aero', rally: 'Rally 64', ruta: 'Ruta Xtreme', fuji: 'Fuji Drift', cocina: 'Cocina al aire libre', casino: 'Casino' };
   function cargarEscena(nom, cs) {
     const g = ++genP; pausa3D = { carga: true }; entradaCuadros = 0;
-    const vacio = !ultimos3D.some(cv => cv.dataset.d3);
-    capas(true, vacio);
-    setTimeout(() => {                       // dos cuadros para que se vean el velo y la ruedita
-      if (g !== genP) return;
-      capas(true, true);
-      setTimeout(() => {
+    capas(true, true);
+    const tit = 'Cargando ' + (NOMBRE_ESC[nom] || 'la escena');
+    const primeraVez = !window.Scenes || window.Scenes.stub;
+    barra(3, primeraVez ? 'Encendiendo el motor 3D' : 'Preparando', tit);
+    (async () => {
+      let tope = null; const sube = () => { if (tope && tope.p < tope.max) { tope.p += (tope.max - tope.p) * .06; barra(tope.p, tope.t, tit); } };
+      const reloj = setInterval(sube, 120);
+      try {
+        if (primeraVez) { tope = { p: 3, max: 28, t: 'Encendiendo el motor 3D' }; const ok = await cargar3D(); if (g !== genP) return; if (!ok) throw new Error('motor'); }
+        tope = null; barra(30, 'Motor listo', tit);
+        await new Promise(r => setTimeout(r, 30));
+        if (window.Scenes.precargar) await window.Scenes.precargar(nom, null, (p, t) => { if (g !== genP) return; const v = 30 + Math.max(0, Math.min(100, p)) * .64; barra(v, t || 'Cargando', tit); tope = { p: v, max: Math.min(94, v + 16), t: t || 'Cargando' }; });
         if (g !== genP) return;
+        tope = null; barra(96, 'Armando la escena', tit); await new Promise(r => setTimeout(r, 30));
         window.Scenes.preparar(nom, cs);
         ultimos3D.forEach(cv => { cv.dataset.d3 = '1'; });
-        capas(false, true); pausa3D = null; entradaCuadros = 4;
+        barra(100, 'Listo', tit);
+        await new Promise(r => setTimeout(r, 160));
+        if (g !== genP) return;
+        barra(null); capas(false, true); pausa3D = null; entradaCuadros = 4;
         setTimeout(() => { if (g === genP && entradaCuadros > 0) { entradaCuadros = 0; quitarNegro(); } }, 3000);
-      }, 60);
-    }, vacio ? 60 : 220);
+      } catch (e) {
+        console.error(e); barra(null); capas(false, false); pausa3D = null;
+        if (window.toast) toast('No se pudo cargar el visualizador 3D');
+      } finally { clearInterval(reloj); }
+    })();
   }
+
   function cambioCancion(clave) {
     if (clave === ultClave) return;
     const primera = ultClave === null; ultClave = clave;
@@ -401,7 +441,7 @@ const Vis = (() => {
     });
   }
   return {
-    audio, cambioCancion,
+    audio, cambioCancion, cargar3D,
     start() { readTheme(); requestAnimationFrame(frame); },
     readTheme,
     setCover(img) { coverCols = img ? dominantColor(img) : null; prepararPortada(img); },

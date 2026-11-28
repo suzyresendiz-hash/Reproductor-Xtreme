@@ -108,12 +108,12 @@ function crearSplash() {
 }
 function cargaSplash(p, texto) { if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript(`progreso(${Number(p) || 0}, ${JSON.stringify(String(texto || ''))})`).catch(() => {}); }
 function mostrarPrincipal() {
-  if (listoYa || !win) return; listoYa = true;
+  if (listoYa || !win) return; listoYa = true; if (process.env.XP_DIAG) console.log('JS DIAG arranque ms', Math.round(process.uptime() * 1000));
   cargaSplash(100, 'Listo');
   setTimeout(() => {
     if (win) { win.show(); win.focus(); actualizarThumbar(); }
     if (splash && !splash.isDestroyed()) { splash.webContents.executeJavaScript('salir()').catch(() => {}); setTimeout(() => { if (splash && !splash.isDestroyed()) splash.close(); }, 380); }
-  }, 450);
+  }, 120);
 }
 ipcMain.on('app:carga', (e, p, t) => { if (!listoYa) cargaSplash(p, t); });
 ipcMain.on('app:listo', () => mostrarPrincipal());

@@ -406,12 +406,15 @@ window.Scenes = {
   async precargar(nombre, mundo, avisar) {
     if (!ESCENAS[nombre]) return false;
     const paso = (p, t) => { if (avisar) avisar(p, t); };
-    await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : nombre === 'cocina' ? 'Prendiendo la plancha…' : nombre === 'casino' ? 'Abriendo el casino…' : 'Armando el paseo…');
+    paso(5, NATIVAS.includes(nombre) ? 'Preparando la carretera…' : 'Cargando modelos y texturas…');
+    if (!NATIVAS.includes(nombre)) await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : nombre === 'cocina' ? 'Prendiendo la plancha…' : nombre === 'casino' ? 'Abriendo el casino…' : 'Armando el paseo…');
     await new Promise(r => setTimeout(r, 30));
     const r = asegurarRenderer(); if (!r) return false;
     revisarMotor(nombre);
     if (NATIVAS.includes(nombre)) { paso(70, 'Encendiendo Babylon.js…'); await pedirBabylon(); if (!babylonListo()) return false; }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
+    // Ruta y Fuji cargan sus autos aparte: la barra espera a que estén en la escena
+    if (actual && 'listo' in actual) { paso(75, 'Cargando los autos…'); const t0 = performance.now(); while (!actual.listo && performance.now() - t0 < 25000) { await new Promise(r => setTimeout(r, 100)); paso(75 + Math.min(9, (performance.now() - t0) / 900), 'Cargando los autos…'); } }
     paso(85, 'Preparando luces y efectos…'); await new Promise(r => setTimeout(r, 30));
     if (nombre === 'tubo') { aplicarPendiente(); if (mundo && MUNDOS[mundo] && actual.mundoClave !== mundo && actual.irMundo) irA(mundo, pista.clima); revisarRearmar(); }
     if (motor3d === 'babylon' && ESCENAS_BABYLON.includes(nombre)) {
@@ -426,6 +429,17 @@ window.Scenes = {
     return true;
   },
   get lista() { return !!actual; },
+  get cargada() { return !!(actual || renderer || puente); },
+  /* suelta todo lo 3D (escena, texturas, modelos y el contexto de la tarjeta de video) cuando ya sólo queda
+     el espectro; si se vuelve a elegir una escena, se arma de nuevo con su barra de carga */
+  descargar() {
+    if (actual) { try { if (actual.scene && !actual.nativo) liberar(actual.scene); if (actual.dispose) actual.dispose(); } catch (e) { console.warn(e); } actual = null; nombreActual = ''; }
+    soltarPuente();
+    if (composer) { try { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); } catch (e) {} composer = null; pasoAO = null; pasoLente = null; }
+    if (renderer) { try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) {} renderer = null; }
+    if (portadaTex) { try { portadaTex.dispose(); } catch (e) {} portadaTex = null; portadaUrl = null; }
+    setTrackUlt = null;
+  },
   /* motor gráfico: 'babylon' (Claudengine 3.0) o 'three' (Claudengine 2.0) */
   get motor() { return motor3d; },
   get motorActivo() { return usaBabylon(nombreActual) ? 'babylon' : 'three'; },
