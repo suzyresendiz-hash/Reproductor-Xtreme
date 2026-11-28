@@ -699,7 +699,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   let gbr = null, tinta = null;
   if (Q.sombras && !window.__sinTinta) try {
     gbr = scene.enableGeometryBufferRenderer(.75);
-    B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float cel; uniform float fuerza;
+    B.Effect.ShadersStore.rutaTintaFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex, normTex; uniform vec2 px; uniform vec3 tinta; uniform float cel; uniform float fuerza; uniform float expo;
       float pr(vec2 o){ return texture2D(profTex, vUV + o * px * (1.15 + cel * .35)).r; }
       vec3 nr(vec2 o){ return texture2D(normTex, vUV + o * px * (1.1 + cel * .35)).rgb; }
       void main(){
@@ -727,13 +727,14 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
           c *= 1. - (1. - smoothstep(.18, .26, pt)) * (1. - smoothstep(.06, .16, l3)) * .0;
           e = max(e * 1.1, e);
         }
-        gl_FragColor = vec4(mix(c, tinta, e * fuerza), 1.);
+        gl_FragColor = vec4(mix(c, tinta, e * fuerza) * expo, 1.);
       }`;
-    tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza', 'cel'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
-    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? .3 : 0); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
+    tinta = new B.PostProcess('tinta', 'rutaTinta', ['px', 'tinta', 'fuerza', 'cel', 'expo'], ['profTex', 'normTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
+    tinta.onApply = ef => { const iP = gbr.getTextureIndex(B.GeometryBufferRenderer.DEPTH_TEXTURE_TYPE), iN = gbr.getTextureIndex(B.GeometryBufferRenderer.NORMAL_TEXTURE_TYPE), g = gbr.getGBuffer(); ef.setTexture('profTex', g.textures[iP]); ef.setTexture('normTex', g.textures[iN]); ef.setFloat('cel', DRIFT ? .3 : 0); ef.setFloat('expo', expoFx); ef.setFloat2('px', 1 / tinta.width, 1 / tinta.height); ef.setColor3('tinta', new B.Color3(.05, .06, .12)); ef.setFloat('fuerza', .6); };
   } catch (e) { console.warn('tinta', e); gbr = null; tinta = null; }
 
   /* ---------- desenfoque de movimiento: barrido desde el auto hacia las orillas, como los juegos de carreras ---------- */
+  let expoFx = 1;
   let mb = null, corteMB = 0; const mbCentro = new B.Vector2(.5, .55); let mbFuerza = 0;
   try {
     B.Effect.ShadersStore.rutaVelocidadFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec2 centro; uniform float fuerza, aspecto;
@@ -1170,7 +1171,10 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     }
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
-    if (fx) { fx.bloomWeight = .45 + noche * .35 + (au.bass || 0) * .25; fx.imageProcessing.exposure = 1 + sacude * .08; }
+    // el destello de los golpes va en el shader del contorno (un número, sin costo). Antes cambiaba fx.imageProcessing.exposure:
+    // en Babylon eso avisa a cada material y cada uno recorre todas las mallas de la escena (~600 ms por cuadro con música)
+    if (fx) { const bw = Math.round((.45 + noche * .35 + (au.bass || 0) * .25) * 50) / 50; if (fx.bloomWeight !== bw) fx.bloomWeight = bw; }
+    expoFx = 1 + sacude * .08;
     tUlt = t;
   }
   const mira = new B.Vector3(), pos = new B.Vector3(), V3 = (x, y, z) => new B.Vector3(x, y, z);
@@ -1301,9 +1305,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         else if (buenas >= 5 && k > 0) nueva = ESCALONES[k - 1];
         if (nueva !== escalaHW) { escalaHW = nueva; engine.setHardwareScalingLevel(escalaHW); ultimoCambio = ahora; malas = buenas = 0; }
         // modo rescate: si aun en la resolución más baja va a menos de 12 cuadros, se apagan los efectos caros
-        // (contorno y desenfoque, que dibujan la escena otra vez, y el brillo); vuelven cuando el equipo se recupera
+        // (contorno y desenfoque, que dibujan la escena otra vez); vuelven cuando el equipo se recupera
         const debe = escalaHW === ESCALONES[ESCALONES.length - 1] && fps < 12 ? true : (rescate && fps > 40 ? false : rescate);
-        if (debe !== rescate) { rescate = debe; if (gbr) gbr.renderList = rescate ? [] : null; if (fx) fx.bloomEnabled = !rescate; ultimoCambio = ahora; console.warn(rescate ? 'Fuji: modo rescate (efectos caros apagados)' : 'Fuji: efectos de vuelta'); }
+        if (debe !== rescate) { rescate = debe; if (gbr) gbr.renderList = rescate ? [] : null;   /* el brillo NO se apaga: bloomEnabled rearma toda la tubería de efectos (~1 s) */ ultimoCambio = ahora; console.warn(rescate ? 'Fuji: modo rescate (efectos caros apagados)' : 'Fuji: efectos de vuelta'); }
       }
     }
     const t0 = performance.now();
