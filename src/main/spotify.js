@@ -80,7 +80,9 @@ function arrancarPuente() {
     else { ultimo = { ok: false, found: false, error: 'Windows no permitió leer los controles multimedia' }; enviar('sp-now', ultimo); }
   });
 }
+let avisosSp = 0;
 function recibir(s) {
+  avisosSp++;
   if (s.ok === false) { ultimo = s; enviar('sp-now', s); return; }
   if (s.ready) reintentos = 0;
   if (s.found && s.key) {
@@ -237,4 +239,4 @@ function iniciar(ctx) {
 }
 function detener() { parado = true; if (ps) { try { ps.stdin.end(); ps.kill(); } catch (e) {} } }
 
-module.exports = { iniciar, detener, abrirApp };
+module.exports = { iniciar, detener, abrirApp, avisos: () => { const n = avisosSp; avisosSp = 0; return n; } };

@@ -568,6 +568,8 @@ function buildOptions() {
   if (setting('vt') !== 'espectro') setting('vt', 'espectro');
   if (!['delta', 'turbogx', 'xeno', 'bastion', 'aracnia', 'zumbon', 'cobalto'].includes(setting('pNave'))) setting('pNave', 'delta');   // la flota ahora son tus 7 modelos
   bind('scene', 'scene', 'value', () => anunciarEscena());
+  // monitor de rendimiento (Ctrl+Shift+P)
+  { const mc = $('monitorChk'); if (mc) { mc.checked = !!setting('monitor'); mc.addEventListener('change', () => Mon.activar(mc.checked)); } if (window.Mon) Mon.iniciar(); }
   // ya no se precarga nada al abrir: el reproductor se muestra en cuanto la interfaz está lista
   const avisar = (p, t) => { try { xp.carga && xp.carga(p, t); } catch (e) {} };
   avisar(100, 'Listo');

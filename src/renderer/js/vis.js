@@ -188,14 +188,15 @@ const Vis = (() => {
   }
   setInterval(rotarEscena, 1000);
 
-  let last = 0, medioCuadro = false, ult3D = 0;
+  let last = 0, medioCuadro = false, ult3D = 0, escAntes = null;
+  const medida = { js: 0, dosD: 0, upd: 0, dib: 0 };
   // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
   const intervalo = () => { const f = window.ClaEngine && ClaEngine.activo && ClaEngine.fps ? ClaEngine.fps : setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden || now - last < (en3DActivo ? intervalo() : Math.max(intervalo(), 30))) return;
     if (window.CarreraFx && CarreraFx.libre) return;          // la selección de Tubo GP trabaja sola: sin visualizador ni 3D detrás
-    last = now;
+    last = now; const tIni = performance.now(); let t2D = 0;
     const mode = document.documentElement.dataset.mode;
     const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');
     const cvs = host.querySelectorAll('canvas[data-vis]');
@@ -203,6 +204,7 @@ const Vis = (() => {
     live = sample(now);
     rasgos(now);
     const en3D = [];
+    const t2Di = performance.now();
     for (const cv of cvs) {
       if (!cv.offsetParent && mode !== 'full') continue;
       if (usa3D(cv, mode)) { en3D.push(cv); continue; }
@@ -218,8 +220,11 @@ const Vis = (() => {
       }
       subtitulo(x, w, h, colors(cv), mode, cv);
     }
+    t2D = performance.now() - t2Di;
     if (en3D.length) { ultimos3D = en3D; ult3D = now; } else if (vivoCv) soltarVivo();
-    // con sólo el espectro, el motor 3D se descarga a los 12 s (memoria y tarjeta de video libres)
+    const escAhora = setting('scene') || 'ninguna';
+    if (escAhora !== escAntes) { if (escAhora === 'ninguna' && !pausa3D) cerrar3D(); escAntes = escAhora; }
+    // si el 3D deja de verse por otra razón (un tema sin pantalla, la miniatura…), se descarga a los 12 s
     if (!en3D.length && !pausa3D && window.Scenes && !window.Scenes.stub && window.Scenes.cargada && now - ult3D > 12000) {
       try { window.Scenes.descargar(); } catch (e) { console.warn(e); }
       if (vivoGl) { vivoGl.remove(); vivoGl = null; vivoCv = null; }
@@ -234,7 +239,10 @@ const Vis = (() => {
       const nom = (mode !== 'full' && en3D[0].dataset.scene) || setting('scene'), cs = colors({ dataset: {} });
       if (window.Scenes.necesita(nom, cs)) { cargarEscena(nom, cs); return; }
     }
-    if (en3D.length && !pausa3D && !(conVideo && medioCuadro)) { dibujar3D(en3D, mode); if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
+    let d3 = false;
+    if (en3D.length && !pausa3D && !(conVideo && medioCuadro)) { dibujar3D(en3D, mode); d3 = true; if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
+    const ms3 = d3 && window.Scenes && Scenes._ms || null;
+    medida.js = performance.now() - tIni; medida.dosD = t2D; medida.upd = ms3 ? ms3.upd : 0; medida.dib = ms3 ? ms3.dib : 0;
   }
 
   /* ---------- Cambio de canción: el motor 3D se toma un respiro ----------
@@ -275,8 +283,16 @@ const Vis = (() => {
     return promesa3D;
   }
   const NOMBRE_ESC = { tubo: 'Tubo GP', paseo: 'Paseo Frutiger Aero', rally: 'Rally 64', ruta: 'Ruta Xtreme', fuji: 'Fuji Drift', cocina: 'Cocina al aire libre', casino: 'Casino' };
+  function cerrar3D() {
+    if (!window.Scenes || window.Scenes.stub || !window.Scenes.cargada) return;
+    try { window.Scenes.descargar(); } catch (e) { console.warn(e); }
+    if (vivoGl) { vivoGl.remove(); vivoGl = null; vivoCv = null; }
+    ultimos3D.forEach(cv => { delete cv.dataset.d3; const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); });
+  }
   function cargarEscena(nom, cs) {
     const g = ++genP; pausa3D = { carga: true }; entradaCuadros = 0;
+    // al cambiar de visualizador, el anterior se cierra de golpe (suelta memoria y tarjeta) y luego carga el nuevo
+    if (window.Scenes && !window.Scenes.stub && window.Scenes.nombre && window.Scenes.nombre !== nom) cerrar3D();
     capas(true, true);
     const tit = 'Cargando ' + (NOMBRE_ESC[nom] || 'la escena');
     const primeraVez = !window.Scenes || window.Scenes.stub;
@@ -297,6 +313,7 @@ const Vis = (() => {
         await new Promise(r => setTimeout(r, 160));
         if (g !== genP) return;
         barra(null); capas(false, true); pausa3D = null; entradaCuadros = 4;
+        if (trackPend) { try { window.Scenes.setTrack(trackPend); } catch (e) {} trackPend = null; }
         setTimeout(() => { if (g === genP && entradaCuadros > 0) { entradaCuadros = 0; quitarNegro(); } }, 3000);
       } catch (e) {
         console.error(e); barra(null); capas(false, false); pausa3D = null;
@@ -305,8 +322,11 @@ const Vis = (() => {
     })();
   }
 
+  let trackPend = null;
   function cambioCancion(clave) {
     if (clave === ultClave) return;
+    // si se está cargando un visualizador, la canción nueva se le avisa al terminar (no interrumpe la carga)
+    if (pausa3D && pausa3D.carga) { ultClave = clave; trackPend = clave; return; }
     const primera = ultClave === null; ultClave = clave;
     if (!window.Scenes) return;
     const visibles = ultimos3D.filter(cv => cv.isConnected && (cv.offsetParent || root.dataset.mode === 'full'));
@@ -441,7 +461,7 @@ const Vis = (() => {
     });
   }
   return {
-    audio, cambioCancion, cargar3D,
+    audio, cambioCancion, cargar3D, _medida: medida,
     start() { readTheme(); requestAnimationFrame(frame); },
     readTheme,
     setCover(img) { coverCols = img ? dominantColor(img) : null; prepararPortada(img); },

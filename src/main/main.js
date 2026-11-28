@@ -382,6 +382,31 @@ async function metadatos(p, conPortada) {
 ipcMain.handle('store:all', () => store.all());
 ipcMain.on('store:set', (e, k, v) => { if (process.env.XP_DIAG) { diag.sets[k] = (diag.sets[k] || 0) + 1; const t0 = Date.now(); store.set(k, v); diag.setMs += Date.now() - t0; } else store.set(k, v); });
 const diag = { sets: {}, setMs: 0, lagMax: 0 };
+/* ---------- Monitor de rendimiento (en tiempo real, desde la interfaz) ---------- */
+let monT = null, monLag = 0, monUlt = 0, monLagT = null;
+ipcMain.on('diag:on', (e, on) => {
+  clearInterval(monT); clearInterval(monLagT); monT = monLagT = null;
+  if (!on) return;
+  monUlt = Date.now(); monLag = 0;
+  monLagT = setInterval(() => { const n = Date.now(), l = n - monUlt - 50; monUlt = n; if (l > monLag) monLag = l; }, 50);
+  monT = setInterval(() => {
+    if (!win || win.isDestroyed()) return;
+    let procs = [];
+    try { procs = app.getAppMetrics().map(m => ({ tipo: m.type, cpu: +(m.cpu.percentCPUUsage || 0).toFixed(1), memMB: Math.round((m.memory.workingSetSize || 0) / 1024) })); } catch (er) {}
+    let sp = 0; try { sp = require('./spotify').avisos(); } catch (er) {}
+    win.webContents.send('diag-main', { lag: monLag, procs, avisosSp: sp, ajustesGuardados: diag.setMs });
+    monLag = 0;
+  }, 1000);
+});
+ipcMain.handle('diag:guardar', (e, txt) => {
+  try {
+    const f = new Date(), nom = 'Rendimiento Reproductor Xtreme ' + f.toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.txt';
+    const ruta = path.join(app.getPath('desktop'), nom);
+    fs.writeFileSync(ruta, String(txt || ''), 'utf8');
+    try { shell.showItemInFolder(ruta); } catch (er) {}
+    return { ok: true, ruta };
+  } catch (er) { return { ok: false, error: er.message }; }
+});
 if (process.env.XP_DIAG) {
   let ult = Date.now();
   setInterval(() => { const n = Date.now(), lag = n - ult - 100; ult = n; if (lag > diag.lagMax) diag.lagMax = lag; }, 100);

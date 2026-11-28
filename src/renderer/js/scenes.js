@@ -203,11 +203,13 @@ const ESCENAS = {
 };
 
 /* ======================= Motor ======================= */
+const msCuadro = { upd: 0, dib: 0 };
+let sinWebGL = false;   // sólo si crear el motor falló de verdad
 function asegurarRenderer() {
   if (renderer) return renderer;
   const cv = document.createElement('canvas');
   try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); }
-  catch (e) { renderer = null; return null; }
+  catch (e) { renderer = null; sinWebGL = true; return null; }
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMappingExposure = 1;
@@ -283,10 +285,10 @@ function aplicarPendiente() {
 modelosListos.then(() => { if (actual && actual.irMundo) pendiente = 'nave'; });
 window.Scenes = {
   NOMBRES, ORDEN, get _actual() { return actual; },
-  get disponible() { return !!asegurarRenderer(); },
+  get disponible() { return renderer ? true : !sinWebGL; },
   /* Dibuja un cuadro de la escena y devuelve el lienzo */
   render(nombre, audio, w, h, cols) {
-    const r = asegurarRenderer(); if (!r) return null;
+    const nat = NATIVAS.includes(nombre), r = nat ? renderer : asegurarRenderer(); if (!nat && !r) return null;   // Ruta y Fuji no usan Three.js
     if (cols && cols.join() !== colores.join()) { colores = cols.slice(); if (actual && actual.setColores) actual.setColores(colores); else if (actual) cambiar(nombreActual); }
     revisarMotor(nombre);
     if (NATIVAS.includes(nombre) && !babylonListo()) { pedirBabylon(); return null; }
@@ -313,15 +315,15 @@ window.Scenes = {
     if (actual && actual.maxAncho) k = Math.min(k, actual.maxAncho / w);   // look de consola: menos pixeles, suavizados al estirarse
     w = Math.max(64, Math.round(w * k)); h = Math.max(48, Math.round(h * k));
     const conBabylon = usaBabylon(nombre);
-    if (actual.nativo) { if (puente) soltarPuente(); const dt = Math.min(.05, reloj.getDelta()); actual.update(dt, audio, reloj.elapsedTime); ClaEngine.ocultarMedidor(); return actual.dibujar(w, h); }
+    if (actual.nativo) { if (puente) soltarPuente(); const dt = Math.min(.05, reloj.getDelta()); const a0 = performance.now(); actual.update(dt, audio, reloj.elapsedTime); const a1 = performance.now(); ClaEngine.ocultarMedidor(); const cvN = actual.dibujar(w, h); msCuadro.upd = a1 - a0; msCuadro.dib = performance.now() - a1; return cvN; }
     if (!conBabylon && puente) soltarPuente();   // la escena ya no usa Babylon: se libera su memoria
     if (!conBabylon && (r.domElement.width !== w || r.domElement.height !== h)) { r.setSize(w, h, false); if (composer) composer.setSize(w, h); }
     actual.cam.aspect = w / h; actual.cam.updateProjectionMatrix();
     aplicarArranque(); revisarRearmar();
     const dt = Math.min(.05, reloj.getDelta());
-    actual.update(dt, audio, reloj.elapsedTime);
+    const a0 = performance.now(); actual.update(dt, audio, reloj.elapsedTime); msCuadro.upd = performance.now() - a0; const a1 = performance.now(); msCuadro.dib = 0;
     if (conBabylon) {
-      try { const cv = asegurarPuente().render(actual.scene, actual.cam, w, h, actual); ClaEngine.ocultarMedidor(); return cv; }
+      try { const cv = asegurarPuente().render(actual.scene, actual.cam, w, h, actual); ClaEngine.ocultarMedidor(); msCuadro.dib = performance.now() - a1; return cv; }
       catch (e) { console.error('Babylon.js falló; vuelvo a Three.js', e); babylonFallo = true; soltarPuente(); }
     }
     r.toneMapping = actual.tono ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; r.toneMappingExposure = actual.expo || 1;
@@ -345,7 +347,7 @@ window.Scenes = {
       composer.render(dt);
     } else r.render(actual.scene, actual.cam);
     if (motorAlter) ClaEngine.despues(r); else ClaEngine.ocultarMedidor();
-    return r.domElement;
+    msCuadro.dib = performance.now() - a1; return r.domElement;
   },
   _pick(fx, fy) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), actual.cam); return rc.intersectObjects(actual.scene.children, true).slice(0, 5).map(h => { const o = h.object; const pt = []; let q = o; while (q && q !== actual.scene) { pt.push(q.type + (q.isInstancedMesh ? '[I' + q.count + ']' : '')); q = q.parent; } return pt.join('<') + ':' + (o.geometry && o.geometry.type) + ':' + (o.material && (o.material.type + (o.material.map ? '+map' : ''))) + ':' + h.distance.toFixed(1); }).join(' | '); },
   _turbo() { if (actual && actual.turbo) actual.turbo(); },
@@ -386,14 +388,14 @@ window.Scenes = {
   setCalidad(q) { if (!CALIDAD[q] || q === calidad) return; calidad = q; escalaDin = 1; soltarPuente(); if (renderer) { renderer.shadowMap.enabled = !!CALIDAD[q].sombras; armarComposer(); if (actual) { liberar(actual.scene); if (actual.dispose) actual.dispose(); actual = null; } } },
   /* ¿dibujar esta escena obliga a construirla? (para mostrar la ruedita antes) */
   necesita(nombre, cols) {
-    if (!renderer || !actual || nombre !== nombreActual) return true;
+    if ((!renderer && !NATIVAS.includes(nombre)) || !actual || nombre !== nombreActual) return true;
     if (nombre === 'tubo' && ClaEngine.activo !== motorAlter) return true;   // cambio de motor: se arma detrás del velo
     if (pendiente && nombre === 'tubo') return true;
     return !!(cols && cols.join() !== colores.join() && !actual.setColores);
   },
   /* construye la escena y compila sus materiales de una vez (se llama detrás del velo de carga) */
   preparar(nombre, cols) {
-    const r = asegurarRenderer(); if (!r) return;
+    const nat = NATIVAS.includes(nombre), r = nat ? renderer : asegurarRenderer(); if (!nat && !r) return;
     if (cols) colores = cols.slice();
     revisarMotor(nombre);
     if (nombre !== nombreActual || !actual) cambiar(nombre); else if (cols && actual.setColores) actual.setColores(colores);
@@ -409,7 +411,7 @@ window.Scenes = {
     paso(5, NATIVAS.includes(nombre) ? 'Preparando la carretera…' : 'Cargando modelos y texturas…');
     if (!NATIVAS.includes(nombre)) await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : nombre === 'cocina' ? 'Prendiendo la plancha…' : nombre === 'casino' ? 'Abriendo el casino…' : 'Armando el paseo…');
     await new Promise(r => setTimeout(r, 30));
-    const r = asegurarRenderer(); if (!r) return false;
+    const nat = NATIVAS.includes(nombre), r = nat ? renderer : asegurarRenderer(); if (!nat && !r) return false;
     revisarMotor(nombre);
     if (NATIVAS.includes(nombre)) { paso(70, 'Encendiendo Babylon.js…'); await pedirBabylon(); if (!babylonListo()) return false; }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
@@ -430,6 +432,8 @@ window.Scenes = {
   },
   get lista() { return !!actual; },
   get cargada() { return !!(actual || renderer || puente); },
+  get nombre() { return nombreActual; },
+  get _ms() { return msCuadro; },
   /* suelta todo lo 3D (escena, texturas, modelos y el contexto de la tarjeta de video) cuando ya sólo queda
      el espectro; si se vuelve a elegir una escena, se arma de nuevo con su barra de carga */
   descargar() {

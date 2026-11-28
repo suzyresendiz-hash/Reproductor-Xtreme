@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('xp', {
     lyrics: q => ipcRenderer.invoke('lyrics:get', q),
     pathOf: f => { try { return webUtils.getPathForFile(f); } catch (e) { return f.path || ''; } }
   },
+  /* monitor de rendimiento: el proceso principal informa cada segundo; el informe se guarda en el Escritorio */
+  diag: { activar: v => ipcRenderer.send('diag:on', !!v), onMain: cb => on('diag-main', cb), guardar: txt => ipcRenderer.invoke('diag:guardar', txt) },
   state: s => ipcRenderer.send('state', s),
   openUrl: u => ipcRenderer.send('open-url', u),
   onMode: cb => on('mode', cb),

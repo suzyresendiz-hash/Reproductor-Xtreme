@@ -8,7 +8,7 @@
 ============================================================================= */
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
-export function crearMundoFuji({ B, scene, P, toon, proyectaSombra }) {
+export function crearMundoFuji({ B, scene, P, toon, proyectaSombra, cambioTramos }) {
   const N = P.N, idx = P.idx;
   const texs = {};
   const tf = (n, alfa = false, rep = true) => {
@@ -114,7 +114,7 @@ export function crearMundoFuji({ B, scene, P, toon, proyectaSombra }) {
   const poste = B.MeshBuilder.CreateBox('f-poste', { width: .1, height: .9, depth: .1 }, scene); poste.material = matColor('#9aa1a8', .15);
   const raizDeco = new B.TransformNode('fujiDeco', scene);
   const trozos = [];   // los adornos se agrupan por tramos de 120 m: lejos se apagan
-  const trozo = i => { const k = Math.floor(i / 120); return trozos[k] || (trozos[k] = Object.assign(new B.TransformNode('tramo' + k, scene), { i0: k * 120 })); };
+  const trozo = i => { const k = Math.floor(i / 120); return trozos[k] || (trozos[k] = Object.assign(new B.TransformNode('tramo' + k, scene), { i0: k * 120, _tramoFuji: true })); };
   for (const [i, s] of postes) { const c = poste.createInstance('pt'); c.parent = trozo(i); const p = punto(i, s * (W(i) + 1.05), .4); c.position.set(...p); }
   poste.isVisible = false;
 
@@ -165,6 +165,8 @@ export function crearMundoFuji({ B, scene, P, toon, proyectaSombra }) {
   for (let i = 420; i < N; i += 1300) { const c = ponerTabla(fuji, i, -(W(i) + 2.4), 3.3); c.scaling.setAll(.9); }
   for (let i = 60; i < N; i += 260) { const s = P.lado[i] > 0 ? 1 : -1; ponerTabla(ban, i, s * (W(i) + 1.7), 1.6, Math.PI / 2); }
 
+  // lo que no se mueve (postes y señales) se congela: Babylon deja de recalcular su posición cada cuadro
+  for (const t of trozos) if (t) for (const c of t.getChildMeshes(true)) if (!c.billboardMode) { c.computeWorldMatrix(true); c.freezeWorldMatrix(); c.doNotSyncBoundingInfo = true; }
   /* ---------- lo de abajo y lo de lejos: el lago y el bosque del valle ---------- */
   let yMin = 1e9; for (let i = 0; i < N; i++) yMin = Math.min(yMin, P.y[i]);
   const valle = B.MeshBuilder.CreateGround('f-valle', { width: 5000, height: 5000 }, scene);
@@ -187,10 +189,10 @@ export function crearMundoFuji({ B, scene, P, toon, proyectaSombra }) {
   /* ---------- cada cuadro: sólo lo cercano queda encendido ---------- */
   let cuadro = 0;
   function actualizar(ci, cam, noche) {
-    if (cuadro++ % 15 === 0) for (const t of trozos) if (t) {
+    if (cuadro++ % 15 === 0) { let hubo = false; for (const t of trozos) if (t) {
       let d = Math.abs(t.i0 + 60 - ci); d = Math.min(d, N - d);
-      t.setEnabled(d < 420);
-    }
+      const on = d < 420; if (t.isEnabled(false) !== on) { t.setEnabled(on); hubo = true; }
+    } if (hubo && cambioTramos) cambioTramos(); }
     petalos.emitter.copyFrom(cam.position);
     const k = .35 + noche * 1.4;
     lint.material.emissiveColor.copyFromFloats(k, k * .8, k * .6);

@@ -432,7 +432,16 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     const th = new B.Texture('texturas/fuji/horizonte.webp', scene, false, true, B.Texture.TRILINEAR_SAMPLINGMODE); th.hasAlpha = true; th.wrapU = B.Texture.WRAP_ADDRESSMODE; th.uScale = 2;
     anilloMat.diffuseTexture = th; anilloMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND; anilloMat.alphaMode = B.Engine.ALPHA_COMBINE;   // se funde suave con el cielo (sin orilla recta)
     pista = crearPista();
-    mundoF = crearMundoFuji({ B, scene, P: pista, toon, proyectaSombra });
+    mundoF = crearMundoFuji({ B, scene, P: pista, toon, proyectaSombra, cambioTramos: () => { candidatos = null; } });
+    scene.skipPointerMovePicking = true; scene.constantlyUpdateMeshUnderPointer = false;
+    const fuera = new Set([mundo, camino, templo, ...pastos]);
+    const excluida = m => { for (let q = m; q; q = q.parent) { if (fuera.has(q)) return true; if (q._tramoFuji && !q.isEnabled(false)) return true; } return false; };
+    let candidatos = null; const sucio = () => { candidatos = null; };
+    scene.onNewMeshAddedObservable.add(sucio); scene.onMeshRemovedObservable.add(sucio);
+    scene.getActiveMeshCandidates = () => {
+      if (!candidatos) { const a = scene.meshes.filter(m => !excluida(m)); candidatos = { data: a, length: a.length }; }
+      return candidatos;
+    };
   }
   const auto = new B.TransformNode('auto', scene);
   if (DRIFT) faros.parent = auto;   // los faros van con el auto por la montaña
@@ -752,9 +761,10 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
           if (distance(w, rivalPos) < 3.) wp -= rivalDelta; else if (luz > 0. && zona(w, rivalPos, rivalFwd) > 0.) wp -= rivalDelta;
           vec4 c = prevVP * vec4(wp, 1.); vec2 puv = c.xy / c.w * .5 + .5;
           vec2 v = (vUV - puv) * fuerza * (1. - smoothstep(.85, 1., lum) * .7); float L = length(v); if (L > .075) v *= .075 / L;
+          if (L < .0012) { gl_FragColor = vec4(c0, 1.); return; }
           vec3 a = vec3(0.);
-          for (int i = 0; i < 20; i++) { float t = float(i) / 19. - .65; a += texture2D(textureSampler, vUV - v * t).rgb; }
-          gl_FragColor = vec4(a / 20., 1.);
+          for (int i = 0; i < 14; i++) { float t = float(i) / 13. - .65; a += texture2D(textureSampler, vUV - v * t).rgb; }
+          gl_FragColor = vec4(a / 14., 1.);
         }`;
       mb = new B.PostProcess('desenfoque', 'rutaBarrido', ['invVista', 'prevVP', 'proj', 'autoPos', 'autoDelta', 'rivalPos', 'rivalDelta', 'autoFwd', 'rivalFwd', 'fuerza'], ['profTex'], 1, cam, B.Texture.BILINEAR_SAMPLINGMODE, engine);
       const prevVP = B.Matrix.Identity(), prevA = new B.Vector3(), prevR = new B.Vector3(), inv = new B.Matrix(); let primero = true;
@@ -779,12 +789,12 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   let fx = null;
   try {
     fx = new B.DefaultRenderingPipeline('ruta', true, scene, [cam]);
-    fx.samples = Q.sombras >= 2048 ? 4 : 1; fx.fxaaEnabled = !(Q.sombras >= 2048);
+    fx.samples = DRIFT ? 1 : (Q.sombras >= 2048 ? 4 : 1); fx.fxaaEnabled = DRIFT ? true : !(Q.sombras >= 2048);
     fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .82; fx.bloomWeight = .55; fx.bloomKernel = 48; fx.bloomScale = .5;
     fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.05; fx.imageProcessing.exposure = 1;
     fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.6; fx.imageProcessing.vignetteColor = new B.Color4(0, 0, .05, 0);
     if (DRIFT) {
-      fx.bloomEnabled = true; fx.bloomThreshold = .74; fx.bloomWeight = .85; fx.bloomKernel = 64; fx.bloomScale = .5;
+      fx.bloomEnabled = true; fx.bloomThreshold = .74; fx.bloomWeight = .85; fx.bloomKernel = 40; fx.bloomScale = .5;
       const cc = new B.ColorCurves();
       cc.globalSaturation = -6; cc.shadowsHue = 185; cc.shadowsDensity = 45; cc.shadowsSaturation = 35;
       cc.midtonesHue = 175; cc.midtonesDensity = 10; cc.midtonesSaturation = 8; cc.highlightsHue = 45; cc.highlightsDensity = 6; cc.highlightsSaturation = 10;
@@ -862,14 +872,17 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
 
   let tCanc = 0, compilado = null;
   /* ---------- Fuji Drift: humo de las llantas y marcas en el asfalto ---------- */
-  const humoR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0;
+  const humoR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0, marcasBuf = null, marcasMalla = null;
+  const mkM = new B.Matrix(), mkS = new B.Vector3(1, 1, 1), mkQ = new B.Quaternion(), mkT = new B.Vector3();
   const STEER = 1, VOLANTE = -1;   // sentidos (de la física a los modelos; el glTF trae un espejo que invierte el giro de las llantas)
   if (DRIFT) {
     humoR.push(...crearHumoPar('humoLlanta'));
     const mm = new B.StandardMaterial('marcaLlanta', scene); mm.diffuseColor = new B.Color3(0, 0, 0); mm.emissiveColor = new B.Color3(.03, .03, .035);
     mm.specularColor = new B.Color3(0, 0, 0); mm.disableLighting = true; mm.alpha = .5; mm.zOffset = -3; mm.backFaceCulling = false;
-    const mb = B.MeshBuilder.CreateGround('marcaBase', { width: .2, height: 1 }, scene); mb.material = mm; mb.isPickable = false; mb.isVisible = false;
-    for (let i = 0; i < 900; i++) { const m = mb.createInstance('mk'); m.setEnabled(false); marcasL.push(m); }
+    // las 900 marcas son una sola malla con instancias ligeras: una llamada de dibujo y nada que revisar por marca
+    const mb = B.MeshBuilder.CreateGround('marcaBase', { width: .2, height: 1 }, scene); mb.material = mm; mb.isPickable = false;
+    marcasBuf = new Float32Array(900 * 16); mb.thinInstanceSetBuffer('matrix', marcasBuf, 16, false); mb.thinInstanceCount = 0;
+    mb.alwaysSelectAsActiveMesh = true; mb.doNotSyncBoundingInfo = true; marcasMalla = mb;
   }
   let viento = null;
   if (DRIFT) {
@@ -960,9 +973,13 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         const u = ult[k];
         if (!u) ult[k] = p.clone();
         else if (B.Vector3.DistanceSquared(u, p) > .5) {
-          const m = marcasL[iMarca++ % marcasL.length]; m.setEnabled(true);
-          m.position.set((u.x + p.x) / 2, (u.y + p.y) / 2 - radio + .03, (u.z + p.z) / 2);
-          m.rotation.y = Math.atan2(p.x - u.x, p.z - u.z); m.scaling.z = Math.hypot(p.x - u.x, p.z - u.z) + .05;
+          if (marcasMalla) {
+            const k2 = iMarca++ % 900;
+            mkT.set((u.x + p.x) / 2, (u.y + p.y) / 2 - radio + .03, (u.z + p.z) / 2);
+            B.Quaternion.RotationYawPitchRollToRef(Math.atan2(p.x - u.x, p.z - u.z), 0, 0, mkQ); mkS.set(1, 1, Math.hypot(p.x - u.x, p.z - u.z) + .05);
+            B.Matrix.ComposeToRef(mkS, mkQ, mkT, mkM); mkM.copyToArray(marcasBuf, k2 * 16);
+            marcasMalla.thinInstanceCount = Math.min(900, Math.max(marcasMalla.thinInstanceCount, k2 + 1)); marcasMalla.thinInstanceBufferUpdated('matrix');
+          }
           ult[k] = p.clone();
         }
       } else ult[k] = null;
@@ -1035,7 +1052,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     if (F2 && rival) { poseAuto(nodoRival, rival.ll, F2, rival.radio); humoMarcas(rival.ll, F2, humoR2, ultMarca2, rival.radio); }
   }
   let pUlt = 0, pEf = 0, pM = 0, pT = 0;
-  function update(dt, au, t) {
+  const perf = { n: 0, upd: 0, ren: 0 };
+  function update(dt, au, t) { const tU = performance.now(); try { return update0(dt, au, t); } finally { perf.upd += performance.now() - tU; } }
+  function update0(dt, au, t) {
     if (window.__perf) { const ah = performance.now(), E = scene.getEngine(), ne = Object.keys(E._compiledEffects || {}).length; if (ne !== pEf && pEf) { const ks = Object.keys(E._compiledEffects); console.warn('NUEVOS', ks.slice(pEf).map(k => k.slice(0, 40) + '…' + k.length).join(' | '), 's', F ? F.s.toFixed(0) : '-', 't', tCanc.toFixed(0), 'listo', autoListo); } if (pUlt && ah - pUlt > 45 && !window.__perfSolo) console.warn('TIRON', (ah - pUlt).toFixed(0), 'efectos+', ne - pEf, 'mallas+', scene.meshes.length - pM, 'tex+', scene.textures.length - pT, 's', F ? F.s.toFixed(0) : '-', 'v', F ? F.v.toFixed(0) : '-'); pUlt = ah; pEf = ne; pM = scene.meshes.length; pT = scene.textures.length; }
     tCanc += dt;
     const P = pref();
@@ -1282,13 +1301,24 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       }
     }
     const t0 = performance.now();
-    scene.render();
+    scene.render(); perf.ren += performance.now() - t0; perf.n++;
     if (window.__medir) { const ms = performance.now() - t0, ef = Object.keys(engine._compiledEffects || {}).length; window.__medir.push([+(performance.now() / 1000).toFixed(2), +ms.toFixed(1), toma, climaSig, ef, escalaHW, scene.getActiveMeshes().length, pasajeros ? pasajeros.estado : '']); }
     return canvas;
   }
   return {
     nativo: true, motor: 'babylon', ao: null,
     get listo() { return autoListo; },
+    get _scene() { return scene; },
+    // mediciones para optimizar: promedios por cuadro desde la última llamada
+    _perfil(on) {
+      if (!instr) return null;
+      if (on) { instr.captureFrameTime = instr.captureRenderTime = instr.captureActiveMeshesEvaluationTime = instr.captureRenderTargetsRenderTime = instr.captureCameraRenderTime = true; perf.n = perf.upd = perf.ren = 0; return 'ok'; }
+      const n = Math.max(1, perf.n), o = { cuadros: perf.n, updMs: +(perf.upd / n).toFixed(2), renderJsMs: +(perf.ren / n).toFixed(2),
+        evalMallasMs: +instr.activeMeshesEvaluationTimeCounter.average.toFixed(2), rtMs: +instr.renderTargetsRenderTimeCounter.average.toFixed(2), camMs: +instr.cameraRenderTimeCounter.average.toFixed(2),
+        llamadas: Math.round(instr.drawCallsCounter.average), activas: scene.getActiveMeshes().length, mallas: scene.meshes.length, materiales: scene.materials.length, texturas: scene.textures.length,
+        luces: scene.lights.length, postpro: scene.postProcesses.length, rts: scene.customRenderTargets.length, w: canvas.width, h: canvas.height, escala: escalaHW };
+      perf.n = perf.upd = perf.ren = 0; return o;
+    },
     update, dibujar,
     set toma(k) { ponerToma(typeof k === 'string' ? k : TOMAS[k % TOMAS.length]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _hora(h) { hora = h; }, get _hora() { return hora; },
