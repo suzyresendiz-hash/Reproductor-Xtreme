@@ -85,6 +85,7 @@ function marcarGaleria() {
 }
 function renderSkin(id) {
   if (!SKINS[id]) id = 'xp';
+  if (id !== 'dj' && typeof DJ !== 'undefined' && DJ.activo) DJ.desactivar();
   const s = SKINS[id];
   skinId = id; root.dataset.theme = id; setting('theme', id);
   const vault = $('vault');

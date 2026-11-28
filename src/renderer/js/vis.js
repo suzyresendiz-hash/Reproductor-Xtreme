@@ -179,6 +179,7 @@ const Vis = (() => {
   /* ---------- Escenas 3D en la pantalla del tema y a pantalla completa ---------- */
   function usa3D(cv, mode) {
     const esc = setting('scene');
+    if (cv.dataset.solo2d != null) return false;   /* p. ej. el visualizador chico del tema DJ */
     if (!esc || esc === 'ninguna' || !window.Scenes) return false;
     if (!window.Scenes.stub && !window.Scenes.disponible) return false;
     if (mode === 'full') return true;

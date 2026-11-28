@@ -137,6 +137,8 @@ const Engine = (() => {
     startLoop, stopLoop, get loopActive() { return !!loopAn; }, get loopError() { return loopAn ? '' : loopError; }, get loopFailed() { return loopTried && !loopAn; },
     analyser(useLoop) { init(); return useLoop && loopAn ? loopAn : analyser; },
     get ctx() { return ctx; },
+    /* entrada del ecualizador (el DJ conecta aquí su mezcla: pasa por el ecualizador, el visualizador y el volumen) */
+    entrada() { init(); return pre; },
     /* bus de efectos (motores de las naves…): pasa por el volumen general pero no por el ecualizador ni el visualizador */
     sfx() { init(); if (!this._sfx) { this._sfx = ctx.createGain(); this._sfx.connect(master); } return this._sfx; }
   };

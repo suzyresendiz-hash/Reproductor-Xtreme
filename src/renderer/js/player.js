@@ -105,6 +105,7 @@ const Player = (() => {
   }
   function playIndex(i) {
     if (!list[i]) return;
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.cargarIndice(i);
     goLocal();
     if (i !== cur) history.push(cur);
     prepare(i, 0, true);
@@ -129,15 +130,17 @@ const Player = (() => {
 
   /* ---------------- Controles (según la fuente activa) ---------------- */
   function toggle() {
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.toggle();
     if (source === 'spotify') return Spot.cmd('toggle');
     if (!list.length) { Engine.melodyOn ? Engine.melody(false) : (goLocal(), Engine.melody(true)); changed(); return; }
     if (cur < 0 || !Engine.hasSrc) { playIndex(cur < 0 ? (setting('shuffle') ? pick(1) : 0) : cur); return; }
     if (Engine.paused) { goLocal(); Engine.play().catch(e => toast('No se pudo reproducir: ' + e.message, true)); }
     else Engine.pause();
   }
-  function play() { if (source === 'spotify') return Spot.cmd('play'); if (!now().playing) toggle(); }
-  function pause() { if (source === 'spotify') return Spot.cmd('pause'); if (Engine.melodyOn) Engine.melody(false); else Engine.pause(); changed(); }
+  function play() { if (typeof DJ !== 'undefined' && DJ.activo) return DJ.play(); if (source === 'spotify') return Spot.cmd('play'); if (!now().playing) toggle(); }
+  function pause() { if (typeof DJ !== 'undefined' && DJ.activo) return DJ.pause(); if (source === 'spotify') return Spot.cmd('pause'); if (Engine.melodyOn) Engine.melody(false); else Engine.pause(); changed(); }
   function next(auto) {
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.siguiente(auto);
     if (source === 'spotify' && !auto) return Spot.cmd('next');
     const n = pick(1, auto);
     if (n < 0) { Engine.stop(); changed(); return; }
@@ -146,21 +149,25 @@ const Player = (() => {
     prepare(n, 0, true);
   }
   function prev() {
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.anterior();
     if (source === 'spotify') return Spot.cmd('prev');
     if (Engine.time > 4) { Engine.seek(0); return; }
     const n = pick(-1, false);
     if (n >= 0) prepare(n, 0, true);
   }
   function stop() {
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.detener();
     if (source === 'spotify') return Spot.cmd('pause');
     Engine.melody(false); Engine.stop(); changed();
   }
   function seekFrac(f) {
     f = clamp(f, 0, 1);
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.irA(f);
     if (source === 'spotify') return Spot.cmd('seek', Math.round(f * (sp.dur || 0)));
     if (Engine.duration) Engine.seek(f * Engine.duration);
   }
   function seekBy(s) {
+    if (typeof DJ !== 'undefined' && DJ.activo) return DJ.saltar(s);
     if (source === 'spotify') { if (sp.dur) Spot.cmd('seek', clamp(spPos() + s * 1000, 0, sp.dur)); return; }
     if (Engine.duration) Engine.seek(Engine.time + s);
   }
@@ -213,6 +220,7 @@ const Player = (() => {
   /* ---------------- Estado para pintar los temas ---------------- */
   function now() {
     const vol = setting('vol'), muted = setting('muted');
+    if (typeof DJ !== 'undefined' && DJ.activo) return Object.assign({ source: 'local', canSeek: true, art: localArt(), kbps: 0, khz: 44, stereo: true, count: list.length, vol, muted }, DJ.ahora());
     if (source === 'spotify') {
       const found = !!sp.found, playing = found && sp.status === 'Playing';
       return {
@@ -320,8 +328,9 @@ const Player = (() => {
     restore, add, render, wireList, toggle, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
     setVolume, setMuted, onSpotify, useSpotify, goLocal, now, urlDe: xpmUrl,
     set alTerminar(fn) { alTerminar = fn; }, siguienteAuto: () => next(true),
-    get source() { return source; }, get sp() { return sp; }, get count() { return list.length; },
+    get source() { return source; }, get lista() { return list; }, get actual() { return cur; }, get seleccion() { return [...sel]; }, get sp() { return sp; }, get count() { return list.length; },
     visState() {
+      if (typeof DJ !== 'undefined' && DJ.activo) return { mode: DJ.sonando ? 'local' : 'idle', playing: DJ.sonando, posMs: 0 };
       if (source === 'spotify') return { mode: sp.found ? 'spotify' : 'idle', playing: sp.status === 'Playing', posMs: spPos() };
       if (Engine.melodyOn || (curTrack() && !Engine.paused)) return { mode: 'local', playing: true, posMs: 0 };
       return { mode: 'idle', playing: false, posMs: 0 };

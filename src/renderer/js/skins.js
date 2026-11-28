@@ -46,6 +46,76 @@ SKINS.simple = {
 </div>`
 };
 
+/* ───────────────────────────── DJ Xtreme: dos platos, mezcla automática y Modo Mosca (js/dj.js) ───────────────────────────── */
+const DJ_DECK = i => `
+<div class="dj-deck" data-d="${i}">
+  <div class="dj-head"><span class="dj-L">${'AB'[i]}</span><div class="dj-ti"><b data-djt="tit:${i}"></b><small data-djt="art:${i}"></small></div><em data-djt="est:${i}"></em></div>
+  <canvas class="dj-ovw" data-d="${i}" title="Toca para ir a esa parte (cae en el tiempo más cercano)"></canvas>
+  <div class="dj-nums">
+    <div><small>BPM</small><b data-djt="bpm:${i}">—</b><i data-djt="pit:${i}"></i></div>
+    <div><small>TONO</small><b data-djt="key:${i}">—</b></div>
+    <div><small>TIEMPO</small><b data-djt="t:${i}">0:00</b><i data-djt="r:${i}"></i></div>
+    <div class="dj-fase" data-d="${i}" title="Tiempo del compás"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="dj-stems" title="Stems: apaga o prende cada parte de la canción">
+    <button data-dj="stem:${i}:V">VOZ</button><button data-dj="stem:${i}:D">BATERÍA</button><button data-dj="stem:${i}:B">BAJO</button><button data-dj="stem:${i}:O">OTROS</button>
+  </div>
+  <div class="dj-ctl">
+    <button data-dj="cue:${i}" title="Al primer tiempo fuerte">CUE</button>
+    <button class="dj-play" data-dj="play:${i}" title="Tocar / pausar este plato">${ic('play')}</button>
+    <button data-dj="sync:${i}" title="Cuadrar tempo y fase con el otro plato">SYNC</button>
+    <button data-dj="cargar:${i}" title="Cargar aquí la canción elegida en la lista">CARGAR</button>
+  </div>
+  <label class="dj-pitch"><small>PITCH</small><input type="range" class="rng" min="-80" max="80" value="0" data-djr="pitch:${i}" data-def="0" aria-label="Velocidad del plato ${'AB'[i]}"></label>
+</div>`;
+const DJ_CANAL = i => `
+<div class="dj-canal" data-d="${i}">
+  <b>${'AB'[i]}</b>
+  <label><small>AGUDOS</small><input type="range" class="rng" min="-100" max="100" value="0" data-djr="a:${i}" data-def="0"></label>
+  <label><small>MEDIOS</small><input type="range" class="rng" min="-100" max="100" value="0" data-djr="m:${i}" data-def="0"></label>
+  <label><small>GRAVES</small><input type="range" class="rng" min="-100" max="100" value="0" data-djr="b:${i}" data-def="0"></label>
+  <label><small>FILTRO</small><input type="range" class="rng" min="-100" max="100" value="0" data-djr="filt:${i}" data-def="0"></label>
+  <div class="dj-vu" data-d="${i}"><b></b></div>
+  <label class="dj-fad"><small>VOL</small><input type="range" class="rng" min="0" max="100" value="100" data-djr="vol:${i}" data-def="100"></label>
+</div>`;
+SKINS.dj = {
+  name: 'DJ Xtreme', drawer: 'right', start: 'now',
+  card: 'linear-gradient(160deg,#0b0d18 0 30%,#2a6cff 30% 36%,#ff9628 36% 42%,#0b0d18 42% 70%,#4affb4 70% 74%,#0b0d18 74%)',
+  html: `
+<div class="dj">
+  <header class="dj-top" data-grab>
+    <div class="dj-logo"><b>XTREME</b><i>DJ</i></div>
+    <span class="dj-mbpm" data-djt="master">— BPM</span>
+    <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
+    <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 1,738 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
+    <span class="grow" data-grab></span>
+    ${B('min', 'minus', 'dj-cap', 'Minimizar')}${B('mini', 'mini', 'dj-cap', 'Miniatura')}${B('close', 'x', 'dj-cap x', 'Cerrar')}
+  </header>
+  <div class="dj-ondas"><canvas class="dj-zoom" data-d="0"></canvas><canvas class="dj-zoom" data-d="1"></canvas></div>
+  <div class="dj-mesa">
+    ${DJ_DECK(0)}
+    <div class="dj-mix">
+      <div class="dj-canales">${DJ_CANAL(0)}${DJ_CANAL(1)}</div>
+      <div class="dj-info" data-djt="info"></div>
+      <div class="dj-xf"><span>A</span><input type="range" class="rng" min="-100" max="100" value="0" data-djr="xf" data-def="0" aria-label="Crossfader"><span>B</span></div>
+      <button class="dj-ya" data-dj="ya" title="Mezclar ya a la siguiente canción">MEZCLAR YA</button>
+    </div>
+    ${DJ_DECK(1)}
+  </div>
+  <div class="dj-bajo">
+    <div class="dj-visu">${SCR('dj-scr', 'data-solo2d data-over="no" data-vis-type="espectro"')}</div>
+    <div class="dj-mosca"><canvas></canvas><div class="dj-mtx"><b data-djt="mosca1"></b><span data-djt="mosca2"></span><span data-djt="mosca3"></span></div></div>
+  </div>
+  <footer class="dj-pie">
+    ${T('go:list', 'BIBLIOTECA', 'dj-tab', 'Tu música')}${T('go:eq', 'ECUALIZADOR', 'dj-tab', 'Ecualizador general')}${T('go:opt', 'OPCIONES', 'dj-tab', 'Opciones')}
+    <span class="grow"></span>
+    ${B('open', 'eject', 'dj-sb', 'Abrir archivos')}${B('play', 'play', 'dj-sb big', 'Tocar / pausar')}${B('next', 'next', 'dj-sb', 'Mezclar a la siguiente')}
+    <input type="range" class="rng dj-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen">
+  </footer>
+</div>`,
+  init(el) { DJ.activar(el); }
+};
+
 /* ───────────────────────────── Winamp clásico: tres ventanas apiladas ───────────────────────────── */
 SKINS.winamp = {
   name: 'Winamp', drawer: 'bottom', card: 'linear-gradient(#3a3a4d 0 18%,#000 18% 60%,#3a3a4d 60%)',

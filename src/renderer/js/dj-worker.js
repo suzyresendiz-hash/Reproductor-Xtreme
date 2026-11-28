@@ -1,0 +1,216 @@
+'use strict';
+/* =============================================================================
+   Analizador del DJ (Web Worker): recibe una canción ya decodificada y saca
+   1) la onda en tres colores (graves, medios, agudos)
+   2) el BPM y la rejilla de tiempos y compases
+   3) la energía por compás, los drops y los puntos de mezcla (entrada/salida)
+   4) la tonalidad (rueda Camelot)
+   5) las máscaras de los stems (voz, batería, bajo; el resto es "otros"):
+      separación por procesamiento de señal — armónico/percusivo (filtro de
+      medianas) + lo que está al centro del estéreo para la voz.
+============================================================================= */
+const N = 2048, HOP = 512, LOG = 11;
+const rev = new Uint32Array(N); for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < LOG; b++) r |= ((i >> b) & 1) << (LOG - 1 - b); rev[i] = r; }
+const CS = new Float64Array(N / 2), SN = new Float64Array(N / 2); for (let i = 0; i < N / 2; i++) { CS[i] = Math.cos(2 * Math.PI * i / N); SN[i] = -Math.sin(2 * Math.PI * i / N); }
+const WIN = new Float32Array(N); for (let i = 0; i < N; i++) WIN[i] = Math.sqrt(.5 - .5 * Math.cos(2 * Math.PI * i / N));
+function fft(re, im) {
+  for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= N; size <<= 1) {
+    const half = size >> 1, step = N / size;
+    for (let i = 0; i < N; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+      const c = CS[k], s = SN[k], a = i + j, b = a + half;
+      const tr = re[b] * c - im[b] * s, ti = re[b] * s + im[b] * c;
+      re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+    }
+  }
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+/* bandas de las máscaras: las primeras 32 casillas una por una (graves finos), luego en escala logarítmica */
+function bandas() {
+  const nb = 128, bandOf = new Uint8Array(N / 2 + 1);
+  const lin = 32, resto = nb - lin, k0 = lin, k1 = N / 2;
+  for (let k = 0; k <= N / 2; k++) {
+    if (k < lin) bandOf[k] = k;
+    else bandOf[k] = Math.min(nb - 1, lin + Math.floor(Math.log(k / k0) / Math.log((k1 + 1) / k0) * resto));
+  }
+  return { nb, bandOf };
+}
+
+self.onmessage = e => {
+  const { id, L, R, sr, ligero } = e.data;
+  try { analizar(id, L, R, sr, !!ligero); } catch (err) { self.postMessage({ id, tipo: 'error', msg: String(err && err.message || err) }); }
+};
+
+function analizar(id, L, R, sr, ligero) {
+  const len = L.length, dur = len / sr;
+  const prog = p => self.postMessage({ id, tipo: 'progreso', p });
+
+  /* ---------- 1) onda de tres colores (100 por segundo) y envolvente de golpes ---------- */
+  const FPS = 100, hopW = sr / FPS, nW = Math.ceil(len / hopW);
+  const wl = new Float32Array(nW), wm = new Float32Array(nW), wh = new Float32Array(nW);
+  const eLo = new Float32Array(nW), eMi = new Float32Array(nW), eHi = new Float32Array(nW);
+  const aLo = 1 - Math.exp(-2 * Math.PI * 180 / sr), aHi = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+  let l1 = 0, l2 = 0, h1 = 0;
+  for (let b = 0; b < nW; b++) {
+    const i0 = Math.floor(b * hopW), i1 = Math.min(len, Math.floor((b + 1) * hopW));
+    let pl = 0, pm = 0, ph = 0, sl = 0, sm = 0, sh = 0;
+    for (let i = i0; i < i1; i++) {
+      const x = (L[i] + R[i]) * .5;
+      l1 += aLo * (x - l1); l2 += aLo * (l1 - l2); h1 += aHi * (x - h1);
+      const lo = l2, hi = x - h1, mi = x - lo - hi;
+      const al = Math.abs(lo), am = Math.abs(mi), ah = Math.abs(hi);
+      if (al > pl) pl = al; if (am > pm) pm = am; if (ah > ph) ph = ah;
+      sl += lo * lo; sm += mi * mi; sh += hi * hi;
+    }
+    const n = Math.max(1, i1 - i0);
+    wl[b] = pl; wm[b] = pm; wh[b] = ph; eLo[b] = sl / n; eMi[b] = sm / n; eHi[b] = sh / n;
+  }
+  const q8 = a => { let m = 1e-9; for (const v of a) if (v > m) m = v; const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.min(255, Math.round(Math.sqrt(a[i] / m) * 255)); return o; };
+  const onda = { lo: q8(wl), mi: q8(wm), hi: q8(wh), fps: FPS };
+  self.postMessage({ id, tipo: 'onda', onda, dur }, [onda.lo.buffer, onda.mi.buffer, onda.hi.buffer]);
+  prog(.08);
+
+  /* ---------- 2) BPM y rejilla ---------- */
+  const on = new Float32Array(nW);
+  for (let b = 1; b < nW; b++) {
+    const d = k => Math.max(0, Math.log(1e-7 + k[b]) - Math.log(1e-7 + k[b - 1]));
+    on[b] = d(eLo) * 1.4 + d(eMi) * .8 + d(eHi) * .6;
+  }
+  // se quita la tendencia lenta (promedio móvil de 1 s)
+  { const t = Float32Array.from(on), W = 50; let s = 0; for (let b = 0; b < nW; b++) { s += t[b]; if (b >= W) s -= t[b - W]; on[b] = Math.max(0, t[b] - s / Math.min(b + 1, W)); } }
+  let mean = 0; for (const v of on) mean += v; mean /= nW;
+  const lagMin = Math.floor(60 * FPS / 190), lagMax = Math.ceil(60 * FPS / 65);
+  const ac = new Float32Array(lagMax + 2);
+  for (let lag = lagMin; lag <= lagMax + 1; lag++) { let s = 0; for (let b = lag; b < nW; b++) s += (on[b] - mean) * (on[b - lag] - mean); ac[lag] = s / (nW - lag); }
+  let best = -1e9, bl = 0;
+  for (let lag = lagMin; lag <= lagMax; lag++) {
+    const bpm = 60 * FPS / lag, peso = Math.exp(-.5 * Math.pow(Math.log2(bpm / 122) / .55, 2));
+    const sc = (ac[lag] + .5 * (2 * lag <= lagMax + 1 ? ac[2 * lag] || 0 : 0)) * (.6 + .4 * peso);
+    if (sc > best) { best = sc; bl = lag; }
+  }
+  // fino: prueba BPMs cercanos con un "peine" a lo largo de toda la canción (fase incluida)
+  const interp = t => { const i = Math.floor(t), f = t - i; return i + 1 < nW && i >= 0 ? on[i] * (1 - f) + on[i + 1] * f : 0; };
+  const peine = (per, fase) => { let s = 0, n = 0; for (let t = fase; t < nW - 1; t += per) { s += interp(t) + .5 * interp(t + per / 2) * 0; n++; } return n ? s / n : 0; };
+  let bpm0 = 60 * FPS / bl, mejor = { sc: -1, bpm: bpm0, fase: 0 };
+  for (let bpm = bpm0 * .97; bpm <= bpm0 * 1.03; bpm += .02) {
+    const per = 60 * FPS / bpm;
+    for (let f = 0; f < per; f += .5) { const sc = peine(per, f); if (sc > mejor.sc) mejor = { sc, bpm, fase: f }; }
+  }
+  let bpm = mejor.bpm;
+  // si está muy cerca de un entero (lo normal en música electrónica), se redondea
+  const ent = Math.round(bpm); if (Math.abs(ent - bpm) < .12) { bpm = ent; const per = 60 * FPS / bpm; let bf = 0, bs = -1; for (let f = 0; f < per; f += .25) { const sc = peine(per, f); if (sc > bs) { bs = sc; bf = f; } } mejor.fase = bf; }
+  const per = 60 / bpm, t0 = mejor.fase / FPS;   // segundos
+  let primer = t0; while (primer - per > -.03) primer -= per; primer = Math.max(0, primer);
+  const nBeats = Math.floor((dur - primer) / per) + 1;
+  // compás: el tiempo del compás donde pegan más los graves
+  const enBeat = k => { const b = Math.round((primer + k * per) * FPS); let s = 0; for (let j = b - 2; j <= b + 3; j++) if (j > 0 && j < nW) s += eLo[j] + on[j] * .02; return s; };
+  // y la caja (medios/agudos) suele caer en el 2 y el 4
+  const enCaja = k => { const b = Math.round((primer + k * per) * FPS); let s = 0; for (let j = b - 2; j <= b + 3; j++) if (j > 0 && j < nW) s += eMi[j] + eHi[j] * 3; return s; };
+  const sumas = [0, 0, 0, 0], cajas = [0, 0, 0, 0]; for (let k = 0; k < nBeats; k++) { sumas[k % 4] += enBeat(k); cajas[k % 4] += enCaja(k); }
+  const mS = Math.max(...sumas) || 1, mC = Math.max(...cajas) || 1;
+  const pts = [0, 1, 2, 3].map(o => sumas[o] / mS + (cajas[(o + 1) % 4] + cajas[(o + 3) % 4] - cajas[o] - cajas[(o + 2) % 4]) / mC);
+  const off = pts.indexOf(Math.max(...pts));
+  prog(.14);
+
+  /* ---------- 3) energía por compás, drops y puntos de mezcla ---------- */
+  const barra = 4 * per, b0 = primer + off * per;   // primer tiempo fuerte
+  const nBar = Math.max(1, Math.floor((dur - b0) / barra));
+  const eBar = new Float32Array(nBar);
+  for (let k = 0; k < nBar; k++) { const a = Math.floor((b0 + k * barra) * FPS), b = Math.min(nW, Math.floor((b0 + (k + 1) * barra) * FPS)); let s = 0; for (let j = a; j < b; j++) s += eLo[j] + eMi[j] + eHi[j] * 2; eBar[k] = Math.sqrt(s / Math.max(1, b - a)); }
+  let mx = 1e-9; for (const v of eBar) if (v > mx) mx = v; for (let k = 0; k < nBar; k++) eBar[k] /= mx;
+  const drops = [];
+  for (let k = 4; k < nBar; k++) { const prev = (eBar[k - 1] + eBar[k - 2] + eBar[k - 3] + eBar[k - 4]) / 4; if (eBar[k] - prev > .22 && eBar[k] > .6 && k % 4 === 0) drops.push(k); }
+  // salida: inicio de frase (8 compases) en la segunda mitad, dejando lugar a una mezcla de 16 compases; mejor si después baja la energía
+  let salida = Math.max(0, nBar - 16), sBest = -1e9;
+  for (let k = 8; k < nBar - 8; k += 8) {
+    if (b0 + k * barra < dur * .55) continue;
+    const resta = (nBar - k);
+    const antes = eBar.slice(Math.max(0, k - 8), k).reduce((a, b) => a + b, 0) / 8, despues = eBar.slice(k, Math.min(nBar, k + 8)).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(8, nBar - k));
+    const sc = (antes - despues) * 2 - Math.abs(resta - 20) * .03;
+    if (resta >= 12 && sc > sBest) { sBest = sc; salida = k; }
+  }
+  // entrada: el primer tiempo fuerte (las intros están hechas para mezclarse)
+  const entrada = 0;
+  // rasgos generales (para que la mosca "huela" la canción)
+  let sL = 0, sM = 0, sH = 0, nOn = 0; for (let b = 0; b < nW; b++) { sL += eLo[b]; sM += eMi[b]; sH += eHi[b]; }
+  { const sorted = Float32Array.from(on).sort(), thr = sorted[Math.floor(nW * .9)] || 0; for (let b = 0; b < nW; b++) if (on[b] > thr * .6 && on[b] > 0) nOn++; }
+  const tot = sL + sM + sH + 1e-12;
+  const rasgos = { bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
+  self.postMessage({ id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, drops, salida, entrada, dur, rasgos });
+  prog(.2);
+
+  /* ---------- 4 y 5) STFT: tonalidad y máscaras de stems ---------- */
+  const { nb, bandOf } = bandas();
+  const frames = Math.ceil(len / HOP);
+  const M = new Float32Array(frames * nb), C = new Float32Array(frames * nb);
+  const bandW = new Float32Array(nb); for (let k = 0; k <= N / 2; k++) bandW[bandOf[k]]++;
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const chroma = new Float64Array(12);
+  const pc = new Int8Array(N / 2 + 1); for (let k = 0; k <= N / 2; k++) { const f = k * sr / N; pc[k] = f < 190 || f > 5000 ? -1 : ((Math.round(12 * Math.log2(f / 440)) % 12) + 12 + 9) % 12; }
+  const sxx = new Float64Array(nb), sxy = new Float64Array(nb);
+  const pasoF = ligero ? 6 : 1;
+  for (let f = 0; f < frames; f += pasoF) {
+    const c = f * HOP - N / 2;
+    for (let i = 0; i < N; i++) { const j = c + i; const w = WIN[i]; re[i] = j >= 0 && j < len ? L[j] * w : 0; im[i] = j >= 0 && j < len ? R[j] * w : 0; }
+    fft(re, im);
+    sxx.fill(0); sxy.fill(0);
+    const o = f * nb;
+    for (let k = 0; k <= N / 2; k++) {
+      const k2 = (N - k) % N;
+      // separar L y R de la FFT compleja
+      const lr = (re[k] + re[k2]) * .5, li = (im[k] - im[k2]) * .5, rr = (im[k] + im[k2]) * .5, ri = (re[k2] - re[k]) * .5;
+      const pl = lr * lr + li * li, pr = rr * rr + ri * ri, mag = Math.sqrt(pl) + Math.sqrt(pr);
+      const bi = bandOf[k];
+      M[o + bi] += mag * .5; sxx[bi] += (pl + pr) * .5; sxy[bi] += lr * rr + li * ri;
+      if (pc[k] >= 0) chroma[pc[k]] += mag;
+    }
+    for (let b = 0; b < nb; b++) { M[o + b] /= bandW[b] || 1; C[o + b] = sxx[b] > 1e-12 ? clamp(sxy[b] / sxx[b], 0, 1) : 0; }
+    if (f % 2000 === 0) prog(.2 + .5 * f / frames);
+  }
+  // tonalidad (perfiles de Krumhansl)
+  const MAY = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], MEN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db + 1e-12); };
+  let tono = { raiz: 0, menor: false, r: -2 };
+  for (let r = 0; r < 12; r++) for (const menor of [false, true]) {
+    const p = (menor ? MEN : MAY), rot = p.map((v, i) => p[(i - r + 12) % 12]);
+    const cr = corr(Array.from(chroma), rot); if (cr > tono.r) tono = { raiz: r, menor, r: cr };
+  }
+  const NOM = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const CAM_MAY = { 0: 8, 7: 9, 2: 10, 9: 11, 4: 12, 11: 1, 6: 2, 1: 3, 8: 4, 3: 5, 10: 6, 5: 7 };
+  const cam = tono.menor ? ((CAM_MAY[(tono.raiz + 3) % 12]) + 'A') : (CAM_MAY[tono.raiz] + 'B');
+  self.postMessage({ id, tipo: 'tono', nombre: NOM[tono.raiz] + (tono.menor ? 'm' : ''), camelot: cam, num: parseInt(cam), letra: cam.slice(-1) });
+  if (ligero) { self.postMessage({ id, tipo: 'fin' }); return; }
+
+  // HPSS por bandas: mediana en el tiempo (armónico) y en frecuencia (percusivo)
+  const H = new Float32Array(frames * nb), Pm = new Float32Array(frames * nb), tmp = new Float32Array(17);
+  const med = (n) => { for (let i = 1; i < n; i++) { const v = tmp[i]; let j = i - 1; while (j >= 0 && tmp[j] > v) { tmp[j + 1] = tmp[j]; j--; } tmp[j + 1] = v; } return tmp[n >> 1]; };
+  for (let b = 0; b < nb; b++) for (let f = 0; f < frames; f++) { let n = 0; for (let j = f - 8; j <= f + 8; j++) if (j >= 0 && j < frames) tmp[n++] = M[j * nb + b]; H[f * nb + b] = med(n); }
+  prog(.82);
+  for (let f = 0; f < frames; f++) for (let b = 0; b < nb; b++) { let n = 0; for (let j = b - 4; j <= b + 4; j++) if (j >= 0 && j < nb) tmp[n++] = M[f * nb + j]; Pm[f * nb + b] = med(n); }
+  prog(.9);
+  const fb = new Float32Array(nb); { const cnt = new Float32Array(nb); for (let k = 0; k <= N / 2; k++) { fb[bandOf[k]] += k * sr / N; cnt[bandOf[k]]++; } for (let b = 0; b < nb; b++) fb[b] /= cnt[b] || 1; }
+  const grave = fb.map(f => 1 - smooth(f, 110, 230)), vozF = fb.map(f => smooth(f, 140, 320) * (1 - smooth(f, 5500, 10000)));
+  const mask = new Uint8Array(frames * nb * 3);
+  const vozFrame = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let ev = 0, et = 0;
+    for (let b = 0; b < nb; b++) {
+      const i = f * nb + b, h = H[i] * H[i], p = Pm[i] * Pm[i], mh = h / (h + p + 1e-12), mp = 1 - mh;
+      const c = C[i], cen = c * c * c;
+      const mb = mh * grave[b], mv = mh * (1 - grave[b]) * vozF[b] * cen * .92, md = mp * (1 - .35 * grave[b] * 0);
+      const s = mv + md + mb, k = s > 1 ? 1 / s : 1;
+      mask[i * 3] = Math.round(mv * k * 255); mask[i * 3 + 1] = Math.round(md * k * 255); mask[i * 3 + 2] = Math.round(mb * k * 255);
+      const e = M[i] * M[i] * (bandW[b] || 1); et += e; ev += e * mv * vozF[b];
+    }
+    vozFrame[f] = et > 1e-12 ? ev / et : 0;
+  }
+  // presencia de voz por compás (para que el DJ sepa dónde hay canto)
+  const vozBar = new Float32Array(nBar);
+  for (let k = 0; k < nBar; k++) { const a = Math.floor((b0 + k * barra) * sr / HOP), b = Math.min(frames, Math.floor((b0 + (k + 1) * barra) * sr / HOP)); let s = 0; for (let j = a; j < b; j++) s += vozFrame[j]; vozBar[k] = s / Math.max(1, b - a); }
+  { let m = 1e-9; for (const v of vozBar) if (v > m) m = v; for (let k = 0; k < nBar; k++) vozBar[k] = vozBar[k] / m; }
+  self.postMessage({ id, tipo: 'mascaras', mask, bandOf, nb, frames, hop: HOP, vozBar }, [mask.buffer]);
+  prog(1);
+  self.postMessage({ id, tipo: 'fin' });
+}
