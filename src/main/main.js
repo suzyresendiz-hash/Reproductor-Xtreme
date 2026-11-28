@@ -380,7 +380,13 @@ async function metadatos(p, conPortada) {
 
 /* ---------- Mensajes desde la interfaz ---------- */
 ipcMain.handle('store:all', () => store.all());
-ipcMain.on('store:set', (e, k, v) => store.set(k, v));
+ipcMain.on('store:set', (e, k, v) => { if (process.env.XP_DIAG) { diag.sets[k] = (diag.sets[k] || 0) + 1; const t0 = Date.now(); store.set(k, v); diag.setMs += Date.now() - t0; } else store.set(k, v); });
+const diag = { sets: {}, setMs: 0, lagMax: 0 };
+if (process.env.XP_DIAG) {
+  let ult = Date.now();
+  setInterval(() => { const n = Date.now(), lag = n - ult - 100; ult = n; if (lag > diag.lagMax) diag.lagMax = lag; }, 100);
+  setInterval(() => { console.log('JS DIAG main lagMax', diag.lagMax, 'sets', JSON.stringify(diag.sets), 'setMs', diag.setMs); diag.sets = {}; diag.lagMax = 0; diag.setMs = 0; }, 5000);
+}
 ipcMain.handle('ui:ready', () => { const f = [...new Set(pendientes)]; pendientes = []; return { files: f, platform: process.platform, version: app.getVersion(), mode }; });
 ipcMain.on('win:min', () => win && win.minimize());
 ipcMain.on('win:mode', (e, m) => cambiarModo(['normal', 'mini', 'full'].includes(m) ? m : 'normal'));

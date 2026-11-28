@@ -172,7 +172,7 @@ svg{width:1em;height:1em;fill:currentColor;flex:none}
 
 /* ---------- Pausa suave de Claudengine al cambiar de canción ---------- */
 canvas[data-vis]{transition:filter .25s,transform .25s}
-canvas[data-vis].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transform:scale(1.05)}
+canvas[data-vis].c3d-blur,canvas[data-vivo].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transform:scale(1.05)}
 .c3d{position:absolute;inset:0;z-index:4;display:grid;place-items:center;pointer-events:none;overflow:hidden;border-radius:inherit}
 .c3d .c3d-rueda{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;opacity:0;transition:opacity .2s;animation:girar .75s linear infinite;filter:drop-shadow(0 0 6px rgba(0,0,0,.6))}
 .c3d.on .c3d-rueda{opacity:1}

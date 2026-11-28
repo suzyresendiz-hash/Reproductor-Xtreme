@@ -217,7 +217,8 @@ const Vis = (() => {
       }
       subtitulo(x, w, h, colors(cv), mode, cv);
     }
-    if (en3D.length) ultimos3D = en3D;
+    if (en3D.length) ultimos3D = en3D; else if (vivoCv) soltarVivo();
+    if (vivoCv && !en3D.includes(vivoCv)) soltarVivo();
     const hay3D = en3D.length > 0;
     if (hay3D !== en3DActivo) { en3DActivo = hay3D; if (hay3D) document.documentElement.dataset.en3d = '1'; else delete document.documentElement.dataset.en3d; }
     // mientras suena un video, el motor 3D va a la mitad de cuadros para dejarle la tarjeta de video al reproductor
@@ -243,6 +244,7 @@ const Vis = (() => {
       v.classList.toggle('on', !!on); if (negro !== undefined) v.classList.toggle('negro', !!negro);
     });
     ultimos3D.forEach(cv => cv.classList.toggle('c3d-blur', !!on));
+    if (vivoGl) vivoGl.classList.toggle('c3d-blur', !!on);
   }
   function quitarNegro() { clearTimeout(tNegro); document.querySelectorAll('.c3d.negro').forEach(v => v.classList.add('sale')); tNegro = setTimeout(() => document.querySelectorAll('.c3d').forEach(v => v.classList.remove('negro', 'sale')), 950); }
   /* cargar una escena (abrir Tubo GP, cambiar de escena o de calidad) sin trabar la interfaz:
@@ -361,6 +363,27 @@ const Vis = (() => {
     if (sig) { x.font = `600 ${fs}px ${fam}`; x.globalAlpha = .62; x.fillStyle = '#fff'; x.fillText(sig.length > 70 ? sig.slice(0, 68) + '…' : sig, w / 2, y + fs * .15); }
     x.restore();
   }
+  /* El lienzo 3D se pone en la ventana, justo debajo del lienzo del tema (que queda transparente y sólo lleva
+     la letra). Antes cada cuadro se copiaba de un lienzo oculto al visible: esa copia hace que el programa
+     espere a la tarjeta de video, y si otra app la está usando (Spotify animando su portada o su Canvas),
+     cada espera se alarga y todo se congela a ratos. */
+  let vivoGl = null, vivoCv = null;
+  function montarVivo(gl, cv) {
+    const p = cv.parentElement; if (!p) return false;
+    if (vivoGl && vivoGl !== gl) vivoGl.style.display = 'none';
+    if (gl.parentElement !== p || gl.nextSibling !== cv) p.insertBefore(gl, cv);
+    if (getComputedStyle(p).position === 'static') p.style.position = 'relative';
+    if (getComputedStyle(cv).position === 'static') cv.style.position = 'relative';
+    const cs = getComputedStyle(cv), st = gl.style;
+    st.position = 'absolute'; st.pointerEvents = 'none'; st.objectFit = 'cover'; st.display = 'block'; st.margin = '0';
+    st.left = cv.offsetLeft + 'px'; st.top = cv.offsetTop + 'px'; st.width = cv.offsetWidth + 'px'; st.height = cv.offsetHeight + 'px';
+    st.borderRadius = cs.borderRadius; st.clipPath = cs.clipPath; st.opacity = cs.opacity;
+    gl.classList.toggle('c3d-blur', cv.classList.contains('c3d-blur'));
+    gl.dataset.vivo = '1';
+    vivoGl = gl; vivoCv = cv;
+    return true;
+  }
+  function soltarVivo() { if (vivoGl) vivoGl.style.display = 'none'; vivoCv = null; }
   function dibujar3D(lista, mode) {
     if (window.CarreraFx && CarreraFx.tapa) return;        // la pantalla de resultados/mapas tapa todo: no gastar GPU
     let W = 0, H = 0;
@@ -370,6 +393,7 @@ const Vis = (() => {
     if (!gl) return;
     lista.forEach((cv, i) => {
       const [w, h, d] = tam[i], x = cv.getContext('2d');
+      if (i === 0 && montarVivo(gl, cv)) { x.clearRect(0, 0, w, h); cv.dataset.d3 = '1'; subtitulo(x, w, h, colors(cv), mode, cv); return; }
       const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
       x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); cv.dataset.d3 = '1';
       // sobre las escenas 3D ya no se dibuja el espectro: sólo la escena y la letra
