@@ -41,6 +41,7 @@
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></symbol>
     <symbol id="i-power" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-visu" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 13l3-4 3 2.5 3-5 3 4 2-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 20.5h8M12 16.5v4" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9v6l5-3z"/></symbol>
     <symbol id="i-reload" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M19 12a7 7 0 1 1-2.1-5"/><path d="M20 3v6h-6z"/></symbol>
     <symbol id="i-fwd" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></symbol>
@@ -195,21 +196,18 @@
       <p class="pmuted small">El ecualizador actúa sobre tu música. El sonido de Spotify se ajusta en su propia app.</p>
     </section>
 
-    <section class="panel" id="pn-opt" data-panel="opt" data-title="Opciones">
-      <div class="pbox"><div class="pboxh">Tema</div><div id="themes" class="themes"></div></div>
-      <div class="pbox"><div class="pboxh">Tamaño</div>
-        <div class="prow"><input type="range" class="rng grow" id="zoom" min="50" max="250" step="5" value="100"><output id="zoomO">100%</output></div>
-        <div class="prow"><label class="pchk"><input type="checkbox" id="ajustePantalla" checked> Adaptar a pantallas chicas (se encoge para caber y los paneles se abren encima)</label></div>
-      </div>
-      <div class="pbox"><div class="pboxh">Visualizador</div>
+    <section class="panel" id="pn-visu" data-panel="visu" data-title="Visualizadores">
+      <div class="vgrid" id="vgrid"></div>
+        <div class="prow vsel"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option><option value="ruta">Ruta Xtreme (Mazda 2, cel shading)</option><option value="fuji">Fuji Drift (PhysicsEnginebyClaude)</option><option value="cocina">Cocina al aire libre (Pancho hace hamburguesas)</option><option value="casino">Casino (Pancho juega ruleta)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+      <div class="pbox vopts"><div class="pboxh"><span id="visuNom">Opciones</span></div>
+        <div id="ningunaOpts" class="tuboopts" hidden>
+        <p class="pmuted small"><b>Espectro</b> · barras al ritmo de la música, sin escena 3D</p>
         <div class="prow">
           <label>Tipo <select id="vt"><option value="espectro">Espectro</option></select></label>
           <label>Colores <select id="vc"><option value="tema">Según el tema</option><option value="portada">Según la portada</option><option value="verde">Verde</option><option value="azul">Azul</option><option value="naranja">Naranja</option><option value="arcoiris">Arcoíris</option></select></label>
         </div>
         <label class="pchk"><input type="checkbox" id="loop" checked> Con Spotify, usar el sonido real del equipo</label>
-      </div>
-      <div class="pbox"><div class="pboxh">Escenas 3D y efectos</div>
-        <div class="prow"><label>Escena <select id="scene"><option value="ninguna">Ninguna (sólo el espectro)</option><option value="tubo">Pista de tubos (Tubo GP)</option><option value="paseo">Paseo Frutiger Aero</option><option value="rally">Rally 64 (circuito de montaña)</option><option value="ruta">Ruta Xtreme (Mazda 2, cel shading)</option><option value="fuji">Fuji Drift (PhysicsEnginebyClaude)</option><option value="cocina">Cocina al aire libre (Pancho hace hamburguesas)</option><option value="casino">Casino (Pancho juega ruleta)</option></select></label><button class="pbtn" data-act="full"><svg><use href="#i-full"/></svg><span>Ver en grande</span></button></div>
+              </div>
         <div id="casinoOpts" class="tuboopts" hidden>
         <p class="pmuted small"><b>Casino</b> · Pancho juega ruleta: apuesta, gana o pierde y reacciona</p>
         <div class="pbox-sub">
@@ -269,11 +267,13 @@
         <p class="pmuted small"><b>ClaEngineMobile</b> (tema Tubo GrandPrix Alter): estilo PS2, sin efectos, para medir cómo iría en un teléfono.</p>
         <label class="pchk"><input type="checkbox" id="claMedidor"> Medidor en pantalla (cuadros, triángulos, piezas, texturas)</label>
         <label class="pchk"><input type="checkbox" id="claTelefono"> Simular teléfono (640 px de ancho y 30 cuadros fijos)</label>
-        </div>
         <p class="pmuted small">Motor gráfico: <b>Claudengine 3.0</b> (Babylon.js en Tubo GP; las demás escenas siguen con Three.js) · naves: tus 7 modelos 3D · Rally 64.</p>
         <div class="prow"><label class="pchk"><input type="checkbox" id="sfxNaves" checked> Sonido de los motores en Tubo GP</label> <label>Volumen <input type="range" id="sfxVol" min="0" max="100" step="5"></label></div>
         <div class="prow"><label class="pchk"><input type="checkbox" id="teclaBoost" checked> Lanzar el boost de tu nave con la tecla <b>B</b> (Tubo GP)</label></div>
         <div class="prow"><label>Motor gráfico <select id="motor3d"><option value="babylon">Babylon.js · Claudengine 3.0 (nuevo)</option><option value="three">Three.js · Claudengine 2.0 (clásico)</option></select></label></div>
+        </div>
+      </div>
+      <details class="pbox vgen"><summary class="pboxh">Ajustes para todas las escenas 3D</summary>
         <div class="prow"><label>Calidad gráfica <select id="gfx"><option value="baja">Baja (equipos sencillos)</option><option value="media">Media (recomendada)</option><option value="alta">Alta</option></select></label></div>
         <label class="pchk" title="Al cambiar de canción, el motor 3D se pausa un momento para que la música arranque primero y vuelve con una entrada desde negro"><input type="checkbox" id="pausa3d" checked> Pausa suave del motor 3D al cambiar de canción</label>
         <label class="pchk" title="Si el equipo no alcanza los cuadros por segundo elegidos, baja un poco la resolución para mantener la fluidez y la vuelve a subir cuando puede"><input type="checkbox" id="resDin" checked> Resolución dinámica (ajusta la nitidez para no perder fluidez)</label>
@@ -285,6 +285,15 @@
         <label class="pchk"><input type="checkbox" id="visCover" checked> Portada de la canción o del video detrás del visualizador</label>
         <label class="pchk"><input type="checkbox" id="beatFx" checked> Destellos al ritmo de la música</label>
         <p class="pmuted small">Todo se mueve con la música: los edificios suben con cada frecuencia, los autos aceleran con los graves y en cada golpe hay luces y fuegos artificiales. Tecla <kbd>V</kbd>: siguiente escena.</p>
+      
+      </details>
+    </section>
+
+    <section class="panel" id="pn-opt" data-panel="opt" data-title="Opciones">
+      <div class="pbox"><div class="pboxh">Tema</div><div id="themes" class="themes"></div></div>
+      <div class="pbox"><div class="pboxh">Tamaño</div>
+        <div class="prow"><input type="range" class="rng grow" id="zoom" min="50" max="250" step="5" value="100"><output id="zoomO">100%</output></div>
+        <div class="prow"><label class="pchk"><input type="checkbox" id="ajustePantalla" checked> Adaptar a pantallas chicas (se encoge para caber y los paneles se abren encima)</label></div>
       </div>
       <div class="pbox"><div class="pboxh">Pantalla</div>
         <div class="prow"><button class="pbtn" id="imgPick"><span>Elegir imagen…</span></button><button class="pbtn" id="imgClr"><span>Quitar</span></button></div>
@@ -304,7 +313,7 @@
         <p class="pmuted small">Para volver: doble clic, el botón de restaurar, Esc, clic derecho o Ctrl+Alt+M.</p>
       </div>
       <div class="pbox"><div class="pboxh">Atajos</div>
-        <p class="pmuted small keys"><kbd>Espacio</kbd> reproducir/pausa · <kbd>←</kbd><kbd>→</kbd> adelantar · <kbd>↑</kbd><kbd>↓</kbd> volumen · <kbd>N</kbd>/<kbd>P</kbd> siguiente/anterior · <kbd>L</kbd> lista · <kbd>E</kbd> ecualizador · <kbd>Ctrl+O</kbd> agregar · <kbd>F11</kbd> visualizador · <kbd>Ctrl+Alt+M</kbd> miniatura · clic derecho: menú.</p>
+        <p class="pmuted small keys"><kbd>Espacio</kbd> reproducir/pausa · <kbd>←</kbd><kbd>→</kbd> adelantar · <kbd>↑</kbd><kbd>↓</kbd> volumen · <kbd>N</kbd>/<kbd>P</kbd> siguiente/anterior · <kbd>L</kbd> lista · <kbd>E</kbd> ecualizador · <kbd>Ctrl+O</kbd> agregar · <kbd>F11</kbd> visualizador · <kbd>F9</kbd> visualizadores · <kbd>V</kbd> siguiente escena · <kbd>Ctrl+Alt+M</kbd> miniatura · clic derecho: menú.</p>
       </div>
       <p class="pmuted small" id="about"></p>
     </section>

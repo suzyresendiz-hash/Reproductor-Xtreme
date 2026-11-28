@@ -405,6 +405,7 @@ ipcMain.on('win:menu', () => {
     { label: 'Configuración', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'config'); } },
     { label: 'Biblioteca', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'biblioteca'); } },
     { label: 'Videos', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'videos'); } },
+    { label: 'Visualizadores', click: () => { if (mode !== 'normal') cambiarModo('normal'); enviar('cmd', 'visu'); } },
     { type: 'separator' },
     { label: 'Abrir Spotify', click: () => spotify.abrirApp().then(r => enviar('sp-launch', r)) },
     { type: 'separator' },

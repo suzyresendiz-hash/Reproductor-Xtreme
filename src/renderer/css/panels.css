@@ -159,3 +159,23 @@ kbd{display:inline-block;padding:0 3px;border:1px solid var(--p-edge);border-bot
 .spmenu button{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:var(--p-rad,4px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .spmenu button svg{width:15px;height:15px;flex:none;opacity:.85}
 .spmenu button:hover,.spmenu button:focus{background:var(--p-sel,#2a6fb0);color:var(--p-sel-ink,#fff);outline:none}
+
+/* ===== Visualizadores: galería de miniaturas y opciones de la escena elegida ===== */
+#pn-visu .vsel{display:none}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-bottom:8px}
+.vcard{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;cursor:pointer;padding:5px;border-radius:7px;
+  background:color-mix(in srgb,var(--p-accent) 6%,transparent);border:1px solid color-mix(in srgb,var(--p-accent) 22%,transparent);
+  transition:transform .12s,border-color .12s,background .12s;min-width:0}
+.vcard:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--p-accent) 60%,transparent)}
+.vcard:focus-visible{outline:2px solid var(--p-accent);outline-offset:2px}
+.vcard[aria-pressed="true"]{border:2px solid var(--p-accent);padding:4px;background:color-mix(in srgb,var(--p-accent) 16%,transparent)}
+.vimg{display:block;aspect-ratio:16/10;border-radius:4px;overflow:hidden;background:#0b1020}
+.vimg img{width:100%;height:100%;object-fit:cover;display:block}
+.vcard b{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard small{font-size:10.5px;line-height:1.2;color:var(--p-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard[aria-pressed="true"] b::before{content:'● ';color:var(--p-accent)}
+.vopts .tuboopts > p.pmuted:first-child{margin-top:2px}
+details.vgen > summary{cursor:pointer;list-style:none}
+details.vgen > summary::before{content:'▸ ';}
+details.vgen[open] > summary::before{content:'▾ ';}
+details.vgen > summary::-webkit-details-marker{display:none}
