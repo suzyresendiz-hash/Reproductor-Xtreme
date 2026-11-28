@@ -29,6 +29,7 @@ const HORAS = [
   [19.5, '#1a2060', '#7a4a8a', '#a070c0', .35, '#5a5a9a', '#1a1a2a', .42, '#4a3a6a', 1],
   [24, '#0a1030', '#1b2a5a', '#6f84c8', .18, '#3a4c8c', '#10162c', .38, '#141d3e', 1]
 ];
+const TINTE_CIELO = {"dia-claro":{"hor":[0.391,0.69,0.969],"cen":[0.09,0.344,0.84],"lum":0.469},"dia-nubes2":{"hor":[0.164,0.435,0.849],"cen":[0.012,0.181,0.546],"lum":0.262},"atardecer2":{"hor":[0.784,0.454,0.427],"cen":[0.193,0.149,0.555],"lum":0.373},"atardecer-rojo":{"hor":[0.922,0.434,0.265],"cen":[0.334,0.119,0.426],"lum":0.366},"noche-luna2":{"hor":[0.028,0.186,0.504],"cen":[0.024,0.082,0.257],"lum":0.129},"noche-estrellada":{"hor":[0.05,0.162,0.484],"cen":[0.019,0.039,0.143],"lum":0.1},"aurora2":{"hor":[0.041,0.378,0.618],"cen":[0.039,0.215,0.452],"lum":0.316},"cielo-estelar":{"hor":[0.086,0.373,0.807],"cen":[0.013,0.084,0.352],"lum":0.2},"cinematico":{"hor":[0.635,0.636,0.739],"cen":[0.238,0.359,0.631],"lum":0.516},"tormenta2":{"hor":[0.159,0.23,0.459],"cen":[0.132,0.165,0.326],"lum":0.204},"lluvia":{"hor":[0.241,0.332,0.526],"cen":[0.191,0.255,0.408],"lum":0.276},"nieve":{"hor":[0.33,0.455,0.696],"cen":[0.29,0.401,0.628],"lum":0.403},"sakura2":{"hor":[0.624,0.683,0.938],"cen":[0.391,0.459,0.87],"lum":0.553},"fuji-ocaso":{"hor":[0.608,0.339,0.543],"cen":[0.306,0.162,0.494],"lum":0.367}};
 const CLIMAS = {
   despejado: { nubes: .25, niebla: .0016, lluvia: 0, nieve: 0, gris: 0, moja: 0 },
   nublado: { nubes: .85, niebla: .0028, lluvia: 0, nieve: 0, gris: .45, moja: 0 },
@@ -40,8 +41,8 @@ export const CLIMAS_RUTA = Object.keys(CLIMAS);
 const TOMAS = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'];
 const ADENTRO = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'porro', 'trasera', 'ventanilla'], AFUERA = ['persecucion', 'lateral', 'frente', 'rueda', 'aerea', 'paso', 'capo', 'giro'];
 // Fuji Drift: cámaras de touge (la de la curva espera al auto en el vértice, como en Initial D)
-export const TOMAS_FUJI = ['duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo', 'interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'];
-const ADENTRO_F = ['interior', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'], AFUERA_F = ['duelo', 'duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo'];
+export const TOMAS_FUJI = ['duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo', 'cabina', 'yayo', 'basas', 'ambos', 'trasera'];
+const ADENTRO_F = ['cabina', 'yayo', 'basas', 'ambos', 'trasera'], AFUERA_F = ['duelo', 'duelo', 'rivalCapo', 'persecucion', 'baja', 'curva', 'curva', 'dron', 'contra', 'lateral', 'humo', 'helicoptero', 'rueda', 'capo'];
 export const TOMAS_RUTA = TOMAS;
 
 /* ---------- cel shading: la luz de cada objeto en bandas (sombra, medio tono, luz) ---------- */
@@ -57,7 +58,17 @@ function prepararToon(B) {
     getCustomCode(tipo) {
       if (tipo !== 'fragment') return null;
       return {
-        CUSTOM_FRAGMENT_DEFINITIONS: `vec3 toonR(vec3 c){ float m = max(max(c.r, c.g), c.b); if (m < 1e-5) return c; float k = m / max(toonI, .05);
+        CUSTOM_FRAGMENT_DEFINITIONS: `float toonSh = 1.;
+        float toonSombra(float s){
+          float ss = smoothstep(.2, .8, s);
+          #ifdef TOONF
+            float l1 = fract((gl_FragCoord.x - gl_FragCoord.y) / 5.), r = smoothstep(.36, .46, l1) * (1. - smoothstep(.74, .84, l1));
+            return mix(.3, 1., ss) * (1. - (1. - ss) * r * .3);
+          #else
+            return mix(.45, 1., ss);
+          #endif
+        }
+        vec3 toonR(vec3 c){ float m = max(max(c.r, c.g), c.b); if (m < 1e-5) return c; float k = m / max(toonI, .05);
           float q = smoothstep(.05, .09, k) * .45 + smoothstep(.38, .44, k) * .55 + smoothstep(1.05, 1.15, k) * .12;
           float raya = step(.55, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.)) * (1. - smoothstep(.36, .42, k)) * smoothstep(.0, .06, k);
           #ifdef TOONF
@@ -73,7 +84,8 @@ function prepararToon(B) {
             return c / m * q * max(toonI, .05);
           #endif
         }`,
-        '!diffuseBase\\+=info\\.diffuse\\*shadow;': 'diffuseBase+=toonR(info.diffuse*shadow);',
+        '!diffuseBase\\+=info\\.diffuse\\*shadow;': 'toonSh=min(toonSh,shadow);diffuseBase+=toonR(info.diffuse)*toonSombra(shadow);',
+        CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: (this._material.getClassName() === 'PBRMaterial' ? 'finalColor' : 'color') + '.rgb *= mix(.5, 1., smoothstep(.15, .85, toonSh));',
         '!specularBase\\+=info\\.specular\\*shadow;': '/* sin brillos: puro cel shading */'
       };
     }
@@ -209,10 +221,23 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const cieloMat = new B.ShaderMaterial('cieloMat', scene, { vertex: 'rutaCielo', fragment: 'rutaCielo' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'mezcla', 'nieblaK', 'nieblaCol', 'alto', 'rayo'], samplers: ['cieloA', 'cieloB'] });
   cieloMat.backFaceCulling = false; cieloMat.disableDepthWrite = true; cielo.material = cieloMat; cielo.infiniteDistance = true; cielo.isPickable = false;
   const CIELOS = ['dia-sol', 'dia-nubes', 'dia-claro', 'sakura', 'dorado', 'atardecer', 'anochecer', 'noche-luna', 'noche-via-lactea', 'aurora', 'nublado', 'tormenta'];
-  const texCielo = {}; for (const n of CIELOS) { const t = tx('cielo-' + n); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.wrapV = B.Texture.CLAMP_ADDRESSMODE; texCielo[n] = t; }
-  let cieloA = 'dia-sol', cieloB = 'dia-sol', cieloK = 1, rayo = 0;
-  const variante = { dia: elegir(['dia-sol', 'dia-nubes', 'dia-claro', 'sakura']), noche: elegir(['noche-luna', 'noche-via-lactea', 'aurora']) };
+  // los cielos nuevos (cielo2-*): cada uno trae su color de horizonte y de cenit, que tiñen la luz de la escena
+  const CIELOS2 = DRIFT ? Object.keys(TINTE_CIELO) : [];
+  const texCielo = {}; for (const n of CIELOS2) { const t = tx('cielo2-' + n); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.wrapV = B.Texture.CLAMP_ADDRESSMODE; texCielo[n] = t; }
+  for (const n of CIELOS) { if (texCielo[n]) continue; const t = tx('cielo-' + n); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.wrapV = B.Texture.CLAMP_ADDRESSMODE; texCielo[n] = t; }
+  let cieloA = DRIFT ? 'dia-claro' : 'dia-sol', cieloB = DRIFT ? 'dia-claro' : 'dia-sol', cieloK = 1, rayo = 0, cieloHor = null;
+  const variante = DRIFT ? { dia: elegir(['dia-claro', 'dia-nubes2', 'sakura2', 'cinematico', 'dia-claro']), tarde: elegir(['atardecer2', 'atardecer-rojo', 'fuji-ocaso']), noche: elegir(['noche-luna2', 'noche-estrellada', 'cielo-estelar', 'aurora2', 'noche-luna2']) }
+    : { dia: elegir(['dia-sol', 'dia-nubes', 'dia-claro', 'sakura']), noche: elegir(['noche-luna', 'noche-via-lactea', 'aurora']) };
   const cieloPara = (h, cl) => {
+    if (DRIFT) {
+      const dia = h > 6.5 && h < 18.8;
+      if (cl === 'lluvia') return dia ? 'lluvia' : 'tormenta2';
+      if (cl === 'nieve') return dia ? 'nieve' : 'noche-luna2';
+      if (cl === 'nublado' || cl === 'niebla') return dia ? 'lluvia' : 'noche-luna2';
+      if (h >= 20 || h < 5) return variante.noche;
+      if (h < 6.3) return 'anochecer'; if (h < 8) return 'cinematico';
+      if (h < 17) return variante.dia; if (h < 19) return variante.tarde; return 'anochecer';
+    }
     if (cl === 'lluvia') return 'tormenta';
     if (cl === 'nublado' || cl === 'niebla' || cl === 'nieve') return h > 6 && h < 19 ? 'nublado' : 'noche-luna';
     if (h >= 20 || h < 5) return variante.noche;
@@ -682,7 +707,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const copo = new B.DynamicTexture('copo', { width: 32, height: 32 }, scene, false);
   { const g = copo.getContext(), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); copo.update(); copo.hasAlpha = true; }
   const emisor = new B.TransformNode('emisor', scene);
-  const lluvia = new B.ParticleSystem('lluvia', Q.sombras ? 2600 : 1400, scene);
+  const lluvia = new B.ParticleSystem('lluvia', DRIFT ? (Q.sombras ? 6500 : 3600) : (Q.sombras ? 2600 : 1400), scene);
   lluvia.particleTexture = gota; lluvia.emitter = emisor; lluvia.minEmitBox = new B.Vector3(-14, 10, 3); lluvia.maxEmitBox = new B.Vector3(14, 12, 30);
   lluvia.direction1 = new B.Vector3(-.5, -30, -14); lluvia.direction2 = new B.Vector3(.5, -34, -16); lluvia.minSize = .025; lluvia.maxSize = .04; lluvia.minScaleY = 6; lluvia.maxScaleY = 10;
   lluvia.startPositionFunction = (wm, out) => {   // nada de gotas pegadas al lente
@@ -763,6 +788,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       // (con la profundidad y la cámara del cuadro anterior); los pixeles de los autos se compensan con su propio avance: quedan nítidos
       B.Effect.ShadersStore.rutaBarridoFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler, profTex;
         uniform mat4 invVista, prevVP; uniform vec2 proj; uniform vec3 autoPos, autoDelta, rivalPos, rivalDelta, autoFwd, rivalFwd; uniform float fuerza;
+        float cuerpo(vec3 w, vec3 p, vec3 f){ vec3 d = w - p; float a = dot(d, f); vec3 sd = d - f * a; float y = sd.y; sd.y = 0.; float l = length(sd);
+          return (1. - smoothstep(2.15, 2.6, abs(a))) * (1. - smoothstep(.95, 1.2, l)) * smoothstep(-.15, .05, y) * (1. - smoothstep(1.55, 1.85, y)); }
         float zona(vec3 w, vec3 p, vec3 f){ vec3 d = w - p; float a = dot(d, f); vec3 sd = d - f * a; return (a > -5. && a < 16. && length(sd) < 4.5) ? 1. : 0.; }
         void main(){
           float d = texture2D(profTex, vUV).r; if (d <= 0.) d = 900.;
@@ -771,8 +798,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
           vec3 wp = w;
           vec3 c0 = texture2D(textureSampler, vUV).rgb; float lum = dot(c0, vec3(.3, .59, .11));
           float luz = smoothstep(.5, .8, lum);
-          if (distance(w, autoPos) < 3.) wp -= autoDelta; else if (luz > 0. && zona(w, autoPos, autoFwd) > 0.) wp -= autoDelta;
-          if (distance(w, rivalPos) < 3.) wp -= rivalDelta; else if (luz > 0. && zona(w, rivalPos, rivalFwd) > 0.) wp -= rivalDelta;
+          float ca = cuerpo(w, autoPos, autoFwd), cr = cuerpo(w, rivalPos, rivalFwd);
+          if (luz > 0.) { ca = max(ca, zona(w, autoPos, autoFwd)); cr = max(cr, zona(w, rivalPos, rivalFwd)); }
+          wp -= autoDelta * ca + rivalDelta * cr;
           vec4 c = prevVP * vec4(wp, 1.); vec2 puv = c.xy / c.w * .5 + .5;
           vec2 v = (vUV - puv) * fuerza * (1. - smoothstep(.85, 1., lum) * .7); float L = length(v); if (L > .075) v *= .075 / L;
           if (L < .0012) { gl_FragColor = vec4(c0, 1.); return; }
@@ -886,11 +914,11 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
 
   let tCanc = 0, compilado = null;
   /* ---------- Fuji Drift: humo de las llantas y marcas en el asfalto ---------- */
-  const humoR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0, marcasBuf = null, marcasMalla = null;
+  const humoR = [], aguaR = [], marcasL = [], ultMarca = [null, null]; let iMarca = 0, marcasBuf = null, marcasMalla = null;
   const mkM = new B.Matrix(), mkS = new B.Vector3(1, 1, 1), mkQ = new B.Quaternion(), mkT = new B.Vector3();
   const STEER = 1, VOLANTE = -1;   // sentidos (de la física a los modelos; el glTF trae un espejo que invierte el giro de las llantas)
   if (DRIFT) {
-    humoR.push(...crearHumoPar('humoLlanta'));
+    humoR.push(...crearHumoPar('humoLlanta')); aguaR.push(...crearAguaPar('aguaLlanta'));
     const mm = new B.StandardMaterial('marcaLlanta', scene); mm.diffuseColor = new B.Color3(0, 0, 0); mm.emissiveColor = new B.Color3(.03, .03, .035);
     mm.specularColor = new B.Color3(0, 0, 0); mm.disableLighting = true; mm.alpha = .5; mm.zOffset = -3; mm.backFaceCulling = false;
     // las 900 marcas son una sola malla con instancias ligeras: una llamada de dibujo y nada que revisar por marca
@@ -930,13 +958,30 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   }
   const llantaQ = n => n.includes('DI') ? 0 : n.includes('DD') ? 1 : n.includes('TI') ? 2 : 3;
   // humo de llantas (un par por auto)
+  function crearAguaPar(nom) {
+    if (!DRIFT) return [];
+    const tb = new B.Texture('texturas/fuji/bruma.webp', scene, false, true); tb.hasAlpha = true;
+    return [0, 1].map(q => {
+      const ps = new B.ParticleSystem(nom + q, 500, scene);
+      ps.particleTexture = tb; ps.emitter = new B.Vector3();
+      ps.minEmitBox = new B.Vector3(-.15, 0, -.15); ps.maxEmitBox = new B.Vector3(.15, .05, .15);
+      ps.color1 = new B.Color4(.82, .88, .98, .5); ps.color2 = new B.Color4(.7, .78, .9, .38); ps.colorDead = new B.Color4(.7, .76, .88, 0);
+      ps.addSizeGradient(0, .35); ps.addSizeGradient(.4, 1.4); ps.addSizeGradient(1, 2.6);
+      ps.minLifeTime = .45; ps.maxLifeTime = .9; ps.minEmitPower = 1; ps.maxEmitPower = 1;
+      ps.gravity = new B.Vector3(0, -6, 0); ps.minAngularSpeed = -1.5; ps.maxAngularSpeed = 1.5;
+      ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.emitRate = 0; ps.start();
+      return ps;
+    });
+  }
   function crearHumoPar(nom) {
     return [0, 1].map(q => {
-      const ps = new B.ParticleSystem(nom + q, 650, scene);
-      ps.particleTexture = tx('humo', true); ps.emitter = new B.Vector3();
+      const ps = new B.ParticleSystem(nom + q, 700, scene, null, true);
+      const th = new B.Texture('texturas/fuji/humo-hoja.webp', scene, false, true); th.hasAlpha = true;
+      ps.particleTexture = th; ps.emitter = new B.Vector3();
+      ps.spriteCellWidth = 256; ps.spriteCellHeight = 256; ps.startSpriteCellID = 0; ps.endSpriteCellID = 3; ps.spriteRandomStartCell = true; ps.spriteCellChangeSpeed = 0;
       ps.minEmitBox = new B.Vector3(-.2, 0, -.2); ps.maxEmitBox = new B.Vector3(.2, .1, .2);
-      ps.color1 = new B.Color4(.95, .96, .98, .55); ps.color2 = new B.Color4(.86, .88, .92, .42); ps.colorDead = new B.Color4(.85, .87, .92, 0);
-      ps.addSizeGradient(0, .45); ps.addSizeGradient(.35, 2.8); ps.addSizeGradient(1, 5.6);
+      ps.color1 = new B.Color4(.96, .97, 1, .7); ps.color2 = new B.Color4(.84, .86, .9, .55); ps.colorDead = new B.Color4(.82, .84, .9, 0);
+      ps.addSizeGradient(0, .6); ps.addSizeGradient(.3, 3.2); ps.addSizeGradient(1, 6.4);
       ps.minLifeTime = 2; ps.maxLifeTime = 3.8; ps.minEmitPower = .3; ps.maxEmitPower = 1.3;
       ps.direction1 = new B.Vector3(-1, .25, -1); ps.direction2 = new B.Vector3(1, 1, 1); ps.gravity = new B.Vector3(0, .22, 0);
       ps.minAngularSpeed = -.8; ps.maxAngularSpeed = .8; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.emitRate = 0; ps.start();
@@ -976,13 +1021,21 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     }
   }
   // humo y marcas de las llantas de atrás
-  function humoMarcas(ll, Fq, humos, ult, radio) {
+  const vAtras = new B.Vector3();
+  function humoMarcas(ll, Fq, humos, ult, radio, aguas, nodo) {
+    // con el piso mojado las llantas avientan agua hacia atrás y arriba (más cuanto más rápido)
+    if (aguas && aguas.length && nodo) {
+      const f = nodo.getDirection(B.Axis.Z), v = Fq.v || 0, kA = clima.moja > .15 ? clamp((v - 4) / 18, 0, 1) * clima.moja : 0;
+      vAtras.copyFrom(f).scaleInPlace(-(2 + v * .35));
+      for (const a of aguas) { a.emitRate = kA * 220; a.direction1.set(vAtras.x - 1.2, 1.6 + v * .05, vAtras.z - 1.2); a.direction2.set(vAtras.x + 1.2, 3 + v * .08, vAtras.z + 1.2); }
+    }
     for (const l of ll) {
       const q = l._q; if (q === undefined || q < 2) continue;
       const k = q - 2, ps = humos[k]; if (!ps) continue;
       const p = l.computeWorldMatrix(true).getTranslation(), dsl = Fq.desl[q];
       ps.emitter.set(p.x, p.y - .15, p.z);
-      ps.emitRate = clamp((dsl - 2.2) * 14, 0, 140) * (1 - clima.moja * .7);
+      if (aguas && aguas[k]) aguas[k].emitter.set(p.x, p.y - radio + .08, p.z);
+      ps.emitRate = clamp((dsl - 1.7) * 18, 0, 170) * (1 - clima.moja * .55);
       if (dsl > 3.2 && clima.nieve < .5) {
         const u = ult[k];
         if (!u) ult[k] = p.clone();
@@ -1004,7 +1057,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   const RIVAL_DE = { gunther: 'matiz', matiz: 'gunther', mazda2: 'gunther' };
   const nodoRival = new B.TransformNode('rival', scene);
   let rival = null, F2 = null, rivalNombre = null;
-  const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], ultMarca2 = [null, null];
+  const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], aguaR2 = crearAguaPar('aguaRival'), ultMarca2 = [null, null];
   const destellosR = DRIFT ? [destello(nodoRival), destello(nodoRival)] : [];
   const interR = DRIFT ? [intermitente(nodoRival, 0), intermitente(nodoRival, 0), intermitente(nodoRival, 1), intermitente(nodoRival, 1)] : [];
   const luzRival = DRIFT ? (() => { const l = new B.SpotLight('rfaros', new B.Vector3(0, .7, 2), new B.Vector3(0, -.12, 1), 1.1, 6, scene); l.range = 34; l.parent = nodoRival; l.diffuse = C('#dfe8ff'); l.intensity = 0; return l; })() : null;
@@ -1067,8 +1120,8 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     sacude = Math.max(0, sacude - dt * 2.2);
     poseAuto(auto, llantas, F, radioLlanta);
     giroVol.rotation.y = clamp(F.volante, -7.5, 7.5) * VOLANTE;
-    humoMarcas(llantas, F, humoR, ultMarca, radioLlanta);
-    if (F2 && rival) { poseAuto(nodoRival, rival.ll, F2, rival.radio); humoMarcas(rival.ll, F2, humoR2, ultMarca2, rival.radio); }
+    humoMarcas(llantas, F, humoR, ultMarca, radioLlanta, aguaR, auto);
+    if (F2 && rival) { poseAuto(nodoRival, rival.ll, F2, rival.radio); humoMarcas(rival.ll, F2, humoR2, ultMarca2, rival.radio, aguaR2, nodoRival); }
   }
   let pUlt = 0, pEf = 0, pM = 0, pT = 0;
   const perf = { n: 0, upd: 0, ren: 0 };
@@ -1120,13 +1173,26 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     const noche = clamp(H.faroles, 0, 1), oscuro = clamp(1 - H.solK / .9, 0, 1);
     if (DRIFT) {
       // noche de Initial D: oscura y verde azulada (la luz la ponen los faros)
-      sol.intensity *= 1 - noche * .45; amb.intensity *= 1 - noche * .5;
+      sol.intensity *= 1 - noche * .62; amb.intensity *= 1 - noche * .7;
       amb.diffuse = B.Color3.Lerp(amb.diffuse, new B.Color3(.42, .62, .7), noche * .7); amb.groundColor = B.Color3.Lerp(amb.groundColor, new B.Color3(.05, .1, .12), noche * .8);
       Toon.I = sol.intensity + .0001;
+      // el cielo pinta la luz: el ambiente toma el color del cenit, el sol el del horizonte y la intensidad sigue su brillo
+      { const ta = TINTE_CIELO[cieloA], tb = TINTE_CIELO[cieloB], k = suave(cieloK);
+        if (ta || tb) {
+          const A2 = ta || tb, B2 = tb || ta, mx = (a, b) => a + (b - a) * k;
+          const cen = new B.Color3(mx(A2.cen[0], B2.cen[0]), mx(A2.cen[1], B2.cen[1]), mx(A2.cen[2], B2.cen[2])), hor = new B.Color3(mx(A2.hor[0], B2.hor[0]), mx(A2.hor[1], B2.hor[1]), mx(A2.hor[2], B2.hor[2]));
+          const lum = mx(A2.lum, B2.lum), norm = c => { const m = Math.max(c.r, c.g, c.b, .05); return c.scale(1 / m); };
+          amb.diffuse = B.Color3.Lerp(amb.diffuse, norm(cen), .45); sol.diffuse = B.Color3.Lerp(sol.diffuse, B.Color3.Lerp(new B.Color3(1, 1, 1), norm(hor), .6), .5);
+          sol.intensity *= clamp(.7 + lum * .75, .72, 1.12); cieloHor = hor; Toon.I = sol.intensity + .0001;
+        }
+      }
+      // el brillo propio de muros, pasto, árboles y letreros también baja de noche (si no, el entorno se ve claro sin luz)
+      if (mundoF && mundoF.mats) { const kN = 1 - noche * .78; for (const [m, e] of mundoF.mats) m.emissiveColor.copyFromFloats(e.r * kN, e.g * kN, e.b * kN); }
     }
     // cielo
     const gris = new B.Color3(.55, .58, .64).scale(.4 + H.solK * .5);
     scene.fogColor = B.Color3.Lerp(H.niebla, gris, clima.gris * .6); scene.fogDensity = clima.niebla;
+    if (DRIFT && cieloHor) scene.fogColor = B.Color3.Lerp(scene.fogColor, cieloHor.scale(.8), .35);   // la niebla toma el color del horizonte del cielo
     if (DRIFT) { const nn = clamp(H.faroles, 0, 1); scene.fogColor = B.Color3.Lerp(scene.fogColor, new B.Color3(.03, .07, .09), nn * .85); scene.fogDensity = Math.max(scene.fogDensity, .0045 * nn); }
     // fondo pintado: se oscurece y se pinta del color de la hora
     const tinte = B.Color3.Lerp(new B.Color3(1, 1, 1), H.horizonte, .35).scale(.35 + H.solK * .55 * nub + .1);
@@ -1134,7 +1200,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     anilloMat.emissiveColor = B.Color3.Lerp(tinte, scene.fogColor, .18 + kn * .7); anillo.visibility = 1 - kn * .9;
     templo.material.emissiveColor = tinte;
     // cielo pintado según la hora y el clima (se cruzan en unos segundos)
-    const quiero = DRIFT && H.faroles > .5 && climaSig !== 'lluvia' && climaSig !== 'nieve' ? 'noche-luna' : cieloPara(hora, climaSig);   // Initial D: cielo de noche liso y oscuro
+    const quiero = cieloPara(hora, climaSig);   // Initial D: cielo de noche liso y oscuro
     if (quiero !== cieloB) { cieloA = cieloK > .5 ? cieloB : cieloA; cieloB = quiero; cieloK = 0; }
     { const ah = performance.now(); cieloK = Math.min(1, cieloK + Math.min(.5, (ah - (this_tc || ah)) / 1000) / 3); this_tc = ah; }   // 3 s de tiempo real
     if (climaSig === 'lluvia' && Math.random() < dt * .08) rayo = 1;   // relámpago
@@ -1162,7 +1228,12 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     camMat.diffuseColor = new B.Color3(1, 1, 1).scale(1 - clima.moja * .3);
     camMat.specularColor = new B.Color3(0, 0, 0);
     if (espejo) espejo.level = .08 + clima.moja * .32;
-    lluvia.emitRate = clima.lluvia * (Q.sombras ? 2400 : 1200); nieve.emitRate = clima.nieve * 900;
+    if (DRIFT) {
+      // con nubes la luz es difusa: las sombras se suavizan; de noche la luna casi no marca sombra
+      if (sombras) sombras.setDarkness(clamp(clima.gris * .9 + noche * .35, 0, .85));
+      if (mundoF && mundoF.mojar) mundoF.mojar(clima.moja, clima.lluvia, dt, noche);
+    }
+    lluvia.emitRate = clima.lluvia * (DRIFT ? (Q.sombras ? 6000 : 3300) : (Q.sombras ? 2400 : 1200)); nieve.emitRate = clima.nieve * 900;   // en Fuji la lluvia es densa
     // polvo y líneas de velocidad
     for (const s of polvos) if (s.vida > 0) { s.vida -= dt * 1.4; s.p.position.z -= dt * vel * .4; s.p.scaling.setAll(.5 + (1 - s.vida) * .7); s.p.visibility = Math.max(0, s.vida) * (1 - clima.moja * .6); if (s.vida <= 0) s.p.setEnabled(false); }
     const kVel = clamp((vel - 32) / 30, 0, 1);
