@@ -540,7 +540,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     for (const [m, [x, y, z]] of [[faroI, [-A.faro[0], A.faro[1], A.faro[2]]], [faroD, A.faro], [colaI, [-A.cola[0], A.cola[1], A.cola[2]]], [colaD, A.cola]]) m.position.set(x, y, z);
     estelas.forEach((e, i) => e.position.set((i ? 1 : -1) * A.cola[0], A.cola[1], A.cola[2] - 1.5));
     faros.position.set(0, A.faro[1], A.faro[2] + .1); haz.position.z = A.faro[2] + 7;
-    destellos.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03));
+    destellos.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03)); ponerInter(interA, A);
     conos.forEach((c, i) => c.position.set((i ? 1 : -1) * A.faro[0], A.faro[1] - .35, A.faro[2] + 7.6));
     if (sombraAuto) sombraAuto.scaling.set(A.ancho, 1, A.largo / 4.2);
     cabina.scaling.set(A.ancho, 1, A.cab.sz); cabina.position.set(0, A.cab.y, A.cab.z);
@@ -574,11 +574,23 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   mDestello.diffuseColor = new B.Color3(0, 0, 0); mDestello.specularColor = new B.Color3(0, 0, 0); mDestello.alphaMode = B.Engine.ALPHA_ADD; mDestello.disableDepthWrite = true; mDestello.backFaceCulling = false; mDestello.fogEnabled = false;
   const destello = (padre) => { const p = B.MeshBuilder.CreatePlane('destello', { size: 1.25 }, scene); p.material = mDestello; p._nodo = padre; p._loc = new B.Vector3(); p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; return p; };
   const destellos = DRIFT ? [destello(auto), destello(auto)] : [];
+  /* intermitentes de emergencia: 4 destellos ámbar por auto (adelante y atrás), sin luces nuevas (no recompila nada) */
+  const texInter = (() => {
+    const t = new B.DynamicTexture('intermitente', { width: 128, height: 128 }, scene, false), g = t.getContext();
+    const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64); rg.addColorStop(0, 'rgba(255,236,170,1)'); rg.addColorStop(.18, 'rgba(255,170,40,.95)'); rg.addColorStop(.45, 'rgba(255,120,10,.28)'); rg.addColorStop(1, 'rgba(255,100,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 128, 128); g.globalCompositeOperation = 'lighter';
+    for (const a of [0, Math.PI / 2]) { g.save(); g.translate(64, 64); g.rotate(a); const lg = g.createLinearGradient(-60, 0, 60, 0); lg.addColorStop(0, 'rgba(255,150,30,0)'); lg.addColorStop(.5, 'rgba(255,200,90,.9)'); lg.addColorStop(1, 'rgba(255,150,30,0)'); g.fillStyle = lg; g.fillRect(-60, -1.4, 120, 2.8); g.restore(); }
+    t.update(); t.hasAlpha = true; return t;
+  })();
+  const mInter = mDestello.clone('m-intermitente'); mInter.emissiveTexture = texInter; mInter.opacityTexture = texInter;
+  const intermitente = (padre, atras) => { const p = B.MeshBuilder.CreatePlane('intermitente', { size: .5 }, scene); p.material = mInter; p._nodo = padre; p._loc = new B.Vector3(); p._atras = atras; p.billboardMode = B.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; p.visibility = 0; return p; };
+  const interA = DRIFT ? [intermitente(auto, 0), intermitente(auto, 0), intermitente(auto, 1), intermitente(auto, 1)] : [];
+  const ponerInter = (lista, A) => lista.forEach((d, i) => { const sg = i % 2 ? 1 : -1; if (d._atras) d._loc.set(sg * (A.cola[0] + .07), A.cola[1] - .02, A.cola[2] - .03); else d._loc.set(sg * (A.faro[0] + .2), A.faro[1] - .06, A.faro[2] - .12); });
   // cada destello va sobre su faro, pero adelantado hacia la cámara sobre la misma línea de vista:
   // en pantalla queda exacto encima del faro y la carrocería ya no le tapa medio destello (que lo hacía verse corrido)
   const vTmp = new B.Vector3();
   const colocarDestellos = () => {
-    for (const d of destellos.concat(destellosR)) {
+    for (const d of destellos.concat(destellosR, interA, interR)) {
       if (!d._nodo || d.visibility <= 0) continue;
       B.Vector3.TransformCoordinatesToRef(d._loc, d._nodo.computeWorldMatrix(true), d.position);
       cam.position.subtractToRef(d.position, vTmp); const dist = vTmp.length(); if (dist < .01) continue;
@@ -994,6 +1006,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   let rival = null, F2 = null, rivalNombre = null;
   const humoR2 = DRIFT ? crearHumoPar('humoRival') : [], ultMarca2 = [null, null];
   const destellosR = DRIFT ? [destello(nodoRival), destello(nodoRival)] : [];
+  const interR = DRIFT ? [intermitente(nodoRival, 0), intermitente(nodoRival, 0), intermitente(nodoRival, 1), intermitente(nodoRival, 1)] : [];
   const luzRival = DRIFT ? (() => { const l = new B.SpotLight('rfaros', new B.Vector3(0, .7, 2), new B.Vector3(0, -.12, 1), 1.1, 6, scene); l.range = 34; l.parent = nodoRival; l.diffuse = C('#dfe8ff'); l.intensity = 0; return l; })() : null;
   // precalentado: un cuadro con TODO encendido (marcas, humo, faroles, lo que aún no sale) para que la tarjeta
   // compile sus shaders de una vez. Si no, se compilan cuando cada cosa aparece en la pista y el juego se atora ahí.
@@ -1027,7 +1040,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       const fl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rfaro', { width: .62, height: .28 }, scene); g.material = mFaro; g.parent = nodoRival; g.position.set(sg * A.faro[0], A.faro[1], A.faro[2]); g.rotation.y = Math.PI; return g; });
       const cl = [-1, 1].map(sg => { const g = B.MeshBuilder.CreatePlane('rcola', { width: .52, height: .26 }, scene); g.material = mCola; g.parent = nodoRival; g.position.set(sg * A.cola[0], A.cola[1], A.cola[2]); return g; });
       const hz = B.MeshBuilder.CreateGround('rhaz', { width: 6.5, height: 21 }, scene); hz.material = mHaz; hz.setEnabled(false); hz.parent = nodoRival; hz.position.set(0, .05, A.faro[2] + 9);
-      destellosR.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03));
+      destellosR.forEach((d, i) => d._loc.set((i ? 1 : -1) * A.faro[0], A.faro[1], A.faro[2] + .03)); ponerInter(interR, A);
       const so = contacto(nodoRival, 1.75 * A.ancho, A.largo);
       const cr = [];
       const luz = luzRival; luz.position.set(0, A.faro[1], A.faro[2] + .1);
@@ -1036,9 +1049,13 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     }).catch(e => console.warn('rival', e));
   }
 
+  let calma = 0, tInter = 0;
   function moverDrift(dt, au, t) {
     if (!F) return;
     if (!F2 && autoListo) cargarRival(RIVAL_DE[autoAct] || 'gunther');
+    const quiere = au.playing ? 0 : 1;   // sin música: calma
+    calma += (quiere - calma) * Math.min(1, dt * (quiere ? .7 : 1.1));
+    F.calma = calma; if (F2) F2.calma = calma;
     F.paso(dt); vel = F.v; dist += F.v * dt;
     // el rival no se despega ni se encima: busca ir ~18 m detrás
     if (F2) {
@@ -1130,6 +1147,13 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     { const k = .25 + noche * .9; cabezaMat.emissiveColor.copyFromFloats(1 * k, .949 * k, .784 * k); for (const l of lamparas) { l.halo.visibility = noche; l.charco.visibility = noche * .85; } }
     faros.intensity = noche * 6 + clima.gris * 2; faros.diffuse = C('#dfe8ff');
     faroI.visibility = faroD.visibility = .25 + noche * .75; haz.visibility = noche * .9 + clima.gris * .3;
+    if (DRIFT) {
+      tInter += dt; const encendidas = clamp((calma - .3) / .4, 0, 1), ciclo = (tInter * 1.45) % 1, pulso = ciclo < .5 ? Math.min(1, ciclo * 14) * Math.min(1, (.5 - ciclo) * 14) : 0;
+      const kI = encendidas * (window.__interFijo ? 1 : pulso) * (.75 + noche * .25);
+      const verInter = (lista, nodo) => { if (!lista.length) return; const f = nodo.getDirection(B.Axis.Z), dc = cam.position.subtract(nodo.getAbsolutePosition()).normalize(), dt2 = B.Vector3.Dot(f, dc);
+        lista.forEach(d => { d.visibility = kI * (d._atras ? clamp(-dt2 * 1.5 + .45, 0, 1) : clamp(dt2 * 1.5 + .45, 0, 1)); }); };
+      verInter(interA, auto); if (rival) verInter(interR, nodoRival); else interR.forEach(d => d.visibility = 0);
+    }
     if (DRIFT) { haz.visibility = 0; const kf = (.18 + noche * .82) * deFrente(auto); destellos.forEach(d => d.visibility = kf); conos.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c));
       if (rival) { rival.fl.forEach(g => g.visibility = .25 + noche * .75); rival.cl.forEach(g => g.visibility = .45 + noche * .55); rival.hz.visibility = 0; rival.luz.intensity = noche * 1.6 + clima.gris * .6; const k2 = (.18 + noche * .82) * deFrente(nodoRival); destellosR.forEach(d => d.visibility = k2); rival.cr.forEach(c => c.visibility = Math.min(1, noche * .9 + clima.gris * .5 + clima.niebla * 80) * lejosCam(c)); }
       else destellosR.forEach(d => d.visibility = 0); }
