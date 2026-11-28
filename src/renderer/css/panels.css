@@ -185,3 +185,6 @@ details.vgen > summary::-webkit-details-marker{display:none}
 #pn-visu::-webkit-scrollbar-thumb{min-height:40px}
 #pn-visu::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--p-accent) 70%,transparent);background-clip:padding-box}
 #pn-visu::-webkit-scrollbar-track{background:color-mix(in srgb,var(--p-ink) 7%,transparent);border-radius:8px}
+/* listas largas (tu música, Spotify): el navegador sólo acomoda las filas que se ven */
+.plist li,#spList li{content-visibility:auto;contain-intrinsic-size:auto 26px}
+.panel{contain:style}

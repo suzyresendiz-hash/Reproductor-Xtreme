@@ -79,13 +79,24 @@ const Engine = (() => {
 
   /* ---------- Sonido del sistema (para Spotify) ---------- */
   let loopStream = null, loopAn = null, loopTried = false, loopPromise = null;
+  let reintento = 0, loopError = '';
+  // si Windows no contesta en 8 s, se toma como falla (y se reintenta) en vez de quedarse esperando para siempre
+  const conLimite = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta')), 8000))]).then(st => st, e => { p.then(x => x && x.getTracks().forEach(t => t.stop()), () => {}); throw e; });
   async function startLoop() {
     if (loopAn) return true;
     if (loopPromise) return loopPromise;
     loopPromise = (async () => {
       resume();
       try {
-        const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        // 1) captura de escritorio de Electron: el sonido de Windows sin pedir un clic y con video mínimo (1x1, 1 cuadro/s)
+        // 2) si no se puede, getDisplayMedia (Chromium sólo lo deja justo después de un clic)
+        let s = null;
+        try {
+          s = await conLimite(navigator.mediaDevices.getUserMedia({
+            audio: { mandatory: { chromeMediaSource: 'desktop' } },
+            video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 1, maxHeight: 1, maxFrameRate: 1 } }
+          }));
+        } catch (e1) { s = await conLimite(navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })); }
         s.getVideoTracks().forEach(t => t.stop());
         if (!s.getAudioTracks().length) throw new Error('sin audio');
         loopStream = s;
@@ -94,7 +105,7 @@ const Engine = (() => {
         node.connect(loopAn);   // solo se analiza; no se vuelve a reproducir
         s.getAudioTracks()[0].addEventListener('ended', stopLoop);
         return true;
-      } catch (e) { loopTried = true; return false; }
+      } catch (e) { loopTried = true; loopError = (e && (e.name + ': ' + e.message)) || 'desconocido'; console.warn('Captura de sonido:', loopError); clearTimeout(reintento); reintento = setTimeout(() => { if (window.Player && Player.source === 'spotify' && window.setting && setting('loop') !== false) { loopTried = false; startLoop(); } }, 15000); return false; }
       finally { loopPromise = null; }
     })();
     return loopPromise;
@@ -123,7 +134,7 @@ const Engine = (() => {
     setPre(db) { preDb = db; applyEq(); },
     setEqOn(on) { eqOn = !!on; applyEq(); },
     melody, get melodyOn() { return melOn; },
-    startLoop, stopLoop, get loopActive() { return !!loopAn; }, get loopFailed() { return loopTried && !loopAn; },
+    startLoop, stopLoop, get loopActive() { return !!loopAn; }, get loopError() { return loopAn ? '' : loopError; }, get loopFailed() { return loopTried && !loopAn; },
     analyser(useLoop) { init(); return useLoop && loopAn ? loopAn : analyser; },
     get ctx() { return ctx; },
     /* bus de efectos (motores de las naves…): pasa por el volumen general pero no por el ecualizador ni el visualizador */

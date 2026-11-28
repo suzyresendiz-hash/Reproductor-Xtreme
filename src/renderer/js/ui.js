@@ -602,6 +602,7 @@ function buildOptions() {
   bind('claMedidor', 'claMedidor', 'checked'); bind('claTelefono', 'claTelefono', 'checked');
   bind('beatFx', 'beatFx', 'checked', () => { root.dataset.beatfx = setting('beatFx') ? 'on' : 'off'; });
   root.dataset.beatfx = setting('beatFx') ? 'on' : 'off';
+  if (!setting('loopV2')) { setting('loop', true); setting('loopV2', true); }   // la captura del sonido real queda encendida (una vez)
   bind('loop', 'loop', 'checked', () => { if (Player.source === 'spotify') setting('loop') ? Engine.startLoop() : Engine.stopLoop(); });
   bind('useCover', 'useCover', 'checked', forceArt);
   bind('noMix', 'noMix', 'checked'); bind('spAuto', 'spAuto', 'checked');

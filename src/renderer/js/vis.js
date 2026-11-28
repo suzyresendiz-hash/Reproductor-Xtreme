@@ -22,9 +22,20 @@ const Vis = (() => {
     if (m === 'portada') return coverCols || themeCols;
     return FIXED[m] || themeCols;
   }
+  /* Medidas de cada lienzo: las avisa un ResizeObserver cuando cambian. Antes se preguntaban en cada cuadro
+     (getBoundingClientRect, offsetParent, clientWidth, getComputedStyle) y cada pregunta obligaba al navegador
+     a recalcular el diseño de TODA la ventana si algo había cambiado; con Spotify sonando la interfaz cambia
+     varias veces por segundo y ese recálculo, con listas grandes, costaba cientos de milisegundos por cuadro. */
+  const tamCv = new WeakMap(); let medidasVer = 0;
+  const ro = new ResizeObserver(es => { for (const e of es) { const b = e.contentBoxSize && e.contentBoxSize[0]; const w = b ? b.inlineSize : e.contentRect.width, h = b ? b.blockSize : e.contentRect.height; tamCv.set(e.target, { w, h, ver: w > 0 && h > 0 }); } medidasVer++; });
+  const vistos = new WeakSet();
+  function medidas(cv) {
+    if (!vistos.has(cv)) { vistos.add(cv); ro.observe(cv); const r = cv.getBoundingClientRect(); tamCv.set(cv, { w: r.width, h: r.height, ver: r.width > 0 && r.height > 0 }); }
+    return tamCv.get(cv);
+  }
   function fit(cv) {
-    const r = cv.getBoundingClientRect(), d = Math.min(2, (window.devicePixelRatio || 1));
-    const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    const r = medidas(cv), d = Math.min(2, (window.devicePixelRatio || 1));
+    const w = Math.max(1, Math.round(r.w * d)), h = Math.max(1, Math.round(r.h * d));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     return [w, h, d];
   }
@@ -173,7 +184,7 @@ const Vis = (() => {
     if (mode === 'full') return true;
     if (!setting('scene3dScreen')) return false;
     // Claudengine corre en cualquier pantalla del tema que tenga espacio, aunque sea una franja
-    return cv.clientWidth >= 80 && cv.clientHeight >= 18;
+    const m = medidas(cv); return m.w >= 80 && m.h >= 18;
   }
   let tituloVisto = null;
   function rotarEscena() {
@@ -189,7 +200,7 @@ const Vis = (() => {
   setInterval(rotarEscena, 1000);
 
   let last = 0, medioCuadro = false, ult3D = 0, escAntes = null;
-  const medida = { js: 0, dosD: 0, upd: 0, dib: 0 };
+  const medida = { js: 0, dosD: 0, upd: 0, dib: 0, muestra: 0, fit: 0, render: 0, montar: 0, sub: 0 };
   // límite de cuadros elegido en Opciones (30, 60 o el máximo del monitor)
   const intervalo = () => { const f = window.ClaEngine && ClaEngine.activo && ClaEngine.fps ? ClaEngine.fps : setting('fps'); return f === 'max' ? 0 : 1000 / (+f || 60) - 3; };
   function frame(now) {
@@ -201,12 +212,12 @@ const Vis = (() => {
     const host = mode === 'mini' ? $('mini') : mode === 'full' ? $('full') : $('stage');
     const cvs = host.querySelectorAll('canvas[data-vis]');
     if (!cvs.length) return;
-    live = sample(now);
-    rasgos(now);
+    const tM = performance.now(); live = sample(now);
+    rasgos(now); medida.muestra = performance.now() - tM;
     const en3D = [];
     const t2Di = performance.now();
     for (const cv of cvs) {
-      if (!cv.offsetParent && mode !== 'full') continue;
+      if (!medidas(cv).ver && mode !== 'full') continue;
       if (usa3D(cv, mode)) { en3D.push(cv); continue; }
       const [w, h, d] = fit(cv), x = cv.getContext('2d');
       const m = memo.get(cv) || {}; memo.set(cv, m);
@@ -242,7 +253,7 @@ const Vis = (() => {
     let d3 = false;
     if (en3D.length && !pausa3D && !(conVideo && medioCuadro)) { dibujar3D(en3D, mode); d3 = true; if (entradaCuadros > 0 && --entradaCuadros === 0) quitarNegro(); }
     const ms3 = d3 && window.Scenes && Scenes._ms || null;
-    medida.js = performance.now() - tIni; medida.dosD = t2D; medida.upd = ms3 ? ms3.upd : 0; medida.dib = ms3 ? ms3.dib : 0;
+    medida.js = performance.now() - tIni; medida.dosD = t2D; if (!d3) medida.render = medida.montar = medida.sub = medida.fit = 0; medida.upd = ms3 ? ms3.upd : 0; medida.dib = ms3 ? ms3.dib : 0;
   }
 
   /* ---------- Cambio de canción: el motor 3D se toma un respiro ----------
@@ -428,9 +439,13 @@ const Vis = (() => {
      espere a la tarjeta de video, y si otra app la está usando (Spotify animando su portada o su Canvas),
      cada espera se alarga y todo se congela a ratos. */
   let vivoGl = null, vivoCv = null;
+  let vivoClave = '';
   function montarVivo(gl, cv) {
     const p = cv.parentElement; if (!p) return false;
     if (vivoGl && vivoGl !== gl) vivoGl.style.display = 'none';
+    const clave = medidasVer + '|' + (cv.classList.contains('c3d-blur') ? 1 : 0);
+    if (gl === vivoGl && cv === vivoCv && gl.parentElement === p && gl.nextSibling === cv && clave === vivoClave && gl.style.display !== 'none') return true;
+    vivoClave = clave;
     if (gl.parentElement !== p || gl.nextSibling !== cv) p.insertBefore(gl, cv);
     if (getComputedStyle(p).position === 'static') p.style.position = 'relative';
     if (getComputedStyle(cv).position === 'static') cv.style.position = 'relative';
@@ -443,17 +458,20 @@ const Vis = (() => {
     vivoGl = gl; vivoCv = cv;
     return true;
   }
-  function soltarVivo() { if (vivoGl) vivoGl.style.display = 'none'; vivoCv = null; }
+  function soltarVivo() { if (vivoGl) vivoGl.style.display = 'none'; vivoCv = null; vivoClave = ''; }
   function dibujar3D(lista, mode) {
     if (window.CarreraFx && CarreraFx.tapa) return;        // la pantalla de resultados/mapas tapa todo: no gastar GPU
-    let W = 0, H = 0;
+    let W = 0, H = 0; const tF = performance.now();
     const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
+    medida.fit = performance.now() - tF; const tR = performance.now();
     const tope = 1920, k = Math.min(1, tope / W, (tope * .6) / H);
     const gl = window.Scenes.render((mode !== 'full' && lista[0].dataset.scene) || setting('scene'), audio, W * k, H * k, colors({ dataset: {} }));
+    medida.render = performance.now() - tR;
     if (!gl) return;
     lista.forEach((cv, i) => {
       const [w, h, d] = tam[i], x = cv.getContext('2d');
-      if (i === 0 && montarVivo(gl, cv)) { x.clearRect(0, 0, w, h); cv.dataset.d3 = '1'; subtitulo(x, w, h, colors(cv), mode, cv); return; }
+      if (i === 0) { const tV = performance.now(); const ok = montarVivo(gl, cv); medida.montar = performance.now() - tV;
+        if (ok) { const tS = performance.now(); x.clearRect(0, 0, w, h); cv.dataset.d3 = '1'; subtitulo(x, w, h, colors(cv), mode, cv); medida.sub = performance.now() - tS; return; } }
       const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
       x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); cv.dataset.d3 = '1';
       // sobre las escenas 3D ya no se dibuja el espectro: sólo la escena y la letra

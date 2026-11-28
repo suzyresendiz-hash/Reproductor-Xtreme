@@ -57,6 +57,7 @@ const Mon = window.Mon = (() => {
         causa = v.dib > v.upd ? 'Dibujar la escena 3D (enviar el cuadro a la tarjeta de video)' : 'Lógica de la escena 3D (física, cámara, efectos)';
         detalle = `lógica ${v.upd.toFixed(0)} ms · dibujo ${v.dib.toFixed(0)} ms · resto ${(top[2] - v.upd - v.dib).toFixed(0)} ms`;
       } else causa = 'Código del reproductor';
+      if (/^cuadro:/.test(top[1])) detalle += (detalle ? ' · ' : '') + desglose(v);
       detalle += (detalle ? ' · ' : '') + mias.slice(0, 3).map(x => `${x[1].slice(0, 70)} (${x[2].toFixed(0)} ms)`).join(' | ');
     } else if (lagP > gap * .5) {
       causa = 'Proceso principal ocupado (la ventana transparente espera a que entregue el cuadro)';
@@ -71,14 +72,15 @@ const Mon = window.Mon = (() => {
     }
     return { causa, detalle };
   }
+  const desglose = v => `pasos del cuadro: sonido ${(v.muestra || 0).toFixed(0)} · espectros 2D ${(v.dosD || 0).toFixed(0)} · medir ${(v.fit || 0).toFixed(0)} · escena ${(v.render || 0).toFixed(0)} (lógica ${(v.upd || 0).toFixed(0)}, dibujo ${(v.dib || 0).toFixed(0)}) · colocar ${(v.montar || 0).toFixed(0)} · letra ${(v.sub || 0).toFixed(0)} ms`;
   function estadoAhora() {
     let n = {}; try { n = Player.now(); } catch (e) {}
     const sc = (window.setting && setting('scene')) || '';
     const info = (() => { try { return window.Scenes && !Scenes.stub && Scenes._info ? Scenes._info() : null; } catch (e) { return null; } })();
     return {
       fuente: n.source || '', suena: !!n.playing, cancion: (n.title || '').slice(0, 40),
-      captura: !!(window.Engine && Engine.loopActive), escena: sc,
-      res: info ? `${info.w || '?'}x${info.h || '?'}` : '', llamadas: info ? info.llamadas : '', mallas: info ? info.mallas : ''
+      captura: !!(window.Engine && Engine.loopActive), escena: sc, letra: (() => { try { const L = window.Letras && Letras.ahora(); return !!(L && (L.txt || L.sig)); } catch (e) { return false; } })(),
+      res: info ? `${info.w || '?'}x${info.h || '?'}${info.escala && info.escala !== 1 ? ' (resolución ÷' + info.escala + ')' : ''}${info.rescate ? ' · MODO RESCATE' : ''}` : '', llamadas: info ? info.llamadas : '', mallas: info ? info.mallas : ''
     };
   }
   function cuadro(t) {
@@ -114,9 +116,10 @@ const Mon = window.Mon = (() => {
     const u = congelones[congelones.length - 1];
     caja.querySelector('pre').textContent =
 `Cuadros por segundo  ${r.fps}   (promedio ${r.prom} ms · peor ${r.peor} ms)
-Cuadro del visualizador  ${(v.js || 0).toFixed(1)} ms  [3D: lógica ${(v.upd || 0).toFixed(1)} · dibujo ${(v.dib || 0).toFixed(1)} · 2D ${(v.dosD || 0).toFixed(1)}]
+Cuadro del visualizador  ${(v.js || 0).toFixed(1)} ms
+  ${desglose(v)}
 Escena  ${e.escena}${e.res ? ' · ' + e.res : ''}${e.llamadas !== '' ? ' · llamadas ' + e.llamadas : ''}${e.mallas !== '' ? ' · mallas ' + e.mallas : ''}
-Música  ${e.fuente === 'spotify' ? 'Spotify' : 'tus archivos'} · ${e.suena ? 'sonando' : 'en pausa'}${e.fuente === 'spotify' ? ' · captura de sonido ' + (e.captura ? 'activa' : 'apagada') + ' · avisos ' + principal.avisosSp + '/s' : ''}
+Música  ${e.fuente === 'spotify' ? 'Spotify' : 'tus archivos'} · ${e.suena ? 'sonando' : 'en pausa'}${e.fuente === 'spotify' ? ' · captura de sonido ' + (e.captura ? 'activa' : 'apagada' + (window.Engine && Engine.loopError ? ' (' + Engine.loopError + ')' : '')) + ' · avisos ' + principal.avisosSp + '/s' : ''}
 Memoria de la ventana (JS)  ${r.heap}
 Proceso principal  retraso ${principal.lag} ms
   ${procs || '(midiendo…)'}
@@ -127,7 +130,7 @@ Congelones  ${congelones.length}${u ? `   último: ${u.ms} ms a las ${u.hora}\n 
     const l = [`Reproductor Xtreme · informe de rendimiento · ${new Date().toLocaleString()}`, '', `Ahora: ${r.fps} cuadros/s, peor cuadro ${r.peor} ms`, ''];
     l.push('Procesos:'); principal.procs.forEach(p => l.push(`  ${p.tipo}: CPU ${p.cpu}% · ${p.memMB} MB`)); l.push('');
     l.push(`Congelones registrados: ${congelones.length}`);
-    congelones.forEach(c => l.push(`- ${c.hora} · ${c.ms} ms · ${c.causa}\n    ${c.detalle}\n    música: ${c.fuente} ${c.suena ? 'sonando' : 'en pausa'}${c.fuente === 'spotify' ? ', captura ' + (c.captura ? 'activa' : 'apagada') : ''} · escena ${c.escena} ${c.res}`));
+    congelones.forEach(c => l.push(`- ${c.hora} · ${c.ms} ms · ${c.causa}\n    ${c.detalle}\n    música: ${c.fuente} ${c.suena ? 'sonando' : 'en pausa'}${c.fuente === 'spotify' ? ', captura ' + (c.captura ? 'activa' : 'apagada') : ''}${c.letra ? ' · con letra en pantalla' : ''} · escena ${c.escena} ${c.res}`));
     // resumen por causa
     const porCausa = {}; congelones.forEach(c => { porCausa[c.causa] = (porCausa[c.causa] || 0) + 1; });
     l.push('', 'Por causa:'); Object.entries(porCausa).sort((a, b) => b[1] - a[1]).forEach(([k, n]) => l.push(`  ${n} × ${k}`));

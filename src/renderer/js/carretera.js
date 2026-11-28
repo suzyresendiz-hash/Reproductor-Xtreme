@@ -740,8 +740,9 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       void main(){
         vec2 d = vUV - centro; float r = length(d * vec2(aspecto, 1.));
         float k = fuerza * smoothstep(.1, .55, r);
+        if (k < .002) { gl_FragColor = vec4(texture2D(textureSampler, vUV).rgb, 1.); return; }
         vec3 a = vec3(0.); float w = 0.;
-        for (int i = 0; i < 16; i++) { float t = float(i) / 15.; float pe = 1. - t * .5; a += texture2D(textureSampler, vUV - d * k * t * .22).rgb * pe; w += pe; }
+        for (int i = 0; i < 12; i++) { float t = float(i) / 11.; float pe = 1. - t * .5; a += texture2D(textureSampler, vUV - d * k * t * .22).rgb * pe; w += pe; }
         gl_FragColor = vec4(a / w, 1.);
       }`;
     if (DRIFT && gbr) {
@@ -789,7 +790,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   let fx = null;
   try {
     fx = new B.DefaultRenderingPipeline('ruta', true, scene, [cam]);
-    fx.samples = DRIFT ? 1 : (Q.sombras >= 2048 ? 4 : 1); fx.fxaaEnabled = DRIFT ? true : !(Q.sombras >= 2048);
+    fx.samples = 1; fx.fxaaEnabled = true;
     fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .82; fx.bloomWeight = .55; fx.bloomKernel = 48; fx.bloomScale = .5;
     fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false; fx.imageProcessing.contrast = 1.05; fx.imageProcessing.exposure = 1;
     fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.6; fx.imageProcessing.vignetteColor = new B.Color4(0, 0, .05, 0);
@@ -1165,7 +1166,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
       else { const vp = cam.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()); const pp = B.Vector3.Project(auto.position.add(new B.Vector3(0, .7, 0)), B.Matrix.Identity(), scene.getTransformMatrix(), vp); mbCentro.set(clamp(pp.x / vp.width, .15, .85), clamp(1 - pp.y / vp.height, .15, .85)); }
       const cerca = adentro ? 1 : clamp((B.Vector3.Distance(cam.position, auto.position) - 3) / 5, .15, 1);   // con el auto llenando la pantalla, barrido suave
       const objetivo = corteMB > 0 ? 0 : (DRIFT ? (gbr ? clamp(vel / 38, .3, 1.3) * clamp(engine.getFps() / 50, .35, 1) : clamp((vel - 12) / 30, .15, 1.6)) : clamp((vel - 30) / 40, 0, .55)) * (adentro ? .6 : cerca) * (toma === 'curva' ? .08 : ['rueda', 'humo', 'capo'].includes(toma) ? .45 : 1);   // la cámara de la curva está quieta: no se barre
-      mbFuerza += (objetivo - mbFuerza) * Math.min(1, dt * 6); if (corteMB > 0) { mbFuerza = 0; corteMB--; }
+      mbFuerza += (objetivo - mbFuerza) * Math.min(1, dt * 6); if (corteMB > 0 || rescate) { mbFuerza = 0; if (corteMB > 0) corteMB--; }
     }
     pasajeros.actualizar(dt, t, au, vel);
     camara(dt, t, au);
@@ -1284,13 +1285,14 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
   // se sostiene, como mucho cada 8 s y en tres escalones. Cada cambio rehace las texturas de los efectos,
   // así que cambiar seguido era justo lo que saturaba el programa.
   let escalaHW = 1, ventanaT = performance.now(), ventanaN = 0, malas = 0, buenas = 0, ultimoCambio = 0;
-  const ESCALONES = [1, 1.25, 1.5];
+  const ESCALONES = [1, 1.25, 1.5, 2];
+  let rescate = false, fpsVentana = 60;
   function dibujar(w, h) {
     if (canvas.width !== w || canvas.height !== h) engine.setSize(w, h, true);
     ventanaN++;
     const ahora = performance.now();
     if (ahora - ventanaT > 2000) {
-      const fps = ventanaN * 1000 / (ahora - ventanaT); ventanaT = ahora; ventanaN = 0;
+      const fps = ventanaN * 1000 / (ahora - ventanaT); ventanaT = ahora; ventanaN = 0; fpsVentana = fps;
       if (fps < 40) { malas++; buenas = 0; } else if (fps > 57) { buenas++; malas = 0; } else { malas = 0; buenas = 0; }
       const k = ESCALONES.indexOf(escalaHW);
       if (ahora - ultimoCambio > 8000) {
@@ -1298,6 +1300,10 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
         if (malas >= 2 && k < ESCALONES.length - 1) nueva = ESCALONES[k + 1];
         else if (buenas >= 5 && k > 0) nueva = ESCALONES[k - 1];
         if (nueva !== escalaHW) { escalaHW = nueva; engine.setHardwareScalingLevel(escalaHW); ultimoCambio = ahora; malas = buenas = 0; }
+        // modo rescate: si aun en la resolución más baja va a menos de 12 cuadros, se apagan los efectos caros
+        // (contorno y desenfoque, que dibujan la escena otra vez, y el brillo); vuelven cuando el equipo se recupera
+        const debe = escalaHW === ESCALONES[ESCALONES.length - 1] && fps < 12 ? true : (rescate && fps > 40 ? false : rescate);
+        if (debe !== rescate) { rescate = debe; if (gbr) gbr.renderList = rescate ? [] : null; if (fx) fx.bloomEnabled = !rescate; ultimoCambio = ahora; console.warn(rescate ? 'Fuji: modo rescate (efectos caros apagados)' : 'Fuji: efectos de vuelta'); }
       }
     }
     const t0 = performance.now();
@@ -1324,7 +1330,7 @@ export function crearCarretera({ Q, letra = () => null, modo = 'ruta' }) {
     set _hora(h) { hora = h; }, get _hora() { return hora; },
     set _clima(c) { climaAct = climaSig = c; mezcla = 1; }, get _clima() { return climaSig; },
     get _F() { return F; },
-    _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: instr ? instr.drawCallsCounter.current : 0, fps: Math.round(engine.getFps()), escala: escalaHW, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
+    _info() { return { rescate, motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', llamadas: instr ? instr.drawCallsCounter.current : 0, fps: Math.round(engine.getFps()), escala: escalaHW, mallas: scene.getActiveMeshes().length, w: canvas.width, h: canvas.height, hora: +hora.toFixed(2), clima: climaSig, cielo: cieloA + '>' + cieloB + ':' + cieloK.toFixed(2), vel: Math.round(vel * 3.6) }; },
     get _autoListo() { return autoListo; },
     get _estadoPorro() { return pasajeros.estado; }, set _fasePorro(f) { pasajeros._fase = f; }, get _porroInfo() { return pasajeros._porroInfo; }, get _humo() { return pasajeros._humo; }, get _dedos() { return pasajeros._dedos; }, get _pasajeros() { return pasajeros.listo; },
     dispose() { vivo = false; pasajeros.detener(); try { scene.dispose(); engine.dispose(); } catch (e) {} }
