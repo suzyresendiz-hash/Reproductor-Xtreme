@@ -91,9 +91,9 @@ SKINS.dj = {
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
     <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
     <span class="grow" data-grab></span>
-    <label class="dj-amp" title="Amplificar la mezcla (hasta 300 %, con limitador para que no se sature)"><small>AMPLI</small><input type="range" class="rng" min="50" max="300" step="5" value="100" data-djr="amp" data-def="100" aria-label="Amplificar"><b data-djt="amp">100%</b><i data-djt="lim" title="El limitador está trabajando">LIM</i></label>
+    <label class="dj-amp" title="Amplificar la mezcla (hasta 300 %, con limitador para que no se sature)"><small>AMPLI</small><input type="range" class="rng" min="50" max="300" step="5" value="100" data-djr="amp" data-def="100" aria-label="Amplificar"><b data-djt="amp">100%</b><em data-djt="nivel" title="Lo que la mosca está ajustando para que el volumen no brinque"></em><i data-djt="lim" title="El limitador está trabajando">LIM</i></label>
     <button class="dj-tg" data-dj="preescucha" title="La mosca escucha la siguiente canción en silencio, ya cuadrada, antes de meterla">🎧 PRE-ESCUCHA</button>
-    <button class="dj-tg" data-dj="nivelar" title="Iguala el volumen de todas las canciones">NIVELAR</button>
+    <button class="dj-tg" data-dj="nivelar" title="Volumen parejo: iguala las canciones, la que entra se ajusta a la que suena y no hay saltos">NIVELAR</button>
     ${B('min', 'minus', 'dj-cap', 'Minimizar')}${B('mini', 'mini', 'dj-cap', 'Miniatura')}${B('close', 'x', 'dj-cap x', 'Cerrar')}
   </header>
   <div class="dj-ondas"><canvas class="dj-zoom" data-d="0"></canvas><canvas class="dj-zoom" data-d="1"></canvas></div>

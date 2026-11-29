@@ -1660,3 +1660,4 @@ button svg{pointer-events:none}
 
 .dj-gmosca{position:absolute;right:8px;bottom:8px;width:44%;height:42%;opacity:.4;pointer-events:none;mix-blend-mode:screen}
 .dj-amp small{display:none}.dj-amp input{width:70px}.dj-tg{font-size:11px!important}.dj-logo b{font-size:15px}.dj-logo i{font-size:13px}
+.dj-amp em{font-style:normal;color:#4affb4;min-width:52px;font-size:10px}

@@ -24,6 +24,7 @@ const DJ = (() => {
     { id: 'golpe', nom: 'Corte seco: entra de golpe', largo: 1 },
     { id: 'chop', nom: 'Crossfader picado entre las dos', largo: 2 }
   ];
+  let nivelG = null, nivelDb = 0, Lbus = null, Lref = null;
   let amp = null, lim = null, rev = null, revRet = null, sfx = null, ruido = null, arrastre = null, destino = 'auto';
   const lat = () => 2048 / ctx.sampleRate;   /* retraso del plato: lo que sale ahora es la canción de hace ~46 ms */
   let activo = false, ctx = null, modulo = null, bus = null, anM = null, anI = null, anD = null, worker = null;
@@ -42,7 +43,7 @@ const DJ = (() => {
       /* amplificador (hasta 300 %) con limitador para que no truene */
       amp = ctx.createGain(); amp.gain.value = (setting('djAmp') || 100) / 100;
       lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .18;
-      bus.connect(amp); amp.connect(lim); lim.connect(Engine.entrada());
+      nivelG = ctx.createGain(); bus.connect(nivelG); nivelG.connect(amp); amp.connect(lim); lim.connect(Engine.entrada());   /* nivelG: la mosca cuida que el volumen no brinque */
       /* reverb compartida (impulso generado) y bus de sonidos */
       rev = ctx.createConvolver(); rev.buffer = impulso(2.6); revRet = ctx.createGain(); revRet.gain.value = .8; rev.connect(revRet); revRet.connect(bus);
       sfx = ctx.createGain(); sfx.gain.value = .55; sfx.connect(bus); const sfxRev = ctx.createGain(); sfxRev.gain.value = .35; sfx.connect(sfxRev); sfxRev.connect(rev);
@@ -78,10 +79,11 @@ const DJ = (() => {
     gate.connect(fl); fl.connect(flFb); flFb.connect(fl); fl.connect(flW); flW.connect(mezcla);
     gate.connect(aps[0]); aps[0].connect(aps[1]); aps[1].connect(aps[2]); aps[2].connect(aps[3]); aps[3].connect(phW); phW.connect(mezcla);
     gate.connect(ws); ws.connect(lfLp); lfLp.connect(lfW); lfW.connect(mezcla);
+    const anPre = ctx.createAnalyser(); anPre.fftSize = 2048; trim.connect(anPre);   /* oído de la mosca: oye el plato aunque esté callado */
     const callar = ctx.createGain(); mezcla.connect(callar); callar.connect(fader); fader.connect(xf);   /* callar: los audífonos de la mosca */ xf.connect(bus); fader.connect(an);
     fader.connect(envio); envio.connect(eco); eco.connect(ecoF); ecoF.connect(fb); fb.connect(eco); ecoF.connect(bus);
     fader.connect(revEnv); revEnv.connect(rev);
-    const d = { i, nodo, callar, trim, gate, seco, flW, phW, lfW, lfo1, lfo2, revEnv, fx: {}, gateOsc: null, eqB, eqM, eqA, hp, lp, fader, xf, envio, eco, an, P: nodo.parameters, pista: null, ana: null, pos: 0, frame: 0, playing: false, len: 0, sr: ctx.sampleRate, cargando: false, prog: 0, stems: { V: 1, D: 1, B: 1, O: 1 }, ovw: null, fin: false, carga: 0 };
+    const d = { i, nodo, anPre, loud: null, ajuste: 0, trimDb: 0, callar, trim, gate, seco, flW, phW, lfW, lfo1, lfo2, revEnv, fx: {}, gateOsc: null, eqB, eqM, eqA, hp, lp, fader, xf, envio, eco, an, P: nodo.parameters, pista: null, ana: null, pos: 0, frame: 0, playing: false, len: 0, sr: ctx.sampleRate, cargando: false, prog: 0, stems: { V: 1, D: 1, B: 1, O: 1 }, ovw: null, fin: false, carga: 0 };
     nodo.port.onmessage = e => { const m = e.data; if (m.fin) { d.playing = false; d.fin = true; return; } d.pos = m.pos; d.frame = m.frame; d.playing = m.playing; };
     return d;
   }
@@ -900,8 +902,35 @@ const DJ = (() => {
       const ra = d.ana && d.ana.ritmo && d.ana.ritmo.rasgos; if (!ra || !d.pista) return;
       const k = d.pista.path + on; if (d.trimPara === k) return; d.trimPara = k;
       const db = on && ra.rms ? Math.max(-9, Math.min(9, 20 * Math.log10(.15 / ra.rms))) : 0;
-      d.trimDb = db; d.trim.gain.setTargetAtTime(Math.pow(10, db / 20), ctx.currentTime, .4);
+      d.trimDb = db; aplicarTrim(d, .4);
     });
+  }
+  function aplicarTrim(d, tc = 1.2) { d.trim.gain.setTargetAtTime(Math.pow(10, ((d.trimDb || 0) + (d.ajuste || 0)) / 20), ctx.currentTime, tc); }
+  /* ---------- volumen parejo ----------
+     1) cada plato se escucha (aunque esté callado en los audífonos) y se mide su volumen real;
+     2) la que va a entrar se iguala a la que suena antes de que se oiga, y después regresa
+        a su nivel normal tan despacio que no se nota;
+     3) en la salida general, un control lento evita saltos (mezclas que suman, intros bajitas…) */
+  const bufV = new Float32Array(2048);
+  const rmsDb = an => { an.getFloatTimeDomainData(bufV); let s = 0; for (let i = 0; i < bufV.length; i++) s += bufV[i] * bufV[i]; return 10 * Math.log10(s / bufV.length + 1e-12); };
+  function volumenParejo() {
+    const on = setting('djNivelar') !== false, now = ctx.currentTime;
+    decks.forEach(d => { if (!d.playing || !d.len) { d.loud = null; return; } const v = rmsDb(d.anPre); if (v > -60) d.loud = d.loud == null ? v : d.loud + (v - d.loud) * .03; });
+    const M = decks[master], O = otro();
+    // 2) igualar la que entra (mientras la escucha en silencio, o durante la mezcla)
+    const entrando = (plan && decks[plan.a] === O) || O.escucha || (duo && decks[duo.o] === O);
+    decks.forEach(d => {
+      if (!on) { if (d.ajuste) { d.ajuste = 0; aplicarTrim(d); } return; }
+      if (d === O && entrando && M.loud != null && O.loud != null) { const dif = Math.max(-6, Math.min(6, M.loud - O.loud)); d.ajuste = Math.max(-4, Math.min(4, d.ajuste + dif * .02)); aplicarTrim(d, .8); }
+      else if (d.ajuste && Math.abs(d.ajuste) > .05) { d.ajuste *= .997; aplicarTrim(d, 2); }   /* regresa muy despacio (~1 min) */
+    });
+    // 3) la salida general
+    const vb = rmsDb(anM);
+    if (vb > -55) { Lbus = Lbus == null ? vb : Lbus + (vb - Lbus) * .025; if (!plan && !duo && Lbus != null) Lref = Lref == null ? Lbus : Lref + (Lbus - Lref) * .0015; }
+    let objetivo = 0;
+    if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-6, Math.min(3.5, Lref - Lbus));
+    nivelDb += (objetivo - nivelDb) * .05;
+    nivelG.gain.setTargetAtTime(Math.pow(10, nivelDb / 20), now, .6);
   }
   /* ---------- la mosca DJ: 16 trucos que aprende a usar ----------
      Cada truco es un grupo de neuronas en su cerebro. La música del
@@ -1283,7 +1312,7 @@ const DJ = (() => {
     else info = auto ? 'DJ automático' : 'Modo manual';
     txt('[data-djt=info]', info); txt('[data-djt=infoG]', info);
     txt('[data-djt=moscaG]', moscaOn() && historialMosca.length ? '🪰 Hizo: ' + historialMosca.join(' · ') : '');
-    { const v = setting('djAmp') || 100, red = lim ? -lim.reduction : 0; txt('[data-djt=amp]', v + '%'); const li = $q('[data-djt=lim]'); if (li) li.classList.toggle('on', red > 1); }
+    { const v = setting('djAmp') || 100, red = lim ? -lim.reduction : 0; txt('[data-djt=amp]', v + '%'); txt('[data-djt=nivel]', setting('djNivelar') !== false && Math.abs(nivelDb) > .3 ? `${moscaOn() ? '🪰' : ''}${nivelDb > 0 ? '+' : ''}${nivelDb.toFixed(1)} dB` : ''); const li = $q('[data-djt=lim]'); if (li) li.classList.toggle('on', red > 1); }
     txt('[data-djt=mosca4]', moscaOn() && historialMosca.length ? 'Hizo: ' + historialMosca.join(' · ') : '');
     txt('[data-djt=master]', M.ana && M.ana.ritmo ? (M.ana.ritmo.bpm * rateDe(M)).toFixed(1) + ' BPM' : '— BPM');
     if ((++cuadros % 12) === 0) syncBotones();
@@ -1307,7 +1336,7 @@ const DJ = (() => {
     await preparar();
     if (setting('djMosca')) Mosca.activar(true);
     montar(raiz);
-    clearInterval(reloj); reloj = setInterval(() => { ciclo().catch(e => console.warn('DJ:', e)); sentir(); }, 40);
+    clearInterval(reloj); reloj = setInterval(() => { ciclo().catch(e => console.warn('DJ:', e)); sentir(); try { nivelar(); volumenParejo(); } catch (e) {} }, 40);
     if (venia && !decks[master].pista) {   // la canción que sonaba sigue en el plato A, en el mismo punto
       master = 0; await cargar(decks[0], venia.i); await esperar(() => decks[0].ana && decks[0].ana.ritmo, 8000);
       if (activo) tocarDeck(decks[0], null, Math.round(venia.t * decks[0].sr));
@@ -1355,6 +1384,7 @@ const DJ = (() => {
     },
     get activo() { return activo; }, get sonando() { return !!(decks.length && decks.some(d => d.playing)); },
     _debug: () => ({ master, duo: duo && { o: duo.o, est: duo.est.id, bloqueo: duo.bloqueo, rel: duo.rel }, plan: plan && { est: plan.est.id, L: plan.L, t0: plan.t0, now: ctx.currentTime, rateO: plan.rateO }, decks: decks.map(d => ({ pista: d.pista && d.pista.title, playing: d.playing, pos: d.len ? seg(d).toFixed(2) : 0, rate: rateDe(d), bpm: d.ana && d.ana.ritmo && d.ana.ritmo.bpm, key: d.ana && d.ana.tono && d.ana.tono.camelot, prog: d.ana && d.ana.prog, masks: !!(d.ana && d.ana.mascaras), compas: compasDe(d) })), mosca: Mosca.decision(), aviso }),
+    _vol: () => ({ nivelDb: +nivelDb.toFixed(2), Lbus: Lbus && +Lbus.toFixed(1), Lref: Lref && +Lref.toFixed(1), d: decks.map(d => ({ loud: d.loud && +d.loud.toFixed(1), ajuste: +d.ajuste.toFixed(2), trim: +d.trimDb.toFixed(1) })) }),
     _forzar: id => mezclarYa(ESTILOS.find(e => e.id === id)),
     _truco: id => { const M = decks[master], x = contexto(M), T = TRUCOS.find(t => t.id === id); if (!x || !T) return 'no'; const r = T.hacer(M, x); registrar(T.id === 'improvisa' ? 'Improvisa: ' + improvisado : T.nom); return r; },
     _coreo: () => { const co = { V: [.75, 1], D: [0, .5], O: [.5, .75], B: [.5, .5] }; return mezclarYa({ id: 'coreo', largo: 8, coreo: co, nom: nombreCoreo(co) }); },
