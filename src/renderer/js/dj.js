@@ -434,7 +434,8 @@ const DJ = (() => {
     if (plan && ctx.currentTime > plan.tFin + .15) terminarTransicion();
     if (duo) { cuidarDuo(); return; }
     if (plan && plan.bloqueo && !arrastre && suena(decks[plan.de]) && suena(decks[plan.a]) && ctx.currentTime > plan.t0 - 1) bloquearFase(decks[plan.de], decks[plan.a], plan.bloqueo);
-    nivelar();
+    nivelar(); calificar();
+    if (mashup) cuidarMashup();
     if (!M.pista || !M.playing) { if (M.fin && auto && !plan) { if (M.puntoMosca) Mosca.premioPunto(M.punto, .25); await mezclarYa(); } return; }
     if (arrastre) return;
     // efectos de la mosca a media canción (también en modo manual)
@@ -447,6 +448,7 @@ const DJ = (() => {
       try { const i = await elegirSiguiente(); if (i >= 0 && !O.pista) await cargar(O, i, { olio: siguienteOlio }); } finally { pidiendo = false; }
       return;
     }
+    if (mashup) return;
     if (plan || !O.ana || !O.ana.ritmo || !M.ana || !M.ana.ritmo) { if (M.ana && M.ana.ritmo && O.ana && O.ana.error && !plan) { O.pista = null; } return; }
     // 2) ¿cuándo mezclar? al inicio de una frase cerca del punto elegido (inicio, mitad, casi al final, al terminar)
     const c = compasDe(M), r = M.ana.ritmo; if (!c) return;
@@ -650,6 +652,7 @@ const DJ = (() => {
     } else {
       fijar(rp); rp.setValueAtTime(rate, tIni);
       if (id === 'freno') rp.linearRampToValueAtTime(0, tIni + Math.min(tFin - tIni - .01, tbDe(d) * 1.5));
+      else if (id === 'caida') rp.linearRampToValueAtTime(rate * .68, tFin - .01);
       else { rp.linearRampToValueAtTime(-3.2, tIni + .03); rp.linearRampToValueAtTime(-.6, tIni + Math.min(tFin - tIni - .02, tbDe(d) * 1.2)); rp.setValueAtTime(0, tIni + Math.min(tFin - tIni - .01, tbDe(d) * 1.25)); }
       rp.setValueAtTime(rate, tFin);
       d.nodo.port.postMessage({ cmd: 'seek', pos: Math.round(fin.s * sr), at: F(tFin) });
@@ -711,37 +714,103 @@ const DJ = (() => {
       d.trimDb = db; d.trim.gain.setTargetAtTime(Math.pow(10, db / 20), ctx.currentTime, .4);
     });
   }
-  /* ---------- la mosca y los efectos a media canción ---------- */
+  /* ---------- la mosca DJ: 16 trucos que aprende a usar ----------
+     Cada truco es un grupo de neuronas en su cerebro. La música del
+     momento les da "ganas" (si viene un drop, el riser; si hay voz al final
+     de la frase, el eco…) y lo que ha aprendido les suma o les resta. Gana
+     el grupo más activo, con un poco de azar y curiosidad por lo que no ha
+     probado. Si el truco sale bien (y tú no lo deshaces), recibe un premio
+     de dopamina y la próxima vez lo hará con más ganas en un momento así. */
   const historialMosca = [];
   const ganas = () => Math.max(0, Math.min(2, setting('djGanas') ?? 1));
   function registrar(txt) { historialMosca.unshift(txt); historialMosca.length = Math.min(historialMosca.length, 3); aviso = '🪰 ' + txt; avisoT = performance.now(); }
-  function efectosMosca(M, c) {
-    const dd = Mosca.decision(); if (!dd || arrastre) return;
-    const r = M.ana.ritmo, g = ganas(), k = [1.5, 1, .65][g];
-    if (c.bar < fxCool || c.frac < .55) return;
-    const prox = c.bar + 1, tBar = cuandoLlega(M, r.b0 + prox * r.barra) + lat();
-    if (tBar < ctx.currentTime + .12) return;
-    const drop = n => r.drops.includes(prox + n), barSeg = r.barra / rateDe(M);
-    let fx = null;
-    if (dd.acecho > .3 * k && (drop(4) || (g === 2 && prox % 8 === 4))) { sonido('riser', M); fx = 'Riser rumbo al drop (LPLC2: algo se acerca)'; }
-    else if (drop(0) && dd.dopamina > .25 * k && g > 0) { luego(tBar - .05, () => sonido('bocina', M)); fx = 'Bocina en el drop (subidón de dopamina)'; }
-    else if (dd.escape > .3 * k && (drop(0) || prox % 8 === 0)) {
-      if (dd.valencia < 0) { fxGolpe(M, 'freno'); fx = 'Freno de tornamesa (escape de la Fibra Gigante)'; }
-      else { const tb = tbDe(M); for (const q of ['gD', 'gB']) { const p = M.P.get(q), t0 = tBar - lat(); fijar(p); p.setValueAtTime(M.stems[q[1]], t0 - tb); p.setValueAtTime(0, t0 - tb + .005); p.setValueAtTime(M.stems[q[1]], t0); } luego(tBar - .05, () => sonido('impacto', M)); fx = 'Corte + impacto (Fibra Gigante)'; }
-    }
-    else if (dd.reversa > .35 * k && prox % 8 === 0) {
-      if (dd.reversa > .7 && g > 0) { fxGolpe(M, 'backspin'); fx = 'Backspin (reversa: MDN)'; }
-      else { const tb = tbDe(M), t0 = tBar - lat(); M.eco.delayTime.setValueAtTime(Math.min(1.9, tb * .75), ctx.currentTime); const gg = fijar(M.envio.gain) && M.envio.gain; gg.setValueAtTime(0, t0 - tb); gg.linearRampToValueAtTime(.7, t0 - .02); gg.linearRampToValueAtTime(0, t0 + tb * 2); fx = 'Eco al final de la frase (reversa: MDN)'; }
-    }
-    else if (dd.acicalar > .35 * k && prox % 8 === 4) {
-      if (historialMosca.length % 2) { luego(tBar - .02, () => fxPon(M, 'phaser', true)); luego(tBar + barSeg * 4, () => fxPon(M, 'phaser', false)); fx = 'Phaser 4 compases (se acicala)'; }
-      else { const f = M.hp.frequency, t0 = tBar - lat(), tf = t0 + barSeg * 4; fijar(f); f.setValueAtTime(10, t0); f.exponentialRampToValueAtTime(900, tf - .02); f.setValueAtTime(10, tf); fx = 'Barrido de filtro (se acicala)'; }
-    }
-    else if (dd.giro > .3 * k && prox % 4 === 0) { luego(tBar - .02, () => fxPon(M, 'flanger', true)); luego(tBar + barSeg * 4, () => fxPon(M, 'flanger', false)); fx = 'Flanger 4 compases (la brújula gira)'; }
-    else if (g === 2 && dd.novedad > .45 && prox % 8 === 0) { const tg = tBar - barSeg / 4; luego(tg - .05, () => { if (historialMosca.length % 2) fxGolpe(M, 'roll'); else { fxPon(M, 'gate', true); luego(tBar, () => fxPon(M, 'gate', false)); } }); fx = 'Stutter antes de la frase (células de Kenyon)'; }
-    if (fx) { fxCool = prox + [16, 8, 4][g]; registrar(fx); }
+  let usos = new Array(16).fill(0), ultBarDecision = -1, ultTruco = 0, evaluaciones = [], toques = [], mashup = null;
+  const tocoUsuario = (deck, que) => toques.push({ t: ctx.currentTime, deck, que });
+  function contexto(M) {
+    const r = M.ana && M.ana.ritmo, c = compasDe(M); if (!r || !c) return null;
+    const prox = c.bar + 1, barSeg = r.barra / rateDe(M), tb = tbDe(M);
+    const tP = cuandoLlega(M, r.b0 + prox * r.barra), tBar = tP + lat();
+    const dropIn = r.drops.map(b => b - prox).filter(v => v >= 0).sort((a, b) => a - b)[0] ?? 99;
+    const vz = M.ana.mascaras && M.ana.mascaras.vozBar, vozDe = b => vz ? (vz[Math.max(0, Math.min(vz.length - 1, b))] || 0) : .3;
+    const O = decks[1 - M.i], Or = O.ana && O.ana.ritmo, rel = Or ? relacionTempo(r.bpm * rateDe(M), Or.bpm) : 9;
+    const okMash = !!(Or && O.ana.mascaras && !O.playing && !plan && !duo && !mashup && Math.abs(rel - 1) < .08 && ((M.puntoBar ?? r.salida) - prox > 12) && Math.max(...O.ana.mascaras.vozBar) > .6);
+    return { r, c, prox, barSeg, tb, tP, tBar, dropIn, frase: prox % 8 === 0, media: prox % 4 === 0, energia: r.eBar[Math.min(r.nBar - 1, prox)] || 0, voz: vozDe(prox - 1), vozSig: vozDe(prox), mashup: okMash, rel };
   }
-
+  /* las curvas de cada truco */
+  const sinStems = (M, ks, tA, tB) => { for (const k of ks) { const p = M.P.get('g' + k); fijar(p); p.setValueAtTime(M.stems[k], tA - .005); p.setValueAtTime(0, tA); p.setValueAtTime(M.stems[k], tB); } };
+  const TRUCOS = [
+    { id: 'riser', nom: 'Riser rumbo al drop', drive: x => x.dropIn === 4 ? 1 : x.media && x.energia < .7 ? .3 : 0, hacer: (M, x) => { sonido('riser', M); return 4; } },
+    { id: 'bocina', nom: 'Bocina en el drop', drive: x => x.dropIn === 0 ? .9 : x.frase && x.energia > .75 ? .35 : 0, hacer: (M, x) => { luego(x.tBar - .06, () => sonido('bocina', M)); return 1; } },
+    { id: 'impacto', nom: 'Corte + impacto', drive: x => x.dropIn === 0 ? .8 : x.frase ? .3 : 0, hacer: (M, x) => { sinStems(M, ['D', 'B'], x.tP - x.tb, x.tP); luego(x.tBar - .06, () => sonido('impacto', M)); return 1; } },
+    { id: 'freno', nom: 'Freno de tornamesa', drive: x => x.frase ? .4 : x.dropIn === 0 ? .3 : 0, hacer: (M, x) => { luego(x.tBar - x.tb - .1, () => fxGolpe(M, 'freno')); return 1; } },
+    { id: 'backspin', nom: 'Backspin', drive: x => x.frase ? .4 : 0, hacer: (M, x) => { luego(x.tBar - x.tb - .1, () => fxGolpe(M, 'backspin')); return 1; } },
+    { id: 'eco', nom: 'Eco al final de la frase', drive: x => x.frase ? (x.voz > .4 ? .75 : .35) : 0, hacer: (M, x) => { M.eco.delayTime.setValueAtTime(Math.min(1.9, x.tb * .75), ctx.currentTime); const g = M.envio.gain; fijar(g); g.setValueAtTime(0, x.tP - x.tb); g.linearRampToValueAtTime(.7, x.tP - .02); g.linearRampToValueAtTime(0, x.tP + x.tb * 2); return 1; } },
+    { id: 'phaser', nom: 'Phaser 4 compases', drive: x => x.media ? (x.energia < .55 ? .6 : .3) : 0, hacer: (M, x) => { luego(x.tBar - .02, () => fxPon(M, 'phaser', true)); luego(x.tBar + x.barSeg * 4, () => fxPon(M, 'phaser', false)); return 4; } },
+    { id: 'filtro', nom: 'Barrido de filtro', drive: x => x.media && x.dropIn >= 4 && x.dropIn <= 8 ? .7 : x.media ? .25 : 0, hacer: (M, x) => { const f = M.hp.frequency, tf = x.tP + x.barSeg * 4; fijar(f); f.setValueAtTime(10, x.tP); f.exponentialRampToValueAtTime(900, tf - .02); f.setValueAtTime(10, tf); return 4; } },
+    { id: 'flanger', nom: 'Flanger 4 compases', drive: x => x.media ? .35 : 0, hacer: (M, x) => { luego(x.tBar - .02, () => fxPon(M, 'flanger', true)); luego(x.tBar + x.barSeg * 4, () => fxPon(M, 'flanger', false)); return 4; } },
+    { id: 'roll', nom: 'Roll en el último tiempo', drive: x => x.dropIn === 0 ? .6 : x.frase ? .4 : 0, hacer: (M, x) => { luego(x.tBar - x.tb - .1, () => fxGolpe(M, 'roll')); return 1; } },
+    { id: 'gate', nom: 'Gate que acelera hacia el drop', drive: x => x.dropIn === 4 ? .8 : 0, hacer: (M, x) => {
+      const g = M.gate.gain; fijar(g); let t = x.tBar;
+      for (let b = 0; b < 4; b++) { const div = b < 2 ? 1 : b === 2 ? 2 : 4, paso = x.tb / div; for (let k = 0; k < 4 * div; k++) { g.setValueAtTime(1, t); g.setValueAtTime(.05, t + paso * .55); t += paso; } }
+      g.setValueAtTime(1, t); return 4; } },
+    { id: 'acapella', nom: 'Acapella sorpresa antes del drop', drive: x => x.dropIn === 1 && x.vozSig > .45 ? .95 : x.frase && x.vozSig > .6 ? .3 : 0, hacer: (M, x) => { sinStems(M, ['D', 'B', 'O'], x.tP, x.tP + x.barSeg); return 1; } },
+    { id: 'bateria', nom: 'Solo batería 2 compases', drive: x => x.frase ? .4 : 0, hacer: (M, x) => { sinStems(M, ['V', 'B', 'O'], x.tP, x.tP + x.barSeg * 2); return 2; } },
+    { id: 'caida', nom: 'Caída de cinta', drive: x => x.dropIn === 1 ? .5 : x.frase ? .3 : 0, hacer: (M, x) => { luego(x.tBar - .08, () => fxGolpe(M, 'caida')); return 1; } },
+    { id: 'wobble', nom: 'Wobble 2 compases', drive: x => x.media && x.energia > .6 ? .45 : 0, hacer: (M, x) => {
+      const f = M.lp.frequency, o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 2 / x.tb; og.gain.value = 1400;
+      fijar(f); f.setValueAtTime(1700, x.tBar); o.connect(og); og.connect(f); o.start(x.tBar); o.stop(x.tBar + x.barSeg * 2); f.setValueAtTime(22000, x.tBar + x.barSeg * 2); return 2; } },
+    { id: 'mashup', nom: 'Mashup: la voz de la otra canción', drive: x => x.mashup && x.frase ? .65 : 0, hacer: (M, x) => hacerMashup(M, x) }
+  ];
+  function hacerMashup(M, x) {
+    const O = decks[1 - M.i], Or = O.ana.ritmo, vz = O.ana.mascaras.vozBar;
+    let kv = 0; for (let k = 0; k < vz.length; k++) if (vz[k] > vz[kv]) kv = k; kv = Math.max(0, kv - (kv % 4));
+    resetDeck(O); const rateO = x.rel * 1; O.P.get('rate').setValueAtTime(rateO, ctx.currentTime);
+    for (const k of ['D', 'B', 'O']) O.P.get('g' + k).setValueAtTime(0, ctx.currentTime);
+    O.fader.gain.setValueAtTime(0, ctx.currentTime); O.fader.gain.setValueAtTime(0, x.tP); O.fader.gain.linearRampToValueAtTime(.95, x.tP + x.barSeg);
+    O.fader.gain.setValueAtTime(.95, x.tP + x.barSeg * 7); O.fader.gain.linearRampToValueAtTime(0, x.tP + x.barSeg * 8);
+    const gv = M.P.get('gV'); fijar(gv); gv.setValueAtTime(M.stems.V, x.tP); gv.linearRampToValueAtTime(.2, x.tP + x.barSeg); gv.setValueAtTime(.2, x.tP + x.barSeg * 7); gv.linearRampToValueAtTime(M.stems.V, x.tP + x.barSeg * 8);
+    const pos = Math.round((Or.b0 + kv * Or.barra) * O.sr);
+    O.nodo.port.postMessage({ cmd: 'play', at: Math.round(x.tP * ctx.sampleRate), pos }); O.pos = pos; O.playing = true; O.frame = x.tP * ctx.sampleRate; O.fin = false;
+    mashup = { o: O.i, m: M.i, rel: x.rel / rateDe(M), tFin: x.tP + x.barSeg * 8 + .1 };
+    return 8;
+  }
+  function cuidarMashup() {
+    const M = decks[mashup.m], O = decks[mashup.o];
+    if (ctx.currentTime > mashup.tFin || !suena(M)) { pausarDeck(O); resetDeck(O); buscarDeck(O, primerTiempo(O)); O.playing = false; mashup = null; return; }
+    if (!arrastre && suena(O) && ctx.currentTime > O.frame / ctx.sampleRate + .2) bloquearFase(M, O, mashup.rel);
+  }
+  function efectosMosca(M) {
+    const dd = Mosca.decision(); if (!dd || arrastre || !dd.trucos || !dd.trucos.length) return;
+    const x = contexto(M); if (!x) return;
+    if (x.c.frac < .55 || x.c.frac > .92 || ultBarDecision === x.prox) return;
+    ultBarDecision = x.prox;
+    const g = ganas();
+    if (x.prox < fxCool || x.tBar < ctx.currentTime + .15) return;
+    const ruido = [.05, .15, .3][g], umbral = [.62, .45, .32][g];
+    let best = -1, bs = -1e9;
+    TRUCOS.forEach((T, k) => { const dv = T.drive(x); if (dv <= 0) return; const sc = dd.trucos[k] * .7 + dv * .35 + .22 / (1 + usos[k]) + (Math.random() - .5) * ruido * 2; if (sc > bs) { bs = sc; best = k; } });
+    if (best < 0 || bs < umbral) return;
+    const T = TRUCOS[best], dur = T.hacer(M, x);
+    if (!dur) return;
+    usos = usos.map((u, k) => u * .8 + (k === best ? 1 : 0)); ultTruco = performance.now();
+    Mosca.actuo(best);
+    evaluaciones.push({ k: best, deck: M.i, tIni: ctx.currentTime, tFin: x.tBar + dur * x.barSeg + .4, dv: T.drive(x) });
+    fxCool = x.prox + Math.max(dur, [16, 8, 4][g]);
+    registrar(T.nom);
+  }
+  /* ¿le salió? premio (o no) cuando termina el truco */
+  function calificar() {
+    const now = ctx.currentTime;
+    evaluaciones = evaluaciones.filter(e => {
+      if (now < e.tFin) return true;
+      const d = decks[e.deck], deshizo = toques.some(t => t.t >= e.tIni && t.t <= e.tFin && (t.deck === e.deck || t.deck == null));
+      const valor = !d.playing ? -.6 : deshizo ? -.5 : Math.min(1, .55 + .45 * e.dv);
+      Mosca.premioTruco(e.k, valor);
+      if (valor > 0) { aviso = `🪰 ✨ ¡Premio! «${TRUCOS[e.k].nom}» le salió bien`; avisoT = performance.now(); }
+      return false;
+    });
+    toques = toques.filter(t => now - t.t < 60);
+  }
   /* ---------------- rasgos para la mosca (50 por segundo) ---------------- */
   const fq = new Uint8Array(1024), fqI = new Uint8Array(256), fqD = new Uint8Array(256);
   let prevB = 0, prevA = 0, histA = [], ultCambio = 0;
@@ -766,7 +835,8 @@ const DJ = (() => {
       fase = c.fase;
       const vz = M.ana.mascaras && M.ana.mascaras.vozBar; if (vz) voz = vz[Math.min(vz.length - 1, b)] || 0;
     }
-    Mosca.rasgos({ sonando: sonando ? 1 : 0, kick, bajo, medio, agudo, agI, agD, dAgudo: dA, riser, energia, voz, bateria: Math.min(1, kick * 2 + medio * .5), brillo: agudo * 2, novedad, cambio, fase, tempo: r ? (r.bpm * rateDe(M) - 60) / 120 : .5, progreso: M.len ? posAhora(M) / M.len : 0, aburrido });
+    const x = r && c ? contexto(M) : null, drives = x ? TRUCOS.map(T => T.drive(x)) : [];
+    Mosca.rasgos({ drives, dropCerca: x ? Math.max(0, 1 - x.dropIn / 8) : 0, finFrase: c ? ((c.bar % 8) + c.frac) / 8 : 0, otroListo: x && x.mashup ? 1 : 0, sinTruco: Math.min(1, (performance.now() - ultTruco) / 60000), sonando: sonando ? 1 : 0, kick, bajo, medio, agudo, agI, agD, dAgudo: dA, riser, energia, voz, bateria: Math.min(1, kick * 2 + medio * .5), brillo: agudo * 2, novedad, cambio, fase, tempo: r ? (r.bpm * rateDe(M) - 60) / 120 : .5, progreso: M.len ? posAhora(M) / M.len : 0, aburrido });
   }
 
   /* ---------------- interfaz ---------------- */
@@ -809,6 +879,7 @@ const DJ = (() => {
   function accion(a, b) {
     if (!decks.length) return;
     const [qq, n] = a.split(':'), d = n != null ? decks[+n] : null;
+    if (['fx', 'golpe', 'stem', 'ya', 'play', 'cue'].includes(qq)) tocoUsuario(qq === 'fx' || qq === 'golpe' ? (deckFx() || {}).i : d ? d.i : null, qq);
     switch (qq) {
       case 'auto': auto = !auto; setting('djAuto', auto); toast(auto ? 'DJ automático encendido' : 'DJ automático apagado: tú mandas'); break;
       case 'mosca': { const on = !setting('djMosca'); setting('djMosca', on); Mosca.activar(on); toast(on ? '🪰 Modo Mosca: el cerebro de mosca decide la mezcla' : 'Modo Mosca apagado'); break; }
@@ -832,6 +903,7 @@ const DJ = (() => {
   function rango(k, v, r) {
     if (!decks.length) return;
     const [q, n] = k.split(':'), d = n != null ? decks[+n] : null, t = ctx.currentTime;
+    if (q !== 'amp') tocoUsuario(d ? d.i : null, q);
     /* lo que tocas manda: se borra lo que la mosca había programado en ese control */
     if (d) { const par = { vol: [d.fader.gain], b: [d.eqB.gain], m: [d.eqM.gain], a: [d.eqA.gain], filt: [d.lp.frequency, d.hp.frequency], pitch: [d.P.get('rate')] }[q]; if (par) par.forEach(fijar); if (q === 'pitch' && duo && duo.o === d.i) duo.bloqueo = false; if (duo && duo.o === d.i) duo.tocado.add(q); }
     if (q === 'xf') { xfVal = v / 100; aplicarCrossfader(); }
@@ -967,7 +1039,7 @@ const DJ = (() => {
     const mc = $q('.dj-mosca canvas'); if (mc) Mosca.dibujar(mc);
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
     txt('[data-djt=mosca1]', !moscaOn() ? 'Préndela con el botón 🪰 MODO MOSCA' : !inf ? 'Despertando…' : `${inf.neuronas.toLocaleString('es-MX')} neuronas · ${inf.sinapsis.toLocaleString('es-MX')} sinapsis · ${es ? Math.round(es.pasosS) : 0} pasos/s`);
-    txt('[data-djt=mosca2]', moscaOn() && dd ? `Avanzar ${Math.round(dd.avanzar * 100)}% · Reversa ${Math.round(dd.reversa * 100)}% · Escape ${Math.round(dd.escape * 100)}% · Acicalar ${Math.round(dd.acicalar * 100)}%` : '');
+    { let top = -1, tv = 0; if (dd && dd.trucos) dd.trucos.forEach((v, k) => { if (v > tv) { tv = v; top = k; } }); txt('[data-djt=mosca2]', moscaOn() && dd ? `🏆 ${dd.premios} premios · Felicidad ${Math.round(Math.max(0, dd.felicidad) * 100)}% · Avanzar ${Math.round(dd.avanzar * 100)}%${top >= 0 && tv > .2 ? ' · Quiere: ' + TRUCOS[top].nom.toLowerCase() : ''}` : ''); }
     txt('[data-djt=mosca3]', moscaOn() && dd ? `Brújula → ${ESTILOS[Math.floor(dd.rumbo * 8) % 8].nom} · Gusto ${dd.valencia >= 0 ? '+' : ''}${dd.valencia.toFixed(2)}` : '');
   }
   function syncStems(d) { for (const k of ['V', 'D', 'B', 'O']) { const b = el.querySelector(`[data-dj="stem:${d.i}:${k}"]`); if (b) { b.classList.toggle('dis', !(d.ana && d.ana.mascaras)); } } }
@@ -1016,7 +1088,7 @@ const DJ = (() => {
     ESTILOS, activar, desactivar, ahora, toggle,
     play: () => { if (!decks.length || !decks[master].playing) toggle(); },
     pause: () => { if (decks.length && decks[master].playing) toggle(); },
-    siguiente: auto2 => { if (!decks.length) return; { const M = decks[master], c = compasDe(M); if (!auto2 && M.puntoMosca && c && c.bar < (M.puntoBar || 0)) { Mosca.premioPunto(M.punto, -.5); const antes = { mitad: 'inicio', final: 'mitad', fin: 'final' }[M.punto]; if (antes) Mosca.premioPunto(antes, .35); } } if (!auto2 && moscaOn() && decks[master].olio && performance.now() - ultimoInicio < 40000) Mosca.premio(decks[master].olio.path, -1); mezclarYa(); },
+    siguiente: auto2 => { if (!decks.length) return; if (!auto2) tocoUsuario(null, 'saltar'); { const M = decks[master], c = compasDe(M); if (!auto2 && M.puntoMosca && c && c.bar < (M.puntoBar || 0)) { Mosca.premioPunto(M.punto, -.5); const antes = { mitad: 'inicio', final: 'mitad', fin: 'final' }[M.punto]; if (antes) Mosca.premioPunto(antes, .35); } } if (!auto2 && moscaOn() && decks[master].olio && performance.now() - ultimoInicio < 40000) Mosca.premio(decks[master].olio.path, -1); mezclarYa(); },
     anterior: () => { const M = decks[master]; if (M && M.len) buscarDeck(M, primerTiempo(M)); },
     detener: () => { decks.forEach(d => { if (d.len) { pausarDeck(d); buscarDeck(d, primerTiempo(d)); } }); plan = null; },
     irA: f => { const M = decks[master]; if (M && M.len) buscarDeck(M, Math.round(alTiempo(M, f * M.len / M.sr) * M.sr)); },

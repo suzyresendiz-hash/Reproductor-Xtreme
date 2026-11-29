@@ -17,7 +17,7 @@ const Mosca = (() => {
       w = new Worker('js/mosca-worker.js');
       w.onmessage = e => recibir(e.data);
       w.onerror = e => console.warn('Mosca:', e.message);
-      const g = setting('moscaPesos'); if (g) try { w.postMessage({ cmd: 'cargarPesos', q: deB64(g) }); } catch (er) {}
+      const g = setting('moscaPesos'), pr = setting('moscaPremios') || {}; if (g) try { w.postMessage({ cmd: 'cargarPesos', q: deB64(g), premios: pr.n || 0, felicidad: pr.f || 0 }); } catch (er) {}
     } else if (!on && w) { guardar(); const ww = w; setTimeout(() => ww.terminate(), 400); w = null; info = null; est = null; brillo = null; pendientes.forEach(p => p([])); pendientes.clear(); }
   }
   function recibir(m) {
@@ -28,7 +28,7 @@ const Mosca = (() => {
       if (performance.now() - ultGuardar > 120000) guardar();
     }
     else if (m.tipo === 'olores') { const p = pendientes.get(m.pedido); if (p) { pendientes.delete(m.pedido); p(m.r); } }
-    else if (m.tipo === 'pesos') { try { setting('moscaPesos', b64(m.q)); } catch (e) {} }
+    else if (m.tipo === 'pesos') { try { setting('moscaPesos', b64(m.q)); setting('moscaPremios', { n: m.premios, f: +m.felicidad.toFixed(3) }); } catch (e) {} }
   }
   function guardar() { ultGuardar = performance.now(); if (w) w.postMessage({ cmd: 'pesos' }); }
   const rasgos = f => { if (w) w.postMessage({ cmd: 'rasgos', f }); };
@@ -38,6 +38,9 @@ const Mosca = (() => {
     setTimeout(() => { if (pendientes.has(id)) { pendientes.delete(id); res([]); } }, 3000);
   });
   const premio = (id, valor) => { if (w) w.postMessage({ cmd: 'premio', id, valor }); };
+  let fiesta = 0;   /* para la animación del premio */
+  const actuo = k => { if (w) w.postMessage({ cmd: 'actuo', k }); };
+  const premioTruco = (k, valor) => { if (w) { w.postMessage({ cmd: 'premioTruco', k, valor }); if (valor > 0) fiesta = performance.now(); } };
   const tasa = n => (est && est.tasas[n]) || 0;
 
   /* ---------- lo que la mosca "quiere" hacer (lo lee el DJ) ---------- */
@@ -54,13 +57,15 @@ const Mosca = (() => {
       acecho: Math.max(0, Math.min(1, tasa('lplc2') / 10)),       // LPLC2: algo se acerca → riser antes del drop
       dopamina: Math.max(0, Math.min(1, tasa('pam') / 30)),       // PAM: subidón → bocina en el drop
       giro: Math.max(0, Math.min(1, Math.abs(tasa('giroD') - tasa('giroI')) / 25)),   // giro → flanger
-      novedad: Math.max(0, Math.min(1, tasa('kc') / 8))           // células de Kenyon: algo nuevo → stutter
+      novedad: Math.max(0, Math.min(1, tasa('kc') / 8)),          // células de Kenyon: algo nuevo → stutter
+      trucos: est.trucos ? Array.from(est.trucos, v => Math.min(1, v / 160)) : [],   // ganas de cada truco (lo aprendido + el momento)
+      premios: est.premios || 0, felicidad: est.felicidad || 0
     };
   }
 
   /* ---------- dibujo del cerebro ---------- */
   let posiciones = null, tamano = '';
-  const COL = { jo: '#ffd23a', retI: '#5fd3ff', retD: '#5fd3ff', lam: '#7fe0ff', lplc2: '#b6f0ff', gf: '#ff4a4a', orn: '#9cff6a', ln: '#5fbf3a', pn: '#c8ff9a', kc: '#d58bff', mbonA: '#4affb4', mbonE: '#ff7aa8', pam: '#ffb03a', ppl1: '#ff6a3a', epg: '#ffffff', penI: '#a8b4ff', penD: '#a8b4ff', p9: '#4affb4', mdn: '#ff7aa8', acic: '#ffd23a', giroI: '#a8b4ff', giroD: '#a8b4ff' };
+  const COL = { jo: '#ffd23a', retI: '#5fd3ff', retD: '#5fd3ff', lam: '#7fe0ff', lplc2: '#b6f0ff', gf: '#ff4a4a', orn: '#9cff6a', ln: '#5fbf3a', pn: '#c8ff9a', kc: '#d58bff', mbonA: '#4affb4', mbonE: '#ff7aa8', pam: '#ffb03a', ppl1: '#ff6a3a', epg: '#ffffff', penI: '#a8b4ff', penD: '#a8b4ff', trucos: '#ff9628', p9: '#4affb4', mdn: '#ff7aa8', acic: '#ffd23a', giroI: '#a8b4ff', giroD: '#a8b4ff' };
   function caja(W, H) { const BW = Math.min(W * .62, H * 2.3); return { x0: W - BW - W * .01, BW }; }
   function armar(W, H) {
     const { x0, BW } = caja(W, H);
@@ -74,14 +79,15 @@ const Mosca = (() => {
     pon('lam', (k, c) => k < 48 ? arco(.2, .5, .125, Math.PI * .72, Math.PI * 1.28)(k, 48) : arco(.8, .5, .125, -Math.PI * .28, Math.PI * .28)(k - 48, 48), 1.3);
     pon('lplc2', (k) => { const lado = k < 8 ? 0 : 1, j = k % 8; return [lado ? .72 - .02 * (j % 2) : .28 + .02 * (j % 2), .32 + j * .045]; }, 1.8);
     pon('gf', k => [k ? .53 : .47, .82], 2.6);
-    pon('orn', k => { const g = Math.floor(k / 10), lado = g < 6 ? 0 : 1, gg = g % 6, cx = (lado ? .585 : .415) + Math.cos(gg) * .035, cy = .74 + Math.sin(gg) * .06; return nube(cx, cy, .012, .025)(); }, 1.3);
-    pon('ln', k => nube(k < 6 ? .415 : .585, .74, .05, .09)(), 1.2);
-    pon('pn', k => { const lado = k < 18 ? 0 : 1, j = k % 18; return [(lado ? .565 : .435) + (rnd() - .5) * .02, .66 - j * .016]; }, 1.4);
-    pon('kc', k => k < 600 ? nube(.36, .22, .07, .13)() : nube(.64, .22, .07, .13)(), .9);
+    pon('orn', k => { const g = Math.floor(k / 10), lado = g < 8 ? 0 : 1, gg = g % 8, cx = (lado ? .585 : .415) + Math.cos(gg) * .035, cy = .74 + Math.sin(gg) * .06; return nube(cx, cy, .012, .025)(); }, 1.3);
+    pon('ln', k => nube(k < 8 ? .415 : .585, .74, .05, .09)(), 1.2);
+    pon('pn', k => { const lado = k < 24 ? 0 : 1, j = k % 24; return [(lado ? .565 : .435) + (rnd() - .5) * .02, .66 - j * .012]; }, 1.4);
+    pon('kc', k => k < 1000 ? nube(.36, .22, .07, .13)() : nube(.64, .22, .07, .13)(), .9);
     pon('mbonA', k => [.42 + (k % 4) * .012, .4 + Math.floor(k / 4) * .03], 1.9); pon('mbonE', k => [.548 + (k % 4) * .012, .4 + Math.floor(k / 4) * .03], 1.9);
     pon('pam', k => [.455 + k * .01, .49], 1.7); pon('ppl1', k => [.515 + k * .01, .49], 1.7);
     const anillo = (rr, a0, a1) => (k, c) => { const t = a0 + (a1 - a0) * (k + .5) / c; return [.5 + Math.cos(t) * rr, .3 + Math.sin(t) * rr * BW / H]; };
     pon('epg', anillo(.05, 0, Math.PI * 2), 1.9); pon('penI', anillo(.032, 0, Math.PI), 1.4); pon('penD', anillo(.032, Math.PI, Math.PI * 2), 1.4);
+    pon('trucos', k => [.38 + (k >> 2) * .0155 + (k & 1) * .004, .875 + ((k >> 1) & 1) * .012], 1.5);
     pon('p9', k => [.44 + k * .02, .93], 2.4); pon('mdn', k => [.49 + k * .02, .93], 2.4); pon('acic', k => [.54 + k * .02, .93], 2.4);
     pon('giroI', () => [.4, .9], 2); pon('giroD', () => [.6, .9], 2);
     const col = new Array(info.neuronas);
@@ -117,6 +123,8 @@ const Mosca = (() => {
       const a = est.bulto * Math.PI * 2, cx = X(.5), cy = H * .3, rr = BW * .055 * 1.4;
       x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 1.5 * d; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); x.stroke();
     }
+    const fe = performance.now() - fiesta;
+    if (fe < 1400) { const k = 1 - fe / 1400; x.fillStyle = `rgba(255,210,58,${k * .9})`; x.font = `bold ${Math.round(14 * d)}px sans-serif`; x.textAlign = 'center'; x.fillText('✨ ¡Premio! ✨', X(.5), H * (.55 - (1 - k) * .2)); x.strokeStyle = `rgba(255,210,58,${k * .6})`; x.lineWidth = 2 * d; x.beginPath(); x.ellipse(X(.5), H * .5, BW * .21 * (1 + (1 - k) * .15), H * .45 * (1 + (1 - k) * .15), 0, 0, Math.PI * 2); x.stroke(); x.textAlign = 'center'; }
     if (H > 120 * d) {
       x.fillStyle = 'rgba(255,255,255,.5)'; x.font = `${Math.round(8.5 * d)}px sans-serif`;
       const et = (t, px, py) => x.fillText(t, X(px), py * H);
@@ -138,7 +146,7 @@ const Mosca = (() => {
   function premioPunto(k, v) { const g = misGustos(); if (!(k in g)) return; g[k] = Math.max(-2, Math.min(2, g[k] + v * .2)); try { setting('moscaPuntos', g); } catch (e) {} }
 
   return {
-    activar, rasgos, oler, premio, decision, dibujar, guardar, elegirPunto, premioPunto, get gustos() { return Object.assign({}, misGustos()); },
+    activar, rasgos, oler, premio, actuo, premioTruco, decision, dibujar, guardar, elegirPunto, premioPunto, get gustos() { return Object.assign({}, misGustos()); },
     get activa() { return !!w; }, get listo() { return !!info; },
     get info() { return info ? { neuronas: info.neuronas, sinapsis: info.sinapsis } : null; },
     get estado() { return est; }, tasa

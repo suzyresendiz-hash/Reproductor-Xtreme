@@ -87,7 +87,7 @@ SKINS.dj = {
     <div class="dj-logo"><b>XTREME</b><i>DJ</i></div>
     <span class="dj-mbpm" data-djt="master">— BPM</span>
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
-    <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 1,738 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
+    <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
     <span class="grow" data-grab></span>
     <label class="dj-amp" title="Amplificar la mezcla (hasta 300 %, con limitador para que no se sature)"><small>AMPLI</small><input type="range" class="rng" min="50" max="300" step="5" value="100" data-djr="amp" data-def="100" aria-label="Amplificar"><b data-djt="amp">100%</b><i data-djt="lim" title="El limitador está trabajando">LIM</i></label>
     <button class="dj-tg" data-dj="nivelar" title="Iguala el volumen de todas las canciones">NIVELAR</button>
