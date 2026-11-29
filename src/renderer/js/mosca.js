@@ -145,7 +145,13 @@ const Mosca = (() => {
   }
   function premioPunto(k, v) { const g = misGustos(); if (!(k in g)) return; g[k] = Math.max(-2, Math.min(2, g[k] + v * .2)); try { setting('moscaPuntos', g); } catch (e) {} }
 
+  /* estilos de mezcla que le han salido bien (también con premios) */
+  let gEst = null;
+  const gustosEstilo = () => { if (!gEst) gEst = Object.assign({}, setting('moscaEstilos') || {}); return gEst; };
+  function premioEstilo(k, v) { const g = gustosEstilo(); g[k] = Math.max(-1.5, Math.min(1.5, (g[k] || 0) + v * .15)); try { setting('moscaEstilos', g); } catch (e) {} if (w) w.postMessage({ cmd: 'premio', id: '_', valor: v }); if (v > 0) fiesta = performance.now(); }
+
   return {
+    premioEstilo, get gustosEstilo() { return Object.assign({}, gustosEstilo()); },
     activar, rasgos, oler, premio, actuo, premioTruco, decision, dibujar, guardar, elegirPunto, premioPunto, get gustos() { return Object.assign({}, misGustos()); },
     get activa() { return !!w; }, get listo() { return !!info; },
     get info() { return info ? { neuronas: info.neuronas, sinapsis: info.sinapsis } : null; },
