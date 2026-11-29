@@ -20,7 +20,9 @@ const DJ = (() => {
     { id: 'eco', nom: 'Salida con eco', largo: 2 },
     { id: 'loop', nom: 'Loop que se acorta', largo: 8 },
     { id: 'larga', nom: 'Larga y suave', largo: 32 },
-    { id: 'stems', nom: 'Stems cruzados', largo: 16 }
+    { id: 'stems', nom: 'Stems cruzados', largo: 16 },
+    { id: 'golpe', nom: 'Corte seco: entra de golpe', largo: 1 },
+    { id: 'chop', nom: 'Crossfader picado entre las dos', largo: 2 }
   ];
   let amp = null, lim = null, rev = null, revRet = null, sfx = null, ruido = null, arrastre = null, destino = 'auto';
   const lat = () => 2048 / ctx.sampleRate;   /* retraso del plato: lo que sale ahora es la canción de hace ~46 ms */
@@ -360,9 +362,9 @@ const DJ = (() => {
     };
     // 1) los 8 estilos
     for (const s of salidas) for (const en of ents) for (const est of ESTILOS) {
-      if (sinSync && !['eco', 'corte'].includes(est.id)) continue;
-      const largos = est.id === 'eco' ? [2] : est.id === 'corte' ? [4] : [8, 16, 32].filter(x => x >= est.largo / 2 && x <= est.largo * 2);
-      const vozF = f => { let fm = 1 - f, fo = f; if (est.id === 'voz') fo = f < .95 ? 0 : fo; if (est.id === 'stems') fo = f < .75 ? 0 : fo; if (est.id === 'corte' || est.id === 'eco') fo *= .2; return [fm, fo]; };
+      if (sinSync && !['eco', 'corte', 'golpe'].includes(est.id)) continue;
+      const largos = est.id === 'eco' ? [2] : est.id === 'corte' ? [4] : est.id === 'golpe' ? [1] : est.id === 'chop' ? [2, 4] : [8, 16, 32].filter(x => x >= est.largo / 2 && x <= est.largo * 2);
+      const vozF = f => { let fm = 1 - f, fo = f; if (est.id === 'voz') fo = f < .95 ? 0 : fo; if (est.id === 'stems') fo = f < .75 ? 0 : fo; if (['corte', 'eco', 'golpe', 'chop'].includes(est.id)) fo *= .2; return [fm, fo]; };
       for (const L of largos) evaluar(s, en, L, est, vozF);
     }
     // 2) ideas propias: coreografías de stems al azar (voces, baterías, bajos…), lo que le llame la atención
@@ -520,6 +522,22 @@ const DJ = (() => {
         desde(M.fader.gain, 1); set(M.fader.gain, 1, T(L * .75)); ramp(M.fader.gain, 0, tf);
         break;
       }
+      case 'golpe': {
+        // la vieja suena hasta el último tiempo, un silencio de un tiempo… y la nueva entra completa de golpe
+        const tb = 60 / (M.ana.ritmo.bpm * rateDe(M));
+        desde(M.fader.gain, 1); set(M.fader.gain, 1, t0 - tb); set(M.fader.gain, 0, t0 - tb + .004);
+        desde(O.fader.gain, 1);
+        luego(t0 + lat() - .06, () => sonido('impacto', O));
+        break;
+      }
+      case 'chop': {
+        // el crossfader salta entre las dos en octavos, cada vez más a la nueva
+        const tb = 60 / (M.ana.ritmo.bpm * rateDe(M)), n = Math.round(L * 8);
+        desde(O.fader.gain, 0); desde(M.fader.gain, 1); desde(O.eqB.gain, -30); set(O.eqB.gain, 0, tf);
+        for (let k = 0; k < n; k++) { const t = t0 + k * tb / 2, a = k / n, haciaO = (k % 2 === 0) ? Math.random() < .35 + a * .6 : Math.random() < a; set(O.fader.gain, haciaO ? 1 : 0, t); set(M.fader.gain, haciaO ? (a > .7 ? 0 : .15) : 1, t); }
+        set(O.fader.gain, 1, tf); set(M.fader.gain, 0, tf);
+        break;
+      }
       case 'coreo': {
         const co = p.est.coreo, bar = f => T(Math.round(f * L));
         desde(O.fader.gain, 1); desde(M.fader.gain, 1); set(M.fader.gain, 1, tf - .05); ramp(M.fader.gain, 0, tf);
@@ -661,7 +679,7 @@ const DJ = (() => {
   let duo = null;
   const suena = d => !!(d && d.playing && d.len);
   function nivelDe(d) { const x = d.i === 0 ? Math.cos((xfVal + 1) / 4 * Math.PI) : Math.sin((xfVal + 1) / 4 * Math.PI); return Math.min(1, x * 1.414) * d.fader.gain.value; }
-  function uiPon(k, v) { const r = el && el.querySelector(`[data-djr="${k}"]`); if (r) r.value = v; }
+  function uiPon(k, v) { if (el) el.querySelectorAll(`[data-djr="${k}"]`).forEach(r => r.value = v); }
   function fijar(par) { const t = ctx.currentTime, v = par.value; par.cancelScheduledValues(t); par.setValueAtTime(v, t); return t; }
   async function entrarDuo(O, desdeSeg) {
     const M = decks[1 - O.i];
@@ -930,8 +948,46 @@ const DJ = (() => {
     { id: 'wobble', nom: 'Wobble 2 compases', drive: x => x.media && x.energia > .6 ? .45 : 0, hacer: (M, x) => {
       const f = M.lp.frequency, o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 2 / x.tb; og.gain.value = 1400;
       fijar(f); f.setValueAtTime(1700, x.tBar); o.connect(og); og.connect(f); o.start(x.tBar); o.stop(x.tBar + x.barSeg * 2); f.setValueAtTime(22000, x.tBar + x.barSeg * 2); return 2; } },
-    { id: 'mashup', nom: 'Mashup: la voz de la otra canción', drive: x => x.mashup && x.frase && ganas() === 2 ? .65 : 0, hacer: (M, x) => hacerMashup(M, x) }
+    { id: 'mashup', nom: 'Mashup: la voz de la otra canción', drive: x => x.mashup && x.frase && ganas() === 2 ? .65 : 0, hacer: (M, x) => hacerMashup(M, x) },
+    { id: 'rollback', nom: 'Rollback: regresa un compás y vuelve al tiempo', drive: x => x.frase ? .45 : x.dropIn === 0 ? .4 : 0, hacer: (M, x) => {
+      const r = x.r, sr = M.sr, F = t => Math.round(t * ctx.sampleRate), tA = x.tP - 2 * x.tb;
+      if (tA < ctx.currentTime + .05) return 0;
+      const sA = r.b0 + (x.prox - 1) * r.barra + 2 * r.per;   /* a la mitad del último compás… */
+      M.nodo.port.postMessage({ cmd: 'seek', pos: Math.round((sA - r.barra) * sr), at: F(tA) });   /* …brinca un compás atrás */
+      M.nodo.port.postMessage({ cmd: 'seek', pos: Math.round((r.b0 + x.prox * r.barra) * sr), at: F(x.tP) });   /* y cae justo en el compás */
+      luego(tA + lat() - .02, () => sonido('rebobinar', M)); return 1; } },
+    { id: 'golpe', nom: 'Corte seco y entra de golpe', drive: x => x.dropIn === 0 ? .75 : x.frase ? .3 : 0, hacer: (M, x) => {
+      const g = M.gate.gain; fijar(g); g.setValueAtTime(1, x.tBar - x.tb); g.setValueAtTime(0, x.tBar - x.tb + .004); g.setValueAtTime(1, x.tBar);
+      luego(x.tBar - .06, () => sonido('impacto', M)); return 1; } },
+    { id: 'slider', nom: 'Juega con el crossfader', drive: x => x.media && x.energia > .5 ? .4 : 0, hacer: (M, x) => {
+      const xg = M.xf.gain, base = xg.value; fijar(xg); let t = x.tBar; const pat = [1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0];
+      for (let b = 0; b < 2; b++) for (let k = 0; k < 8; k++) { xg.setValueAtTime(pat[(b * 8 + k) % pat.length] ? base : .03, t); t += x.tb / 2; }
+      xg.setValueAtTime(base, t); animXf = { d: M.i, t0: x.tBar, tf: t }; luego(t + .05, () => { animXf = null; aplicarCrossfader(); }); return 2; } },
+    { id: 'eqkill', nom: 'Quita los graves al ritmo', drive: x => x.media && x.energia > .55 ? .45 : 0, hacer: (M, x) => {
+      const p = M.eqB.gain, v0 = p.value; fijar(p); let t = x.tBar;
+      for (let k = 0; k < 8; k++) { p.setValueAtTime(k % 2 ? -30 : v0, t); t += x.tb; }
+      p.setValueAtTime(v0, t); return 2; } },
+    { id: 'eqbaile', nom: 'Baila con graves, medios y agudos', drive: x => x.media ? .35 : 0, hacer: (M, x) => {
+      const B = M.eqB.gain, Md = M.eqM.gain, A = M.eqA.gain, tf = x.tBar + x.barSeg * 4; [B, Md, A].forEach(fijar);
+      B.setValueAtTime(0, x.tBar); B.linearRampToValueAtTime(-24, x.tBar + x.barSeg); B.linearRampToValueAtTime(0, x.tBar + x.barSeg * 2);
+      Md.setValueAtTime(0, x.tBar + x.barSeg); Md.linearRampToValueAtTime(-18, x.tBar + x.barSeg * 2); Md.linearRampToValueAtTime(4, x.tBar + x.barSeg * 3); Md.linearRampToValueAtTime(0, tf);
+      A.setValueAtTime(0, x.tBar + x.barSeg * 2); A.linearRampToValueAtTime(8, x.tBar + x.barSeg * 3); A.linearRampToValueAtTime(-20, x.tBar + x.barSeg * 3.5); A.linearRampToValueAtTime(0, tf); return 4; } },
+    { id: 'vozchop', nom: 'Corta la voz en pedacitos', drive: x => x.voz > .45 && x.media ? .55 : 0, hacer: (M, x) => {
+      const p = M.P.get('gV'), v0 = M.stems.V; fijar(p); let t = x.tP;
+      for (let k = 0; k < 8; k++) { p.setValueAtTime(v0, t); p.setValueAtTime(k % 3 === 2 ? v0 : 0, t + x.tb * .25); t += x.tb / 2; }
+      p.setValueAtTime(v0, t); return 1; } },
+    { id: 'redoble', nom: 'Redoble de batería hacia la frase', drive: x => x.frase ? .45 : x.dropIn === 0 ? .55 : 0, hacer: (M, x) => {
+      const D = M.P.get('gD'), O = M.P.get('gO'), V = M.P.get('gV'), t0 = x.tP - x.barSeg; if (t0 < ctx.currentTime + .05) return 0;
+      [D, O, V].forEach(fijar); O.setValueAtTime(M.stems.O, t0); O.linearRampToValueAtTime(0, t0 + x.barSeg * .5); V.setValueAtTime(M.stems.V, t0); V.linearRampToValueAtTime(.2, t0 + x.barSeg * .5);
+      let t = t0; for (const div of [2, 2, 4, 4]) { for (let k = 0; k < div; k++) { D.setValueAtTime(M.stems.D, t); D.setValueAtTime(.05, t + x.tb / div * .5); t += x.tb / div; } }
+      D.setValueAtTime(M.stems.D, x.tP); O.setValueAtTime(M.stems.O, x.tP); V.setValueAtTime(M.stems.V, x.tP); return 1; } },
+    { id: 'improvisa', nom: 'Improvisa', drive: x => x.media ? .3 + (ganas() === 2 ? .2 : 0) : 0, hacer: (M, x) => {
+      const ops = ['eqkill', 'vozchop', 'slider', 'eco', 'roll', 'filtro', 'bateria', 'golpe'].map(id => TRUCOS.find(t => t.id === id)).filter(T => T && T.drive(x) > 0 || ['eco', 'filtro'].includes(T.id));
+      const elegidos = []; while (elegidos.length < 2 && ops.length) elegidos.push(ops.splice(Math.floor(Math.random() * ops.length), 1)[0]);
+      let dur = 1; elegidos.forEach((T, j) => { const xx = j ? Object.assign({}, x, { tP: x.tP + x.barSeg * 2, tBar: x.tBar + x.barSeg * 2, prox: x.prox + 2 }) : x; dur = Math.max(dur, (j ? 2 : 0) + (T.hacer(M, xx) || 1)); });
+      improvisado = elegidos.map(T => T.nom.toLowerCase()).join(' + '); return dur; } }
   ];
+  let animXf = null, improvisado = '';
   function hacerMashup(M, x) {
     const O = decks[1 - M.i], Or = O.ana.ritmo, vz = O.ana.mascaras.vozBar;
     let kv = 0; for (let k = 0; k < vz.length; k++) if (vz[k] > vz[kv]) kv = k; kv = Math.max(0, kv - (kv % 4));
@@ -968,7 +1024,7 @@ const DJ = (() => {
     Mosca.actuo(best);
     evaluaciones.push({ k: best, deck: M.i, tIni: ctx.currentTime, tFin: x.tBar + dur * x.barSeg + .4, dv: T.drive(x) });
     fxCool = x.prox + Math.max(dur, [16, 8, 4][g]);
-    registrar(T.nom);
+    registrar(T.id === 'improvisa' && improvisado ? 'Improvisa: ' + improvisado : T.nom);
   }
   /* ¿le salió? premio (o no) cuando termina el truco */
   function calificar() {
@@ -1021,6 +1077,7 @@ const DJ = (() => {
     raiz.querySelectorAll('[data-djr]').forEach(r => r.addEventListener('dblclick', () => { r.value = r.dataset.def || 0; rango(r.dataset.djr, +r.value, r); }));
     raiz.querySelectorAll('canvas.dj-ovw').forEach(cv => cv.addEventListener('click', e => { const d = decks[+cv.dataset.d]; if (!d || !d.len) return; const b = cv.getBoundingClientRect(), sC = (e.clientX - b.left) / b.width * d.len / d.sr; buscarFrase(d, sC); }));
     { const a = raiz.querySelector('[data-djr=amp]'); if (a) a.value = setting('djAmp') || 100; }
+    aplicarLayout();
     /* arrastrar la onda de arriba: elige dónde empieza (plato quieto) o scratch (plato sonando) */
     raiz.querySelectorAll('canvas.dj-zoom').forEach(cv => {
       cv.addEventListener('pointerdown', e => {
@@ -1067,6 +1124,7 @@ const DJ = (() => {
       case 'golpe': { const t = deckFx(); if (!fxGolpe(t, n)) toast('Ese plato tiene que estar sonando'); break; }
       case 'sfx': sonido(n, deckFx() && deckFx().playing ? deckFx() : decks[master]); break;
       case 'dest': destino = n; break;
+      case 'lay': setting('djLayout', +n); aplicarLayout(); break;
       case 'punto': setting('djPunto', n); toast('La mezcla será ' + PUNTO_N[n] + (n === 'mosca' && !moscaOn() ? ' (prende el Modo Mosca)' : '')); break;
       case 'ganas': setting('djGanas', +n); break;
       case 'preescucha': { const on = setting('djPreescucha') === false; setting('djPreescucha', on); if (!on) decks.forEach(x => x.escucha && pararEscucha(x)); toast(on ? '🎧 La mosca escuchará la siguiente en silencio antes de meterla' : 'Pre-escucha apagada'); break; }
@@ -1080,7 +1138,7 @@ const DJ = (() => {
     if (q !== 'amp') tocoUsuario(d ? d.i : null, q);
     /* lo que tocas manda: se borra lo que la mosca había programado en ese control */
     if (d) { const par = { vol: [d.fader.gain], b: [d.eqB.gain], m: [d.eqM.gain], a: [d.eqA.gain], filt: [d.lp.frequency, d.hp.frequency], pitch: [d.P.get('rate')] }[q]; if (par) par.forEach(fijar); if (q === 'pitch' && duo && duo.o === d.i) duo.bloqueo = false; if (duo && duo.o === d.i) duo.tocado.add(q); }
-    if (q === 'xf') { xfVal = v / 100; aplicarCrossfader(); }
+    if (q === 'xf') { xfVal = v / 100; aplicarCrossfader(); uiPon('xf', v); }
     else if (q === 'amp') { setting('djAmp', v); amp.gain.setTargetAtTime(v / 100, t, .05); }
     else if (q === 'vol') d.fader.gain.setTargetAtTime(v / 100, t, .02);
     else if (q === 'b' || q === 'm' || q === 'a') (q === 'b' ? d.eqB : q === 'm' ? d.eqM : d.eqA).gain.setTargetAtTime(v < 0 ? v * .3 : v * .12, t, .02);
@@ -1100,6 +1158,19 @@ const DJ = (() => {
     const p = el && el.querySelector(`[data-djr="pitch:${d.i}"]`); if (p) p.value = Math.round((rel - 1) * 1000);
     toast('Plato ' + 'AB'[d.i] + ' cuadrado a ' + (o.ana.ritmo.bpm * rateDe(o)).toFixed(1) + ' BPM');
   }
+  /* los sliders se mueven solos cuando la mosca (o una mezcla) los usa */
+  function moverSliders() {
+    const act = document.activeElement, pon = (k, v) => el.querySelectorAll(`[data-djr="${k}"]`).forEach(r => { if (r !== act && Math.abs(+r.value - v) > 1.5) r.value = Math.round(v); });
+    decks.forEach(d => {
+      const eq = g => g < 0 ? g / .3 : g / .12;
+      pon(`b:${d.i}`, eq(d.eqB.gain.value)); pon(`m:${d.i}`, eq(d.eqM.gain.value)); pon(`a:${d.i}`, eq(d.eqA.gain.value));
+      pon(`vol:${d.i}`, d.fader.gain.value * 100);
+      const hp = d.hp.frequency.value, lp = d.lp.frequency.value;
+      pon(`filt:${d.i}`, hp > 12 ? Math.log(hp / 10) / Math.log(250) * 100 : lp < 21000 ? -Math.log(lp / 22000) / Math.log(200 / 22000) * 100 : 0);
+    });
+    if (animXf) { const d = decks[animXf.d], v = d.xf.gain.value > .5 ? (d.i ? 100 : -100) : 0; pon('xf', v); } else pon('xf', xfVal * 100);
+  }
+  function aplicarLayout() { if (!el) return; const dj = el.matches && el.matches('.dj') ? el : el.querySelector('.dj'); if (dj) dj.dataset.lay = String(setting('djLayout') || 1); syncBotones(); }
   function syncBotones() {
     if (!el) return;
     el.querySelectorAll('[data-dj=auto]').forEach(b => b.setAttribute('aria-pressed', String(auto)));
@@ -1109,6 +1180,7 @@ const DJ = (() => {
     el.querySelectorAll('[data-dj^="dest:"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dj.slice(5) === destino)));
     el.querySelectorAll('[data-dj^="punto:"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dj.slice(6) === (setting('djPunto') || 'final'))));
     el.querySelectorAll('[data-dj^="ganas:"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.dj.slice(6) === ganas())));
+    el.querySelectorAll('[data-dj^="lay:"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.dj.slice(4) === (setting('djLayout') || 1))));
     el.querySelectorAll('[data-dj=nivelar]').forEach(b => b.setAttribute('aria-pressed', String(setting('djNivelar') !== false)));
     el.querySelectorAll('[data-dj=preescucha]').forEach(b => b.setAttribute('aria-pressed', String(setting('djPreescucha') !== false)));
     decks.forEach(d => { for (const k of ['V', 'D', 'B', 'O']) { const b = el.querySelector(`[data-dj="stem:${d.i}:${k}"]`); if (b) b.setAttribute('aria-pressed', String(!!d.stems[k])); } });
@@ -1178,6 +1250,7 @@ const DJ = (() => {
     decks.forEach(d => {
       const L = 'AB'[d.i], a = d.ana, r = a && a.ritmo, rate = rateDe(d);
       ondaZoom($q(`.dj-zoom[data-d="${d.i}"]`), d); vista($q(`.dj-ovw[data-d="${d.i}"]`), d);
+      txt(`[data-djt="mt:${d.i}"]`, d.pista ? d.pista.title : '—'); txt(`[data-djt="mb:${d.i}"]`, r ? (r.bpm * rate).toFixed(1) + ' · ' + (a.tono ? a.tono.camelot : '') : '');
       txt(`[data-djt="tit:${d.i}"]`, d.pista ? d.pista.title : 'Plato ' + L + ' — carga una canción');
       txt(`[data-djt="art:${d.i}"]`, d.pista ? d.pista.artist || '' : '');
       txt(`[data-djt="bpm:${d.i}"]`, r ? (r.bpm * rate).toFixed(1) : '—');
@@ -1188,7 +1261,7 @@ const DJ = (() => {
       const est = !d.pista ? '' : d.cargando ? 'Cargando…' : a && a.error ? 'Error al analizar' : !a ? '' : a.prog < .2 ? 'Midiendo el ritmo…' : a.prog < 1 ? 'Separando stems ' + Math.round(a.prog * 100) + '%' : d === decks[master] ? (d.playing ? 'AL AIRE' : 'En pausa') : duo && duo.o === d.i ? 'EN DÚO' : (plan ? 'Entrando…' : d.escucha ? '🎧 Escuchando en silencio' : d.playing ? 'Sonando' : d.ensayo ? 'Ensayada ✓' : 'Lista para entrar');
       txt(`[data-djt="est:${d.i}"]`, est);
       const deck = $q(`.dj-deck[data-d="${d.i}"]`); if (deck) { deck.classList.toggle('aire', d === decks[master] && d.playing); deck.classList.toggle('sonando', d.playing); }
-      const pb = $q(`[data-dj="play:${d.i}"]`); if (pb && pb.classList.contains('on') !== d.playing) { pb.classList.toggle('on', d.playing); const u = pb.querySelector('use'); if (u) u.setAttribute('href', d.playing ? '#i-pause' : '#i-play'); }
+      el.querySelectorAll(`[data-dj="play:${d.i}"]`).forEach(pb => { if (pb.classList.contains('on') !== d.playing) { pb.classList.toggle('on', d.playing); const u = pb.querySelector('use'); if (u) u.setAttribute('href', d.playing ? '#i-pause' : '#i-play'); } });
       // fase: 4 focos, se enciende el tiempo del compás
       const c = compasDe(d), focos = el.querySelectorAll(`.dj-fase[data-d="${d.i}"] i`);
       focos.forEach((f, k) => f.classList.toggle('on', !!(c && d.playing && ((c.beat - (r ? r.off : 0)) % 4 + 4) % 4 === k)));
@@ -1208,11 +1281,13 @@ const DJ = (() => {
     else if (auto && M.playing && O.pista) info = `Preparando «${O.pista.title}»…`;
     else if (!M.pista) info = 'Pulsa ▶ para empezar con tu música';
     else info = auto ? 'DJ automático' : 'Modo manual';
-    txt('[data-djt=info]', info);
+    txt('[data-djt=info]', info); txt('[data-djt=infoG]', info);
+    txt('[data-djt=moscaG]', moscaOn() && historialMosca.length ? '🪰 Hizo: ' + historialMosca.join(' · ') : '');
     { const v = setting('djAmp') || 100, red = lim ? -lim.reduction : 0; txt('[data-djt=amp]', v + '%'); const li = $q('[data-djt=lim]'); if (li) li.classList.toggle('on', red > 1); }
     txt('[data-djt=mosca4]', moscaOn() && historialMosca.length ? 'Hizo: ' + historialMosca.join(' · ') : '');
     txt('[data-djt=master]', M.ana && M.ana.ritmo ? (M.ana.ritmo.bpm * rateDe(M)).toFixed(1) + ' BPM' : '— BPM');
     if ((++cuadros % 12) === 0) syncBotones();
+    if ((cuadros % 3) === 0) moverSliders();
     // mosca
     const mc = $q('.dj-mosca canvas'); if (mc) Mosca.dibujar(mc);
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
@@ -1281,6 +1356,7 @@ const DJ = (() => {
     get activo() { return activo; }, get sonando() { return !!(decks.length && decks.some(d => d.playing)); },
     _debug: () => ({ master, duo: duo && { o: duo.o, est: duo.est.id, bloqueo: duo.bloqueo, rel: duo.rel }, plan: plan && { est: plan.est.id, L: plan.L, t0: plan.t0, now: ctx.currentTime, rateO: plan.rateO }, decks: decks.map(d => ({ pista: d.pista && d.pista.title, playing: d.playing, pos: d.len ? seg(d).toFixed(2) : 0, rate: rateDe(d), bpm: d.ana && d.ana.ritmo && d.ana.ritmo.bpm, key: d.ana && d.ana.tono && d.ana.tono.camelot, prog: d.ana && d.ana.prog, masks: !!(d.ana && d.ana.mascaras), compas: compasDe(d) })), mosca: Mosca.decision(), aviso }),
     _forzar: id => mezclarYa(ESTILOS.find(e => e.id === id)),
+    _truco: id => { const M = decks[master], x = contexto(M), T = TRUCOS.find(t => t.id === id); if (!x || !T) return 'no'; const r = T.hacer(M, x); registrar(T.id === 'improvisa' ? 'Improvisa: ' + improvisado : T.nom); return r; },
     _coreo: () => { const co = { V: [.75, 1], D: [0, .5], O: [.5, .75], B: [.5, .5] }; return mezclarYa({ id: 'coreo', largo: 8, coreo: co, nom: nombreCoreo(co) }); },
     _nivel: () => { if (!anM) return 0; const b = new Float32Array(anM.fftSize); anM.getFloatTimeDomainData(b); let s = 0; for (const v of b) s += v * v; return Math.sqrt(s / b.length); },
     _decks: () => decks, _ctx: () => ctx

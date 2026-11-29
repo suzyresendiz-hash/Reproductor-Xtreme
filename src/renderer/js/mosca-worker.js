@@ -27,7 +27,7 @@ const GRUPOS = [
   ['jo', 64, 10], ['retI', 48, 8], ['retD', 48, 8], ['lam', 96, 6], ['lplc2', 16, 12], ['gf', 2, 6],
   ['orn', 160, 12], ['ln', 16, 10], ['pn', 48, 12], ['kc', 2000, 10], ['mbonA', 8, 25], ['mbonE', 8, 25],
   ['pam', 4, 15], ['ppl1', 4, 15], ['epg', 32, 20], ['penI', 16, 15], ['penD', 16, 15],
-  ['trucos', 64, 15], ['p9', 2, 20], ['mdn', 2, 20], ['acic', 2, 20], ['giroI', 1, 20], ['giroD', 1, 20]
+  ['trucos', 96, 15], ['p9', 2, 20], ['mdn', 2, 20], ['acic', 2, 20], ['giroI', 1, 20], ['giroD', 1, 20]
 ];
 const G = {}; let NT = 0;
 for (const [n, c, tau] of GRUPOS) { G[n] = { a: NT, n: c, tau }; NT += c; }
@@ -52,9 +52,9 @@ for (let k = 0; k < NKC; k++) for (let j = 0; j < 6; j++) con(G.pn.a + Math.floo
 // KC → MBON: sinapsis que aprenden (aparte, en una matriz)
 const KM = 3.2, NM = 16, W = new Float32Array(NKC * NM); for (let i = 0; i < W.length; i++) W[i] = .03 + rnd() * .04;
 /* KC → trucos: lo que la mosca aprende de "en este momento de la música, este truco salió bien" */
-const NTR = 16, KT = 2.2, WT = new Float32Array(NKC * NTR); for (let i = 0; i < WT.length; i++) WT[i] = .01 + rnd() * .02;
+const NTR = 24, KT = 2.2, WT = new Float32Array(NKC * NTR); for (let i = 0; i < WT.length; i++) WT[i] = .01 + rnd() * .02;
 // trucos: cada uno es un grupo de 4 neuronas que se excitan entre sí y apagan a los demás (gana uno)
-for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) { if (a === b) continue; con(G.trucos.a + a, G.trucos.a + b, (a >> 2) === (b >> 2) ? .2 : -.09); }
+for (let a = 0; a < 96; a++) for (let b = 0; b < 96; b++) { if (a === b) continue; con(G.trucos.a + a, G.trucos.a + b, (a >> 2) === (b >> 2) ? .2 : -.09); }
 // MBON → descendentes; dopamina con un poco de retroalimentación de las MBON
 todos('mbonA', 'p9', .45); todos('mbonE', 'mdn', .32); todos('mbonA', 'pam', .08); todos('mbonE', 'ppl1', .08);
 todos('mbonA', 'mdn', -.3); todos('mbonE', 'p9', -.3);
@@ -77,7 +77,7 @@ const SINAPSIS = tot + NKC * (NM + NTR);
 // umbrales y "ganas" de base
 for (let i = G.lplc2.a; i < G.lplc2.a + 16; i++) bias[i] = -.6;
 for (let i = G.kc.a; i < G.kc.a + NKC; i++) bias[i] = -.35;
-for (let i = G.trucos.a; i < G.trucos.a + 64; i++) bias[i] = -.15;
+for (let i = G.trucos.a; i < G.trucos.a + 96; i++) bias[i] = -.15;
 for (let i = G.gf.a; i < G.gf.a + 2; i++) bias[i] = -2.3;
 for (let i = G.retI.a; i < G.retD.a + 48; i++) bias[i] = .25;
 for (let i = G.epg.a; i < G.epg.a + 32; i++) bias[i] = .45;
@@ -136,7 +136,7 @@ function paso() {
 }
 
 /* ---------- oler canciones candidatas (sólo la vía olfativa, aparte del cerebro vivo) ---------- */
-const ultimos = new Map(), elig = []; let premios = 0, felicidad = 0; const trEma = new Float32Array(16);
+const ultimos = new Map(), elig = []; let premios = 0, felicidad = 0; const trEma = new Float32Array(24);
 function oler(olor) {
   const [o0] = rango('orn'), [p0, p1] = rango('pn'), [l0, l1] = rango('ln'), kc0 = G.kc.a;
   const vv = new Float32Array(NT), II = new Float32Array(NT), rf = new Uint8Array(NT), kcN = new Uint16Array(NKC), mb = new Float32Array(NM);
@@ -209,6 +209,7 @@ self.onmessage = e => {
   else if (m.cmd === 'cargarPesos' && m.q) {
     const q = m.q, viejo = 1200 * NM;   /* lo aprendido en la versión de 1200 KC pasa a las primeras 1200 */
     if (q.length === viejo) { for (let i = 0; i < viejo; i++) W[i] = Math.max(.005, q[i] / 255 * .2); }
+    else if (q.length === W.length + NKC * 16) { /* de 16 a 24 trucos: lo aprendido de los 16 se conserva */ for (let i = 0; i < W.length; i++) W[i] = Math.max(.005, q[i] / 255 * .2); for (let k = 0; k < NKC; k++) for (let t = 0; t < 16; t++) WT[k * NTR + t] = Math.max(.002, q[W.length + k * 16 + t] / 255 * .25); }
     else if (q.length === W.length + WT.length) { for (let i = 0; i < W.length; i++) W[i] = Math.max(.005, q[i] / 255 * .2); for (let i = 0; i < WT.length; i++) WT[i] = Math.max(.002, q[W.length + i] / 255 * .25); }
     if (m.premios != null) premios = m.premios; if (m.felicidad != null) felicidad = m.felicidad;
   }

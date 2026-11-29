@@ -67,6 +67,7 @@ const DJ_DECK = i => `
     <button data-dj="cargar:${i}" title="Cargar aquí la canción elegida en la lista">CARGAR</button>
   </div>
   <label class="dj-pitch"><small>PITCH</small><input type="range" class="rng" min="-80" max="80" value="0" data-djr="pitch:${i}" data-def="0" aria-label="Velocidad del plato ${'AB'[i]}"></label>
+  <div class="dj-dvis">${SCR('dj-scr', 'data-solo2d data-over="no"')}</div>
 </div>`;
 const DJ_CANAL = i => `
 <div class="dj-canal" data-d="${i}">
@@ -86,6 +87,7 @@ SKINS.dj = {
   <header class="dj-top" data-grab>
     <div class="dj-logo"><b>XTREME</b><i>DJ</i></div>
     <span class="dj-mbpm" data-djt="master">— BPM</span>
+    <span class="dj-lay" title="Dónde va el visualizador">${[1, 2, 3, 4].map(n => `<button data-dj="lay:${n}" title="${['Normal: abajo, junto a la mosca', 'En los huecos de los platos', 'De fondo, detrás de platos y mezclador', 'Pantalla grande: sólo las pistas, controles y efectos'][n - 1]}">${n}</button>`).join('')}</span>
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
     <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
     <span class="grow" data-grab></span>
@@ -95,7 +97,11 @@ SKINS.dj = {
     ${B('min', 'minus', 'dj-cap', 'Minimizar')}${B('mini', 'mini', 'dj-cap', 'Miniatura')}${B('close', 'x', 'dj-cap x', 'Cerrar')}
   </header>
   <div class="dj-ondas"><canvas class="dj-zoom" data-d="0"></canvas><canvas class="dj-zoom" data-d="1"></canvas></div>
-  <div class="dj-mesa">
+  <div class="dj-mini">
+    ${[0, 1].map(i => `<div class="dj-mdeck" data-d="${i}"><span class="dj-L">${'AB'[i]}</span><button class="dj-play" data-dj="play:${i}">${ic('play')}</button><button data-dj="cue:${i}">CUE</button><button data-dj="sync:${i}">SYNC</button><b data-djt="mt:${i}"></b><i data-djt="mb:${i}"></i></div>`).join('<div class="dj-mxf"><span>A</span><input type="range" class="rng" min="-100" max="100" value="0" data-djr="xf" data-def="0" aria-label="Crossfader"><span>B</span><button class="dj-ya" data-dj="ya">MEZCLAR YA</button></div>')}
+  </div>
+  <div class="dj-grande">${SCR('dj-scr', 'data-over="no"')}<div class="dj-gtx"><b data-djt="infoG"></b><span data-djt="moscaG"></span></div></div>
+  <div class="dj-mesa"><div class="dj-fondo">${SCR('dj-scr', 'data-solo2d data-over="no"')}</div>
     ${DJ_DECK(0)}
     <div class="dj-mix">
       <div class="dj-canales">${DJ_CANAL(0)}${DJ_CANAL(1)}</div>

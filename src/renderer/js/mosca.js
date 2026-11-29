@@ -87,7 +87,7 @@ const Mosca = (() => {
     pon('pam', k => [.455 + k * .01, .49], 1.7); pon('ppl1', k => [.515 + k * .01, .49], 1.7);
     const anillo = (rr, a0, a1) => (k, c) => { const t = a0 + (a1 - a0) * (k + .5) / c; return [.5 + Math.cos(t) * rr, .3 + Math.sin(t) * rr * BW / H]; };
     pon('epg', anillo(.05, 0, Math.PI * 2), 1.9); pon('penI', anillo(.032, 0, Math.PI), 1.4); pon('penD', anillo(.032, Math.PI, Math.PI * 2), 1.4);
-    pon('trucos', k => [.38 + (k >> 2) * .0155 + (k & 1) * .004, .875 + ((k >> 1) & 1) * .012], 1.5);
+    pon('trucos', k => [.36 + (k >> 2) * .0122 + (k & 1) * .004, .875 + ((k >> 1) & 1) * .012], 1.4);
     pon('p9', k => [.44 + k * .02, .93], 2.4); pon('mdn', k => [.49 + k * .02, .93], 2.4); pon('acic', k => [.54 + k * .02, .93], 2.4);
     pon('giroI', () => [.4, .9], 2); pon('giroD', () => [.6, .9], 2);
     const col = new Array(info.neuronas);
