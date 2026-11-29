@@ -147,7 +147,7 @@ const Mosca = (() => {
 
   /* estilos de mezcla que le han salido bien (también con premios) */
   let gEst = null;
-  const gustosEstilo = () => { if (!gEst) gEst = Object.assign({}, setting('moscaEstilos') || {}); return gEst; };
+  const gustosEstilo = () => { if (!gEst) gEst = Object.assign({ extender: .45 }, setting('moscaEstilos') || {}); return gEst; };   /* extender: se lo enseñamos con un buen gusto inicial */
   function premioEstilo(k, v) { const g = gustosEstilo(); g[k] = Math.max(-1.5, Math.min(1.5, (g[k] || 0) + v * .15)); try { setting('moscaEstilos', g); } catch (e) {} if (w) w.postMessage({ cmd: 'premio', id: '_', valor: v }); if (v > 0) fiesta = performance.now(); }
 
   return {
