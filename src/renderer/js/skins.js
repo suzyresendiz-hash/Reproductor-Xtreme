@@ -67,7 +67,7 @@ const DJ_DECK = i => `
     <button data-dj="cargar:${i}" title="Cargar aquí la canción elegida en la lista">CARGAR</button>
   </div>
   <label class="dj-pitch"><small>PITCH</small><input type="range" class="rng" min="-80" max="80" value="0" data-djr="pitch:${i}" data-def="0" aria-label="Velocidad del plato ${'AB'[i]}"></label>
-  <div class="dj-dvis">${SCR('dj-scr', 'data-solo2d data-over="no"')}</div>
+  <div class="dj-dvis">${SCR('dj-scr', 'data-over="no"')}</div>
 </div>`;
 const DJ_CANAL = i => `
 <div class="dj-canal" data-d="${i}">
@@ -100,8 +100,8 @@ SKINS.dj = {
   <div class="dj-mini">
     ${[0, 1].map(i => `<div class="dj-mdeck" data-d="${i}"><span class="dj-L">${'AB'[i]}</span><button class="dj-play" data-dj="play:${i}">${ic('play')}</button><button data-dj="cue:${i}">CUE</button><button data-dj="sync:${i}">SYNC</button><b data-djt="mt:${i}"></b><i data-djt="mb:${i}"></i></div>`).join('<div class="dj-mxf"><span>A</span><input type="range" class="rng" min="-100" max="100" value="0" data-djr="xf" data-def="0" aria-label="Crossfader"><span>B</span><button class="dj-ya" data-dj="ya">MEZCLAR YA</button></div>')}
   </div>
-  <div class="dj-grande">${SCR('dj-scr', 'data-over="no"')}<div class="dj-gtx"><b data-djt="infoG"></b><span data-djt="moscaG"></span></div></div>
-  <div class="dj-mesa"><div class="dj-fondo">${SCR('dj-scr', 'data-solo2d data-over="no"')}</div>
+  <div class="dj-grande">${SCR('dj-scr', 'data-over="no"')}<canvas class="dj-gmosca" aria-hidden="true"></canvas><div class="dj-gtx"><b data-djt="infoG"></b><span data-djt="moscaG"></span></div></div>
+  <div class="dj-mesa"><div class="dj-fondo">${SCR('dj-scr', 'data-over="no"')}</div>
     ${DJ_DECK(0)}
     <div class="dj-mix">
       <div class="dj-canales">${DJ_CANAL(0)}${DJ_CANAL(1)}</div>
@@ -126,11 +126,11 @@ SKINS.dj = {
     </div>
   </div>
   <div class="dj-bajo">
-    <div class="dj-visu">${SCR('dj-scr', 'data-solo2d data-over="no" data-vis-type="espectro"')}</div>
+    <div class="dj-visu">${SCR('dj-scr', 'data-over="no"')}</div>
     <div class="dj-mosca"><canvas></canvas><div class="dj-mtx"><b data-djt="mosca1"></b><span data-djt="mosca2"></span><span data-djt="mosca3"></span><em data-djt="mosca4"></em></div><span class="dj-seg ganas" title="Qué tanto se avienta la mosca con los efectos"><button data-dj="ganas:0">TRANQUILA</button><button data-dj="ganas:1">NORMAL</button><button data-dj="ganas:2">FIESTERA</button></span></div>
   </div>
   <footer class="dj-pie">
-    ${T('go:list', 'BIBLIOTECA', 'dj-tab', 'Tu música')}${T('go:eq', 'ECUALIZADOR', 'dj-tab', 'Ecualizador general')}${T('go:opt', 'OPCIONES', 'dj-tab', 'Opciones')}
+    ${T('go:list', 'BIBLIOTECA', 'dj-tab', 'Tu música')}${T('refrescar', '⟳ ACTUALIZAR', 'dj-tab', 'Buscar canciones nuevas en tus carpetas')}${T('go:eq', 'ECUALIZADOR', 'dj-tab', 'Ecualizador general')}${T('go:opt', 'OPCIONES', 'dj-tab', 'Opciones')}
     <span class="grow"></span>
     ${B('open', 'eject', 'dj-sb', 'Abrir archivos')}${B('play', 'play', 'dj-sb big', 'Tocar / pausar')}${B('next', 'next', 'dj-sb', 'Mezclar a la siguiente')}
     <input type="range" class="rng dj-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen">

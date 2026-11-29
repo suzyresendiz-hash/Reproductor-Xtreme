@@ -1289,7 +1289,7 @@ const DJ = (() => {
     if ((++cuadros % 12) === 0) syncBotones();
     if ((cuadros % 3) === 0) moverSliders();
     // mosca
-    const mc = $q('.dj-mosca canvas'); if (mc) Mosca.dibujar(mc);
+    { const grande = (setting('djLayout') || 1) === 4, mc = grande ? $q('.dj-gmosca') : $q('.dj-mosca canvas'); if (mc && (!grande || moscaOn())) Mosca.dibujar(mc); }   /* en pantalla grande la mosca acompaña, transparente */
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
     txt('[data-djt=mosca1]', !moscaOn() ? 'Préndela con el botón 🪰 MODO MOSCA' : !inf ? 'Despertando…' : `${inf.neuronas.toLocaleString('es-MX')} neuronas · ${inf.sinapsis.toLocaleString('es-MX')} sinapsis · ${es ? Math.round(es.pasosS) : 0} pasos/s`);
     { let top = -1, tv = 0; if (dd && dd.trucos) dd.trucos.forEach((v, k) => { if (v > tv) { tv = v; top = k; } }); txt('[data-djt=mosca2]', moscaOn() && dd ? `🏆 ${dd.premios} premios · Felicidad ${Math.round(Math.max(0, dd.felicidad) * 100)}% · Avanzar ${Math.round(dd.avanzar * 100)}%${top >= 0 && tv > .2 ? ' · Quiere: ' + TRUCOS[top].nom.toLowerCase() : ''}` : ''); }

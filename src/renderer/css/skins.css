@@ -1655,3 +1655,8 @@ button svg{pointer-events:none}
 .dj-grande .dj-scr{position:absolute;inset:0}
 .dj-gtx{position:absolute;left:10px;top:8px;right:10px;display:flex;flex-direction:column;gap:2px;pointer-events:none;font:11px Consolas,monospace;text-shadow:0 1px 3px #000}
 .dj-gtx b{color:#4affb4;font-weight:700}.dj-gtx span{color:#ffd23a}
+.girando svg{animation:giraRef .8s linear infinite}@keyframes giraRef{to{transform:rotate(360deg)}}
+.dj-top{gap:7px}.dj-mbpm{white-space:nowrap;flex:none;min-width:84px}.dj-amp input{width:80px}.dj-tg{padding:0 8px}.dj-top .dj-cap{flex:none}
+
+.dj-gmosca{position:absolute;right:8px;bottom:8px;width:44%;height:42%;opacity:.4;pointer-events:none;mix-blend-mode:screen}
+.dj-amp small{display:none}.dj-amp input{width:70px}.dj-tg{font-size:11px!important}.dj-logo b{font-size:15px}.dj-logo i{font-size:13px}

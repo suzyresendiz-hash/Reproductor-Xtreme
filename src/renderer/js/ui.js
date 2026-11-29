@@ -416,6 +416,7 @@ function act(a, el, e) {
     case 'seekclick': { const r = el.getBoundingClientRect(); return Player.seekFrac((e.clientX - r.left) / r.width); }
     case 'open': return addMusic('audio');
     case 'folder': return addMusic('folder');
+    case 'refrescar': return window.Carpetas && Carpetas.actualizar();
     case 'src': if (Player.sp.found) Player.useSpotify(Player.source !== 'spotify'); else toast('Spotify no está sonando'); return;
     case 'launch-sp': return Spot.launch(false);
     case 'close-drawer': return openDrawer(null);
@@ -433,6 +434,12 @@ function act(a, el, e) {
 }
 async function addMusic(tipo) {
   if (!XP) return;
+  if (tipo === 'folder') {   /* se recuerda la carpeta para que «Actualizar» la vuelva a revisar */
+    const dirs = await XP.files.pick('carpetas'); if (!dirs.length) return;
+    if (window.Carpetas) Carpetas.recordar(dirs);
+    const files = await XP.files.expand(dirs); if (files.length) Player.add(files, !Player.count); else toast('No encontré canciones en esa carpeta');
+    return;
+  }
   const files = await XP.files.pick(tipo || 'audio');
   if (files.length) Player.add(files, !Player.count);
 }
@@ -700,6 +707,7 @@ function wireDrop() {
       if (url) { setting('image', { path: imgs[0], url }); forceArt(); toast('Imagen de la pantalla cambiada'); }
       return;
     }
+    if (window.Carpetas) Carpetas.recordar(paths);
     const audio = await XP.files.expand(paths);
     if (!audio.length) return toast('Ahí no encontré archivos de música', true);
     Player.add(audio, !Player.count);

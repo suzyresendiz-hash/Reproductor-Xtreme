@@ -67,7 +67,36 @@ const Carpetas = window.Carpetas = (() => {
     Player.add(todo, ponerYa);
   }
 
+  /* ⟳ Actualizar: busca canciones nuevas en tus carpetas (las de la Biblioteca, las que agregaste
+     con «Carpeta» y las carpetas donde ya están tus canciones) y agrega a la lista las que falten */
+  let buscando = false;
+  async function actualizar() {
+    if (!XP || buscando) return; buscando = true;
+    const btns = document.querySelectorAll('[data-act=refrescar], #lRef, #dRef'); btns.forEach(b => b.classList.add('girando'));
+    toast('Buscando canciones nuevas…');
+    try {
+      const AUD = /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|wma|aif|aiff|webm)$/i;
+      const recursivas = [...new Set([...(setting('carpetas') || []), ...(setting('fuentes') || [])])];
+      const sueltas = [...new Set(Player.lista.map(t => t.path.replace(/[\\/][^\\/]+$/, '')))].filter(d => !recursivas.some(r => d.startsWith(r)));
+      const encontradas = new Set();
+      if (recursivas.length) (await XP.files.expand(recursivas)).forEach(p => { if (AUD.test(p)) encontradas.add(p); });
+      for (const d of sueltas.slice(0, 200)) { const r = await XP.files.list(d); if (r && r.ok) r.audio.forEach(f => { if (AUD.test(f.path)) encontradas.add(f.path); }); }
+      const ya = new Set(Player.lista.map(t => t.path)), nuevas = [...encontradas].filter(p => !ya.has(p));
+      if (nuevas.length) await Player.add(nuevas, false);
+      else toast(`No hay canciones nuevas (revisé ${recursivas.length + sueltas.length} ${recursivas.length + sueltas.length === 1 ? 'carpeta' : 'carpetas'})`);
+      if (ruta.length) await cargar(); else pintar();
+    } catch (e) { toast('No se pudo actualizar la Biblioteca', true); }
+    finally { buscando = false; btns.forEach(b => b.classList.remove('girando')); }
+  }
+  /* recuerda las carpetas que agregas con «Carpeta» o arrastrando, para volver a revisarlas */
+  function recordar(rutas) {
+    const AUD = /\.[a-z0-9]{2,5}$/i, dirs = (rutas || []).filter(p => !AUD.test(p.split(/[\\/]/).pop()));
+    if (!dirs.length) return;
+    const f = new Set(setting('fuentes') || []); dirs.forEach(d => f.add(d)); setting('fuentes', [...f].slice(-60));
+  }
+
   function init() {
+    const lr = $('lRef'), dr = $('dRef'); if (lr) lr.onclick = actualizar; if (dr) dr.onclick = actualizar;
     $('dAdd').onclick = agregar;
     $('dUp').onclick = subir;
     $('dPlay').onclick = () => reproducirCarpeta(true);
@@ -88,5 +117,5 @@ const Carpetas = window.Carpetas = (() => {
     });
     pintar();
   }
-  return { init, agregar, pintar };
+  return { init, agregar, pintar , actualizar, recordar };
 })();
