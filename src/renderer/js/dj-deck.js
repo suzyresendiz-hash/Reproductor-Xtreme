@@ -14,7 +14,7 @@ const N = 2048, HOP = 512, LOG = 11;
 class Plato extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
-      { name: 'rate', defaultValue: 1, minValue: .25, maxValue: 4, automationRate: 'k-rate' },
+      { name: 'rate', defaultValue: 1, minValue: -4, maxValue: 4, automationRate: 'k-rate' },
       { name: 'gV', defaultValue: 1, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
       { name: 'gD', defaultValue: 1, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
       { name: 'gB', defaultValue: 1, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
@@ -36,14 +36,15 @@ class Plato extends AudioWorkletProcessor {
     this.G = new Float32Array(N / 2 + 1);
     this.qL = new Float32Array(HOP); this.qR = new Float32Array(HOP); this.qN = 0;   // salida lista (un salto)
     this.posSalto = 0;   // posición de la canción del trozo que se está armando (para buscar su máscara)
-    this.aviso = 0;
+    this.aviso = 0; this.cola = [];
     this.port.onmessage = e => this.msg(e.data);
   }
   msg(m) {
+    if (m.at != null && m.cmd !== 'play' && m.at > currentFrame) { this.cola.push(m); return; }   /* órdenes a tiempo exacto (seek, loop) */
     switch (m.cmd) {
       case 'load': this.L = m.L; this.R = m.R; this.len = m.L.length; this.pos = 0; this.playing = false; this.startAt = -1; this.loop = null; this.mask = null; this.limpiar(); break;
       case 'masks': this.mask = m.mask; this.bandOf = m.bandOf; this.nb = m.nb; this.mHop = m.hop; this.mFrames = m.frames; break;
-      case 'unload': this.L = this.R = null; this.len = 0; this.playing = false; this.mask = null; break;
+      case 'unload': this.cola = []; this.L = this.R = null; this.len = 0; this.playing = false; this.mask = null; break;
       case 'play': if (m.pos != null) this.pos = m.pos; if (m.at != null && m.at > currentFrame) { this.startAt = m.at; this.playing = false; } else { this.playing = true; this.startAt = -1; } break;
       case 'pause': this.playing = false; this.startAt = -1; break;
       case 'seek': this.pos = Math.max(0, Math.min(this.len - 1, m.pos)); break;
@@ -100,6 +101,7 @@ class Plato extends AudioWorkletProcessor {
     const out = outputs[0], oL = out[0], oR = out[1] || out[0], n = oL.length;
     if (!this.L) { this.avisar(false); return true; }
     if (this.startAt >= 0 && currentFrame + n > this.startAt) { this.playing = true; this.startAt = -1; }
+    if (this.cola.length) { const ya = this.cola.filter(c => c.at <= currentFrame + n); if (ya.length) { this.cola = this.cola.filter(c => c.at > currentFrame + n); for (const c of ya) { delete c.at; this.msg(c); } } }
     const rate = P.rate[0], gV = P.gV[0], gD = P.gD[0], gB = P.gB[0], gO = P.gO[0];
     const L = this.L, R = this.R, len = this.len;
     for (let i = 0; i < n; i++) {
@@ -107,9 +109,10 @@ class Plato extends AudioWorkletProcessor {
       let sl = 0, sr = 0;
       if (this.playing) {
         const p = this.pos, i0 = p | 0, fr = p - i0;
-        if (i0 + 1 < len) { sl = L[i0] + (L[i0 + 1] - L[i0]) * fr; sr = R[i0] + (R[i0 + 1] - R[i0]) * fr; }
+        if (i0 >= 0 && i0 + 1 < len) { sl = L[i0] + (L[i0 + 1] - L[i0]) * fr; sr = R[i0] + (R[i0 + 1] - R[i0]) * fr; }
         this.pos += rate;
         if (this.loop && this.pos >= this.loop.b) this.pos = this.loop.a + (this.pos - this.loop.b);
+        if (this.pos < 0) this.pos = 0;   /* backspin / scratch hacia atrás */
         if (this.pos >= len - 1) { this.playing = false; this.pos = len - 1; this.port.postMessage({ fin: true }); }
       }
       if (this.inN === N - HOP) this.posSalto = this.pos;   // el centro aproximado del trozo

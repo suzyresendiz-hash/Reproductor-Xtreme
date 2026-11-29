@@ -98,7 +98,8 @@ function entradas() {
   if (arranque > 0) { arranque--; for (let d = -1; d <= 1; d++) ext[G.epg.a + (centro + d + 32) % 32] = 2; }
   for (let i = 0; i < 2; i++) { ext[G.p9.a + i] = (f.energia || 0) * .45 + (f.sonando ? .2 : -.4); ext[G.mdn.a + i] = Math.max(0, -(f.cambio || 0)) * 2.2; ext[G.acic.a + i] = (f.aburrido || 0) * 1.25 - .15; }
   const pr = premioT > 0 ? premioV : 0;
-  for (let i = 0; i < 4; i++) { ext[G.pam.a + i] = Math.max(0, pr) * 2.5; ext[G.ppl1.a + i] = Math.max(0, -pr) * 2.5; }
+  const emocion = Math.max(0, (f.novedad || 0) - .35) * 2.6 * (f.energia || 0);   /* subidón: la dopamina también se dispara con los drops */
+  for (let i = 0; i < 4; i++) { ext[G.pam.a + i] = Math.max(0, pr) * 2.5 + emocion; ext[G.ppl1.a + i] = Math.max(0, -pr) * 2.5; }
 }
 
 /* ---------- un paso de 1 ms ---------- */

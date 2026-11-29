@@ -89,6 +89,8 @@ SKINS.dj = {
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
     <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 1,738 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
     <span class="grow" data-grab></span>
+    <label class="dj-amp" title="Amplificar la mezcla (hasta 300 %, con limitador para que no se sature)"><small>AMPLI</small><input type="range" class="rng" min="50" max="300" step="5" value="100" data-djr="amp" data-def="100" aria-label="Amplificar"><b data-djt="amp">100%</b><i data-djt="lim" title="El limitador está trabajando">LIM</i></label>
+    <button class="dj-tg" data-dj="nivelar" title="Iguala el volumen de todas las canciones">NIVELAR</button>
     ${B('min', 'minus', 'dj-cap', 'Minimizar')}${B('mini', 'mini', 'dj-cap', 'Miniatura')}${B('close', 'x', 'dj-cap x', 'Cerrar')}
   </header>
   <div class="dj-ondas"><canvas class="dj-zoom" data-d="0"></canvas><canvas class="dj-zoom" data-d="1"></canvas></div>
@@ -102,9 +104,23 @@ SKINS.dj = {
     </div>
     ${DJ_DECK(1)}
   </div>
+  <div class="dj-fx">
+    <div class="dj-fxf">
+      <small>EFECTOS EN</small>
+      <span class="dj-seg"><button data-dj="dest:auto" title="El plato que está al aire">AL AIRE</button><button data-dj="dest:0">A</button><button data-dj="dest:1">B</button></span>
+      <span class="dj-seg fx">${Object.entries({ eco: 'ECO', reverb: 'REVERB', flanger: 'FLANGER', phaser: 'PHASER', lofi: 'LO-FI', gate: 'GATE' }).map(([k, v]) => `<button data-dj="fx:${k}">${v}</button>`).join('')}</span>
+      <span class="dj-seg golpe">${Object.entries({ roll: 'ROLL', freno: 'FRENO', backspin: 'BACKSPIN' }).map(([k, v]) => `<button data-dj="golpe:${k}" title="Al siguiente tiempo; regresa en el compás">${v}</button>`).join('')}</span>
+    </div>
+    <div class="dj-fxf">
+      <small>SONIDOS</small>
+      <span class="dj-seg sfx">${Object.entries({ bocina: 'BOCINA', sirena: 'SIRENA', laser: 'LÁSER', impacto: 'IMPACTO', riser: 'RISER', rebobinar: 'REBOBINAR' }).map(([k, v]) => `<button data-dj="sfx:${k}">${v}</button>`).join('')}</span>
+      <small class="sep">MEZCLAR</small>
+      <span class="dj-seg punto">${Object.entries({ inicio: 'AL INICIO', mitad: 'A LA MITAD', final: 'CASI AL FINAL', fin: 'AL TERMINAR', mosca: '🪰 ESPONTÁNEA' }).map(([k, v]) => `<button data-dj="punto:${k}">${v}</button>`).join('')}</span>
+    </div>
+  </div>
   <div class="dj-bajo">
     <div class="dj-visu">${SCR('dj-scr', 'data-solo2d data-over="no" data-vis-type="espectro"')}</div>
-    <div class="dj-mosca"><canvas></canvas><div class="dj-mtx"><b data-djt="mosca1"></b><span data-djt="mosca2"></span><span data-djt="mosca3"></span></div></div>
+    <div class="dj-mosca"><canvas></canvas><div class="dj-mtx"><b data-djt="mosca1"></b><span data-djt="mosca2"></span><span data-djt="mosca3"></span><em data-djt="mosca4"></em></div><span class="dj-seg ganas" title="Qué tanto se avienta la mosca con los efectos"><button data-dj="ganas:0">TRANQUILA</button><button data-dj="ganas:1">NORMAL</button><button data-dj="ganas:2">FIESTERA</button></span></div>
   </div>
   <footer class="dj-pie">
     ${T('go:list', 'BIBLIOTECA', 'dj-tab', 'Tu música')}${T('go:eq', 'ECUALIZADOR', 'dj-tab', 'Ecualizador general')}${T('go:opt', 'OPCIONES', 'dj-tab', 'Opciones')}

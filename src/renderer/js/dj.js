@@ -22,6 +22,8 @@ const DJ = (() => {
     { id: 'larga', nom: 'Larga y suave', largo: 32 },
     { id: 'stems', nom: 'Stems cruzados', largo: 16 }
   ];
+  let amp = null, lim = null, rev = null, revRet = null, sfx = null, ruido = null, arrastre = null, destino = 'auto';
+  const lat = () => 2048 / ctx.sampleRate;   /* retraso del plato: lo que sale ahora es la canción de hace ~46 ms */
   let activo = false, ctx = null, modulo = null, bus = null, anM = null, anI = null, anD = null, worker = null;
   let decks = [], master = 0, auto = true, plan = null, reloj = 0, raf = 0, el = null;
   let ultimoInicio = 0, historial = [], aviso = '', avisoT = 0, fxPlan = null, fxCool = 0;
@@ -34,13 +36,26 @@ const DJ = (() => {
     if (modulo) return modulo;
     Engine.init(); Engine.resume(); ctx = Engine.ctx;
     modulo = ctx.audioWorklet.addModule('js/dj-deck.js').then(() => {
-      bus = ctx.createGain(); bus.gain.value = 1; bus.connect(Engine.entrada());
+      bus = ctx.createGain(); bus.gain.value = 1;
+      /* amplificador (hasta 300 %) con limitador para que no truene */
+      amp = ctx.createGain(); amp.gain.value = (setting('djAmp') || 100) / 100;
+      lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .18;
+      bus.connect(amp); amp.connect(lim); lim.connect(Engine.entrada());
+      /* reverb compartida (impulso generado) y bus de sonidos */
+      rev = ctx.createConvolver(); rev.buffer = impulso(2.6); revRet = ctx.createGain(); revRet.gain.value = .8; rev.connect(revRet); revRet.connect(bus);
+      sfx = ctx.createGain(); sfx.gain.value = .55; sfx.connect(bus); const sfxRev = ctx.createGain(); sfxRev.gain.value = .35; sfx.connect(sfxRev); sfxRev.connect(rev);
+      ruido = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = ruido.getChannelData(c); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1; }
       anM = ctx.createAnalyser(); anM.fftSize = 2048; anM.smoothingTimeConstant = .5; bus.connect(anM);
       const sp = ctx.createChannelSplitter(2); bus.connect(sp);
       anI = ctx.createAnalyser(); anI.fftSize = 512; anD = ctx.createAnalyser(); anD.fftSize = 512; sp.connect(anI, 0); sp.connect(anD, 1);
       decks = [crearDeck(0), crearDeck(1)];
     });
     return modulo;
+  }
+  function impulso(seg) {
+    const n = Math.round(ctx.sampleRate * seg), b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const q = b.getChannelData(c); for (let i = 0; i < n; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < 200 ? i / 200 : 1); }
+    return b;
   }
   function crearDeck(i) {
     const nodo = new AudioWorkletNode(ctx, 'dj-plato', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
@@ -49,9 +64,22 @@ const DJ = (() => {
     const hp = bq('highpass', 10, 0, .9), lp = bq('lowpass', 22000, 0, .9);
     const fader = ctx.createGain(), xf = ctx.createGain(), an = ctx.createAnalyser(); an.fftSize = 256;
     const envio = ctx.createGain(); envio.gain.value = 0; const eco = ctx.createDelay(2); eco.delayTime.value = .36; const fb = ctx.createGain(); fb.gain.value = .5; const ecoF = bq('bandpass', 1400, 0, .6);
-    nodo.connect(eqB); eqB.connect(eqM); eqM.connect(eqA); eqA.connect(hp); hp.connect(lp); lp.connect(fader); fader.connect(xf); xf.connect(bus); fader.connect(an);
-    lp.connect(envio); envio.connect(eco); eco.connect(ecoF); ecoF.connect(fb); fb.connect(eco); ecoF.connect(bus);
-    const d = { i, nodo, eqB, eqM, eqA, hp, lp, fader, xf, envio, eco, an, P: nodo.parameters, pista: null, ana: null, pos: 0, frame: 0, playing: false, len: 0, sr: ctx.sampleRate, cargando: false, prog: 0, stems: { V: 1, D: 1, B: 1, O: 1 }, ovw: null, fin: false, carga: 0 };
+    /* efectos: compuerta (gate) → seco + flanger + phaser + lo-fi → mezcla */
+    const trim = ctx.createGain(), gate = ctx.createGain(), seco = ctx.createGain(), mezcla = ctx.createGain(), revEnv = ctx.createGain(); revEnv.gain.value = 0;
+    const fl = ctx.createDelay(.05); fl.delayTime.value = .004; const flFb = ctx.createGain(); flFb.gain.value = .6; const flW = ctx.createGain(); flW.gain.value = 0;
+    const lfo1 = ctx.createOscillator(); lfo1.frequency.value = .2; const lfo1G = ctx.createGain(); lfo1G.gain.value = .0032; lfo1.connect(lfo1G); lfo1G.connect(fl.delayTime); lfo1.start();
+    const aps = [0, 1, 2, 3].map(() => bq('allpass', 900, 0, .7)), phW = ctx.createGain(); phW.gain.value = 0;
+    const lfo2 = ctx.createOscillator(); lfo2.frequency.value = .35; const lfo2G = ctx.createGain(); lfo2G.gain.value = 700; lfo2.connect(lfo2G); aps.forEach(a => lfo2G.connect(a.frequency)); lfo2.start();
+    const ws = ctx.createWaveShaper(); { const n = 4096, c = new Float32Array(n); for (let k = 0; k < n; k++) { const x = k / (n - 1) * 2 - 1; c[k] = Math.round(x * 6) / 6; } ws.curve = c; } const lfLp = bq('lowpass', 3000, 0, .8), lfW = ctx.createGain(); lfW.gain.value = 0;
+    nodo.connect(trim); trim.connect(eqB); eqB.connect(eqM); eqM.connect(eqA); eqA.connect(hp); hp.connect(lp); lp.connect(gate);
+    gate.connect(seco); seco.connect(mezcla);
+    gate.connect(fl); fl.connect(flFb); flFb.connect(fl); fl.connect(flW); flW.connect(mezcla);
+    gate.connect(aps[0]); aps[0].connect(aps[1]); aps[1].connect(aps[2]); aps[2].connect(aps[3]); aps[3].connect(phW); phW.connect(mezcla);
+    gate.connect(ws); ws.connect(lfLp); lfLp.connect(lfW); lfW.connect(mezcla);
+    mezcla.connect(fader); fader.connect(xf); xf.connect(bus); fader.connect(an);
+    fader.connect(envio); envio.connect(eco); eco.connect(ecoF); ecoF.connect(fb); fb.connect(eco); ecoF.connect(bus);
+    fader.connect(revEnv); revEnv.connect(rev);
+    const d = { i, nodo, trim, gate, seco, flW, phW, lfW, lfo1, lfo2, revEnv, fx: {}, gateOsc: null, eqB, eqM, eqA, hp, lp, fader, xf, envio, eco, an, P: nodo.parameters, pista: null, ana: null, pos: 0, frame: 0, playing: false, len: 0, sr: ctx.sampleRate, cargando: false, prog: 0, stems: { V: 1, D: 1, B: 1, O: 1 }, ovw: null, fin: false, carga: 0 };
     nodo.port.onmessage = e => { const m = e.data; if (m.fin) { d.playing = false; d.fin = true; return; } d.pos = m.pos; d.frame = m.frame; d.playing = m.playing; };
     return d;
   }
@@ -129,6 +157,7 @@ const DJ = (() => {
   function resetDeck(d) {
     if (!ctx) return;
     const t = ctx.currentTime;
+    if (d.fx) { for (const k in d.fx) if (d.fx[k]) fxPon(d, k, false); }
     for (const p of [d.fader.gain, d.xf.gain, d.eqB.gain, d.eqM.gain, d.eqA.gain, d.hp.frequency, d.lp.frequency, d.envio.gain, d.P.get('gV'), d.P.get('gD'), d.P.get('gB'), d.P.get('gO'), d.P.get('rate')]) p.cancelScheduledValues(t);
     d.fader.gain.setValueAtTime(1, t); d.xf.gain.setValueAtTime(1, t);
     d.eqB.gain.setValueAtTime(0, t); d.eqM.gain.setValueAtTime(0, t); d.eqA.gain.setValueAtTime(0, t);
@@ -381,6 +410,7 @@ const DJ = (() => {
       const v = Math.max(-1, Math.min(1, compatTono(M.ana.tono, O.ana.tono) * .8 + (p.sinSync ? -.4 : .3) - Math.abs(eM - eO) * .8 - .2));
       Mosca.premio(O.olio.path, v);
     }
+    if (M.puntoMosca && p.est.id !== 'duo') Mosca.premioPunto(M.punto, .3);
     master = p.a; plan = null; ultimoInicio = performance.now();
     if (O.pista) setting('djUltima', O.pista.path);
     M.pista = null; M.len = 0; M.ana = null; M.ovw = null;
@@ -403,8 +433,13 @@ const DJ = (() => {
     }
     if (plan && ctx.currentTime > plan.tFin + .15) terminarTransicion();
     if (duo) { cuidarDuo(); return; }
-    if (plan && plan.bloqueo && suena(decks[plan.de]) && suena(decks[plan.a]) && ctx.currentTime > plan.t0 - 1) bloquearFase(decks[plan.de], decks[plan.a], plan.bloqueo);
-    if (!M.pista || !M.playing) { if (M.fin && auto && !plan) await mezclarYa(); return; }
+    if (plan && plan.bloqueo && !arrastre && suena(decks[plan.de]) && suena(decks[plan.a]) && ctx.currentTime > plan.t0 - 1) bloquearFase(decks[plan.de], decks[plan.a], plan.bloqueo);
+    nivelar();
+    if (!M.pista || !M.playing) { if (M.fin && auto && !plan) { if (M.puntoMosca) Mosca.premioPunto(M.punto, .25); await mezclarYa(); } return; }
+    if (arrastre) return;
+    // efectos de la mosca a media canción (también en modo manual)
+    const c0 = compasDe(M);
+    if (moscaOn() && !plan && c0 && M.ana && M.ana.ritmo) efectosMosca(M, c0);
     if (!auto) return;
     // 1) tener lista la siguiente
     if (!O.pista && !O.cargando && !pidiendo && !plan) {
@@ -413,43 +448,22 @@ const DJ = (() => {
       return;
     }
     if (plan || !O.ana || !O.ana.ritmo || !M.ana || !M.ana.ritmo) { if (M.ana && M.ana.ritmo && O.ana && O.ana.error && !plan) { O.pista = null; } return; }
-    // 2) ¿cuándo mezclar? al inicio de una frase (8 compases) cerca del punto de salida
+    // 2) ¿cuándo mezclar? al inicio de una frase cerca del punto elegido (inicio, mitad, casi al final, al terminar)
     const c = compasDe(M), r = M.ana.ritmo; if (!c) return;
-    const prox = c.bar + 1;
-    const ventana0 = Math.max(4, r.salida - (moscaOn() ? 8 : 0)), ventana1 = Math.min(r.nBar - 4, r.salida + (moscaOn() ? 8 : 0));
-    const finCancion = r.nBar - 2;
+    const obj = puntoDe(M), prox = c.bar + 1;
+    if (M.punto === 'fin') return;   // espera a que se acabe la canción: entra la otra en ese instante
+    const flex = !moscaOn() ? 0 : M.puntoMosca ? 4 : 8;
+    const ventana0 = Math.max(4, obj - flex), ventana1 = Math.min(r.nBar - 4, obj + flex);
     if (c.frac > .55 && prox % 4 === 0) {
       let ir = false;
-      if (prox >= ventana0 && prox <= ventana1 && prox % 8 === 0) {
-        if (!moscaOn()) ir = prox >= r.salida;
+      if (prox >= ventana0 && prox <= ventana1 && (prox % 8 === 0 || flex === 4)) {
+        if (!moscaOn()) ir = prox >= obj;
         else { const dd = Mosca.decision(); ir = (dd && dd.avanzar > .7) || prox >= ventana1 - 3; }
       }
-      if (prox >= finCancion - 1) ir = true;
+      if (prox > ventana1 && prox % 8 === 0) ir = true;   // ya se pasó (p. ej. adelantaste la canción): en la próxima frase
+      if (prox >= r.nBar - 3) ir = true;
       if (ir && planear(prox)) return;
     }
-    // 3) efectos de la mosca a media canción
-    if (moscaOn() && !plan) efectosMosca(M, c);
-  }
-  function efectosMosca(M, c) {
-    const dd = Mosca.decision(); if (!dd) return;
-    const r = M.ana.ritmo, now = ctx.currentTime;
-    if (c.bar < fxCool || c.frac < .6) return;
-    const prox = c.bar + 1, tb = 60 / (r.bpm * rateDe(M)), tBar = cuandoLlega(M, r.b0 + prox * r.barra);
-    if (tBar < now + .1) return;
-    let fx = null;
-    if (dd.escape > .3 && (r.drops.includes(prox) || prox % 8 === 0)) {
-      fx = 'Corte (la Fibra Gigante disparó)';
-      for (const k of ['gD', 'gB']) { const p = M.P.get(k); p.cancelScheduledValues(now); p.setValueAtTime(M.stems[k[1]], now); p.setValueAtTime(M.stems[k[1]], tBar - tb); p.setValueAtTime(0, tBar - tb + .005); p.setValueAtTime(M.stems[k[1]], tBar); }
-    } else if (dd.reversa > .35 && prox % 8 === 0) {
-      fx = 'Eco (reversa: MDN)';
-      M.eco.delayTime.setValueAtTime(Math.min(1.9, tb * .75), now);
-      const g = M.envio.gain; g.cancelScheduledValues(now); g.setValueAtTime(0, now); g.setValueAtTime(0, tBar - tb); g.linearRampToValueAtTime(.7, tBar - .02); g.linearRampToValueAtTime(0, tBar + tb * 2);
-    } else if (dd.acicalar > .35 && prox % 8 === 4) {
-      fx = 'Barrido de filtro (la mosca se acicala)';
-      const f = M.hp.frequency, tFin = tBar + 4 * r.barra / rateDe(M);
-      f.cancelScheduledValues(now); f.setValueAtTime(10, now); f.setValueAtTime(10, tBar); f.exponentialRampToValueAtTime(900, tFin - .02); f.setValueAtTime(10, tFin);
-    }
-    if (fx) { fxCool = prox + 8; aviso = '🪰 ' + fx; avisoT = performance.now(); }
   }
   async function mezclarYa(estiloForzado) {
     const M = decks[master], O = otro();
@@ -540,7 +554,7 @@ const DJ = (() => {
       }
       if (duo.mudoO > 8) { pausarDeck(O); resetDeck(O); duo = null; return; }
     }
-    if (duo.bloqueo) bloquearFase(M, O, duo.rel);
+    if (duo.bloqueo && !arrastre) bloquearFase(M, O, duo.rel);
   }
   /* mantiene los tiempos juntos: empujoncitos de velocidad (o un salto si se fue lejos) */
   function bloquearFase(M, O, rel) {
@@ -576,6 +590,156 @@ const DJ = (() => {
     uiPon(`vol:${O.i}`, 100); uiPon(`b:${O.i}`, 0); uiPon(`filt:${O.i}`, 0);
     plan = { est: { id: 'duo', nom: 'La mosca termina la mezcla' }, L, t0, barSeg: b, tFin: T(L), de: M.i, a: O.i, empezarEn: prox, rateO: rateDe(O), sinSync: duo.sinSync, elegidoPor: moscaOn() ? 'mosca' : 'reglas', bloqueo: duo.bloqueo ? duo.rel : 0 };
     duo = null; syncBotones();
+  }
+
+
+  /* ============================ EFECTOS ============================ */
+  const FX_T = { eco: 'ECO', reverb: 'REVERB', flanger: 'FLANGER', phaser: 'PHASER', lofi: 'LO-FI', gate: 'GATE' };   // se prenden y se apagan
+  const FX_G = { roll: 'ROLL', freno: 'FRENO', backspin: 'BACKSPIN' };                                                 // de un golpe, al tiempo
+  const SFX_N = { bocina: 'BOCINA', sirena: 'SIRENA', laser: 'LÁSER', impacto: 'IMPACTO', riser: 'RISER', rebobinar: 'REBOBINAR' };
+  const deckFx = () => destino === 'auto' ? decks[master] : decks[+destino];
+  const luego = (t, fn) => setTimeout(fn, Math.max(0, (t - ctx.currentTime) * 1000));
+  const tbDe = d => d.ana && d.ana.ritmo ? d.ana.ritmo.per / Math.max(.25, Math.abs(rateDe(d))) : 60 / 124;
+  /* el próximo tiempo (beat) de un plato, en segundos del contexto, ya como se oye */
+  function proxTiempo(d, enBeats = 1) {
+    const r = d.ana && d.ana.ritmo, c = compasDe(d);
+    if (!r || !c || !d.playing) return { t: ctx.currentTime + .03, s: seg(d) };
+    let k = c.beat + enBeats; const s = r.primer + k * r.per; let t = cuandoLlega(d, s) + lat();
+    if (t < ctx.currentTime + .02) { k++; return { t: cuandoLlega(d, r.primer + k * r.per) + lat(), s: r.primer + k * r.per }; }
+    return { t, s };
+  }
+  function proxCompas(d, minBeats = 2) {
+    const r = d.ana && d.ana.ritmo, c = compasDe(d); if (!r || !c) return null;
+    let b = c.bar + 1; if ((1 - c.frac) * 4 < minBeats) b++;
+    const s = r.b0 + b * r.barra; return { t: cuandoLlega(d, s) + lat(), s, bar: b };
+  }
+  function fxPon(d, id, on) {
+    if (!d) return;
+    const t = ctx.currentTime, tc = .05, tb = tbDe(d); d.fx[id] = on;
+    switch (id) {
+      case 'eco': d.eco.delayTime.setValueAtTime(Math.min(1.9, tb * .75), t); fijar(d.envio.gain); d.envio.gain.setTargetAtTime(on ? .5 : 0, t, tc); break;
+      case 'reverb': fijar(d.revEnv.gain); d.revEnv.gain.setTargetAtTime(on ? .9 : 0, t, tc); break;
+      case 'flanger': d.lfo1.frequency.setValueAtTime(1 / (tb * 16), t); d.flW.gain.setTargetAtTime(on ? .85 : 0, t, tc); break;
+      case 'phaser': d.lfo2.frequency.setValueAtTime(1 / (tb * 8), t); d.phW.gain.setTargetAtTime(on ? 1 : 0, t, tc); d.seco.gain.setTargetAtTime(d.fx.lofi ? 0 : 1, t, tc); break;
+      case 'lofi': d.lfW.gain.setTargetAtTime(on ? 1 : 0, t, tc); d.seco.gain.setTargetAtTime(on ? 0 : 1, t, tc); break;
+      case 'gate': {
+        if (d.gateOsc) { try { d.gateOsc.stop(); } catch (e) {} d.gateOsc.disconnect(); d.gateOsc = null; }
+        d.gate.gain.cancelScheduledValues(t);
+        if (!on) { d.gate.gain.setValueAtTime(1, t); break; }
+        const { t: t0 } = proxTiempo(d), o = ctx.createOscillator(), sh = ctx.createWaveShaper();
+        o.type = 'square'; o.frequency.value = 4 / tb; sh.curve = new Float32Array([0, 1]);   // corta en dieciseisavos, al tiempo
+        o.connect(sh); sh.connect(d.gate.gain); d.gate.gain.setValueAtTime(1, t); d.gate.gain.setValueAtTime(0, t0); o.start(t0); d.gateOsc = o;
+        break;
+      }
+    }
+    syncBotones();
+  }
+  function fxApagarTodo(d) { for (const k in FX_T) if (d.fx[k]) fxPon(d, k, false); }
+  /* golpes: roll, freno y backspin. Al terminar, el plato regresa justo donde iría (no se pierde el compás) */
+  function fxGolpe(d, id) {
+    if (!d || !d.playing || !d.ana || !d.ana.ritmo) return false;
+    const r = d.ana.ritmo, rate = rateDe(d), sr = d.sr, F = t => Math.round(t * ctx.sampleRate), now = ctx.currentTime;
+    const ini = proxTiempo(d), fin = proxCompas(d, id === 'roll' ? 1 : 2); if (!fin) return false;
+    const tIni = ini.t - lat(), tFin = fin.t - lat();   /* tiempos del plato */
+    const rp = d.P.get('rate');
+    if (id === 'roll') {
+      const a = Math.round(ini.s * sr), b = a + Math.round(r.per / 4 * sr);
+      d.nodo.port.postMessage({ cmd: 'loop', a, b, at: F(tIni) });
+      d.nodo.port.postMessage({ cmd: 'loop', a: null, at: F(tFin) });
+      d.nodo.port.postMessage({ cmd: 'seek', pos: Math.round(fin.s * sr), at: F(tFin) });
+    } else {
+      fijar(rp); rp.setValueAtTime(rate, tIni);
+      if (id === 'freno') rp.linearRampToValueAtTime(0, tIni + Math.min(tFin - tIni - .01, tbDe(d) * 1.5));
+      else { rp.linearRampToValueAtTime(-3.2, tIni + .03); rp.linearRampToValueAtTime(-.6, tIni + Math.min(tFin - tIni - .02, tbDe(d) * 1.2)); rp.setValueAtTime(0, tIni + Math.min(tFin - tIni - .01, tbDe(d) * 1.25)); }
+      rp.setValueAtTime(rate, tFin);
+      d.nodo.port.postMessage({ cmd: 'seek', pos: Math.round(fin.s * sr), at: F(tFin) });
+    }
+    return true;
+  }
+  /* ---------- sonidos de DJ (sintetizados, al tiempo de la música) ---------- */
+  function tono(tipo, f0, t, dur, vol, { f1 = null, filtro = null, destino = sfx, ataque = .008 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo; o.frequency.setValueAtTime(f0, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + ataque); g.gain.setValueAtTime(vol, t + dur * .7); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+    let n = o; if (filtro) { const b = ctx.createBiquadFilter(); b.type = filtro[0]; b.frequency.value = filtro[1]; b.Q.value = filtro[2] || .7; o.connect(b); n = b; }
+    n.connect(g); g.connect(destino); o.start(t); o.stop(t + dur + .05);
+    return o;
+  }
+  function soplo(t, dur, vol, f0, f1, q = 1.2) {
+    const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = ruido; s.loop = true; b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .92); g.gain.linearRampToValueAtTime(0, t + dur);
+    s.connect(b); b.connect(g); g.connect(sfx); s.start(t); s.stop(t + dur + .05);
+  }
+  function sonido(id, d0) {
+    if (!ctx) return;
+    const d = d0 || decks[master], tb = tbDe(d), { t } = d && d.playing ? proxTiempo(d) : { t: ctx.currentTime + .02 };
+    switch (id) {
+      case 'bocina': {   // «tu-tu-tuuuu»
+        [[0, .16], [.5, .16], [1, .9]].forEach(([k, dur]) => [466, 587, 698, 233].forEach((f, j) => tono('sawtooth', f * (1 + (j - 1.5) * .004), t + k * tb, Math.max(dur, tb * dur * 2), j === 3 ? .07 : .09, { f1: f * .97, filtro: ['lowpass', 2600, 1.2] })));
+        break;
+      }
+      case 'sirena': { const o = tono('square', 620, t, tb * 4, .07, { filtro: ['bandpass', 1300, 1.5] }); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 1 / (tb / 2); lg.gain.value = 260; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + tb * 4); o.frequency.linearRampToValueAtTime(900, t + tb * 4); break; }
+      case 'laser': for (let k = 0; k < 3; k++) tono('sawtooth', 3200, t + k * tb / 2, .22, .08, { f1: 140, filtro: ['lowpass', 5000, 3] }); break;
+      case 'impacto': tono('sine', 140, t, 1.1, .5, { f1: 32, ataque: .003 }); soplo(t, .35, .25, 4000, 200, .6); tono('triangle', 70, t, .5, .2, { f1: 40 }); break;
+      case 'riser': { const fc = d && proxCompas(d, 1), r = d && d.ana && d.ana.ritmo; let dur = tb * 8; if (fc && r) { const c = compasDe(d); let b = c.bar + 1; while (b % 4) b++; const tf = cuandoLlega(d, r.b0 + b * r.barra) + lat(); dur = Math.max(tb * 2, tf - t); } soplo(t, dur, .22, 300, 9000, 3); tono('sawtooth', 110, t, dur, .03, { f1: 880, filtro: ['lowpass', 2500, 2] }); break; }
+      case 'rebobinar': soplo(t, .45, .3, 6000, 300, 2); tono('sawtooth', 900, t, .45, .06, { f1: 60, filtro: ['lowpass', 3000] }); break;
+    }
+  }
+  /* ---------- en qué parte mezclar ---------- */
+  const PUNTO_N = { inicio: 'al inicio', mitad: 'a la mitad', final: 'casi al final', fin: 'al terminar', mosca: 'cuando la mosca quiera' };
+  function puntoDe(M) {
+    const r = M.ana && M.ana.ritmo; if (!r) return null;
+    const pedido = setting('djPunto') || 'final', clave = M.pista.path + '|' + pedido + '|' + moscaOn();
+    if (M.puntoClave !== clave) {
+      M.puntoClave = clave;
+      M.punto = pedido === 'mosca' ? (moscaOn() ? Mosca.elegirPunto() : 'final') : pedido;
+      M.puntoMosca = pedido === 'mosca' && moscaOn();
+      const fr = n => Math.max(8, Math.min(r.nBar - 6, Math.round(r.nBar * n / 8) * 8));
+      M.puntoBar = M.punto === 'inicio' ? fr(.25) : M.punto === 'mitad' ? fr(.5) : M.punto === 'fin' ? r.nBar : r.salida;
+      if (M.puntoMosca) { aviso = `🪰 La mosca decidió mezclar ${PUNTO_N[M.punto]} (compás ${M.puntoBar + 1})`; avisoT = performance.now(); }
+    }
+    return M.puntoBar;
+  }
+  /* ---------- auto-nivelar el volumen de cada canción ---------- */
+  function nivelar() {
+    const on = setting('djNivelar') !== false;
+    decks.forEach(d => {
+      const ra = d.ana && d.ana.ritmo && d.ana.ritmo.rasgos; if (!ra || !d.pista) return;
+      const k = d.pista.path + on; if (d.trimPara === k) return; d.trimPara = k;
+      const db = on && ra.rms ? Math.max(-9, Math.min(9, 20 * Math.log10(.15 / ra.rms))) : 0;
+      d.trimDb = db; d.trim.gain.setTargetAtTime(Math.pow(10, db / 20), ctx.currentTime, .4);
+    });
+  }
+  /* ---------- la mosca y los efectos a media canción ---------- */
+  const historialMosca = [];
+  const ganas = () => Math.max(0, Math.min(2, setting('djGanas') ?? 1));
+  function registrar(txt) { historialMosca.unshift(txt); historialMosca.length = Math.min(historialMosca.length, 3); aviso = '🪰 ' + txt; avisoT = performance.now(); }
+  function efectosMosca(M, c) {
+    const dd = Mosca.decision(); if (!dd || arrastre) return;
+    const r = M.ana.ritmo, g = ganas(), k = [1.5, 1, .65][g];
+    if (c.bar < fxCool || c.frac < .55) return;
+    const prox = c.bar + 1, tBar = cuandoLlega(M, r.b0 + prox * r.barra) + lat();
+    if (tBar < ctx.currentTime + .12) return;
+    const drop = n => r.drops.includes(prox + n), barSeg = r.barra / rateDe(M);
+    let fx = null;
+    if (dd.acecho > .3 * k && (drop(4) || (g === 2 && prox % 8 === 4))) { sonido('riser', M); fx = 'Riser rumbo al drop (LPLC2: algo se acerca)'; }
+    else if (drop(0) && dd.dopamina > .25 * k && g > 0) { luego(tBar - .05, () => sonido('bocina', M)); fx = 'Bocina en el drop (subidón de dopamina)'; }
+    else if (dd.escape > .3 * k && (drop(0) || prox % 8 === 0)) {
+      if (dd.valencia < 0) { fxGolpe(M, 'freno'); fx = 'Freno de tornamesa (escape de la Fibra Gigante)'; }
+      else { const tb = tbDe(M); for (const q of ['gD', 'gB']) { const p = M.P.get(q), t0 = tBar - lat(); fijar(p); p.setValueAtTime(M.stems[q[1]], t0 - tb); p.setValueAtTime(0, t0 - tb + .005); p.setValueAtTime(M.stems[q[1]], t0); } luego(tBar - .05, () => sonido('impacto', M)); fx = 'Corte + impacto (Fibra Gigante)'; }
+    }
+    else if (dd.reversa > .35 * k && prox % 8 === 0) {
+      if (dd.reversa > .7 && g > 0) { fxGolpe(M, 'backspin'); fx = 'Backspin (reversa: MDN)'; }
+      else { const tb = tbDe(M), t0 = tBar - lat(); M.eco.delayTime.setValueAtTime(Math.min(1.9, tb * .75), ctx.currentTime); const gg = fijar(M.envio.gain) && M.envio.gain; gg.setValueAtTime(0, t0 - tb); gg.linearRampToValueAtTime(.7, t0 - .02); gg.linearRampToValueAtTime(0, t0 + tb * 2); fx = 'Eco al final de la frase (reversa: MDN)'; }
+    }
+    else if (dd.acicalar > .35 * k && prox % 8 === 4) {
+      if (historialMosca.length % 2) { luego(tBar - .02, () => fxPon(M, 'phaser', true)); luego(tBar + barSeg * 4, () => fxPon(M, 'phaser', false)); fx = 'Phaser 4 compases (se acicala)'; }
+      else { const f = M.hp.frequency, t0 = tBar - lat(), tf = t0 + barSeg * 4; fijar(f); f.setValueAtTime(10, t0); f.exponentialRampToValueAtTime(900, tf - .02); f.setValueAtTime(10, tf); fx = 'Barrido de filtro (se acicala)'; }
+    }
+    else if (dd.giro > .3 * k && prox % 4 === 0) { luego(tBar - .02, () => fxPon(M, 'flanger', true)); luego(tBar + barSeg * 4, () => fxPon(M, 'flanger', false)); fx = 'Flanger 4 compases (la brújula gira)'; }
+    else if (g === 2 && dd.novedad > .45 && prox % 8 === 0) { const tg = tBar - barSeg / 4; luego(tg - .05, () => { if (historialMosca.length % 2) fxGolpe(M, 'roll'); else { fxPon(M, 'gate', true); luego(tBar, () => fxPon(M, 'gate', false)); } }); fx = 'Stutter antes de la frase (células de Kenyon)'; }
+    if (fx) { fxCool = prox + [16, 8, 4][g]; registrar(fx); }
   }
 
   /* ---------------- rasgos para la mosca (50 por segundo) ---------------- */
@@ -614,6 +778,29 @@ const DJ = (() => {
     raiz.querySelectorAll('[data-djr]').forEach(r => r.addEventListener('input', () => rango(r.dataset.djr, +r.value, r)));
     raiz.querySelectorAll('[data-djr]').forEach(r => r.addEventListener('dblclick', () => { r.value = r.dataset.def || 0; rango(r.dataset.djr, +r.value, r); }));
     raiz.querySelectorAll('canvas.dj-ovw').forEach(cv => cv.addEventListener('click', e => { const d = decks[+cv.dataset.d]; if (!d || !d.len) return; const b = cv.getBoundingClientRect(), sC = (e.clientX - b.left) / b.width * d.len / d.sr; buscarFrase(d, sC); }));
+    { const a = raiz.querySelector('[data-djr=amp]'); if (a) a.value = setting('djAmp') || 100; }
+    /* arrastrar la onda de arriba: elige dónde empieza (plato quieto) o scratch (plato sonando) */
+    raiz.querySelectorAll('canvas.dj-zoom').forEach(cv => {
+      cv.addEventListener('pointerdown', e => {
+        const d = decks[+cv.dataset.d]; if (!d || !d.len || e.button > 0) return;
+        cv.setPointerCapture(e.pointerId); cv.classList.add('agarrado');
+        arrastre = { d, cv, x0: e.clientX, p0: posProg(d), meta: posProg(d), sonaba: d.playing, rate0: rateDe(d) || 1 };
+        if (d.playing) fijar(d.P.get('rate'));
+      });
+      cv.addEventListener('pointermove', e => {
+        const a = arrastre; if (!a || a.cv !== cv) return;
+        const pxs = cv.clientWidth / 7;   /* la ventana muestra 7 segundos */
+        a.meta = Math.max(0, Math.min(a.d.len - 1, a.p0 - (e.clientX - a.x0) / pxs * Math.abs(a.rate0) * a.d.sr));
+        if (!a.sonaba) buscarDeck(a.d, Math.round(a.meta));
+      });
+      const soltar = () => {
+        const a = arrastre; if (!a || a.cv !== cv) return; arrastre = null; cv.classList.remove('agarrado');
+        const d = a.d;
+        if (a.sonaba) { const rp = d.P.get('rate'); rp.cancelScheduledValues(ctx.currentTime); rp.setTargetAtTime(a.rate0, ctx.currentTime, .03); }
+        else { buscarDeck(d, Math.round(alTiempo(d, a.meta / d.sr) * d.sr)); }
+      };
+      cv.addEventListener('pointerup', soltar); cv.addEventListener('pointercancel', soltar);
+    });
     syncBotones();
     cancelAnimationFrame(raf);
     const tick = () => { if (!activo || root.dataset.theme !== 'dj') return; raf = requestAnimationFrame(tick); pintar(); };
@@ -632,6 +819,13 @@ const DJ = (() => {
       case 'cargar': { const sel = Player.seleccion; const i = sel.length ? sel[0] : -1; if (i < 0) { toast('Elige una canción en la lista y luego «Cargar»'); if (window.go) go('list'); break; } if (d === decks[master] && d.playing) { toast('Ese plato está sonando: cárgala en el otro'); break; } cargar(d, i); break; }
       case 'stem': { const [, , k] = a.split(':'); d.stems[k] = d.stems[k] ? 0 : 1; const t = fijar(d.P.get('g' + k)); d.P.get('g' + k).setTargetAtTime(d.stems[k], t, .03); if (duo && duo.o === d.i) duo.tocado.add('stems'); break; }
       case 'ya': if (duo) terminarDuo(); else mezclarYa(); break;
+      case 'fx': { const t = deckFx(); if (t) fxPon(t, n, !t.fx[n]); break; }
+      case 'golpe': { const t = deckFx(); if (!fxGolpe(t, n)) toast('Ese plato tiene que estar sonando'); break; }
+      case 'sfx': sonido(n, deckFx() && deckFx().playing ? deckFx() : decks[master]); break;
+      case 'dest': destino = n; break;
+      case 'punto': setting('djPunto', n); toast('La mezcla será ' + PUNTO_N[n] + (n === 'mosca' && !moscaOn() ? ' (prende el Modo Mosca)' : '')); break;
+      case 'ganas': setting('djGanas', +n); break;
+      case 'nivelar': setting('djNivelar', setting('djNivelar') === false); toast(setting('djNivelar') !== false ? 'Nivelado de volumen encendido' : 'Nivelado de volumen apagado'); break;
     }
     syncBotones(); App.emit('change');
   }
@@ -641,6 +835,7 @@ const DJ = (() => {
     /* lo que tocas manda: se borra lo que la mosca había programado en ese control */
     if (d) { const par = { vol: [d.fader.gain], b: [d.eqB.gain], m: [d.eqM.gain], a: [d.eqA.gain], filt: [d.lp.frequency, d.hp.frequency], pitch: [d.P.get('rate')] }[q]; if (par) par.forEach(fijar); if (q === 'pitch' && duo && duo.o === d.i) duo.bloqueo = false; if (duo && duo.o === d.i) duo.tocado.add(q); }
     if (q === 'xf') { xfVal = v / 100; aplicarCrossfader(); }
+    else if (q === 'amp') { setting('djAmp', v); amp.gain.setTargetAtTime(v / 100, t, .05); }
     else if (q === 'vol') d.fader.gain.setTargetAtTime(v / 100, t, .02);
     else if (q === 'b' || q === 'm' || q === 'a') (q === 'b' ? d.eqB : q === 'm' ? d.eqM : d.eqA).gain.setTargetAtTime(v < 0 ? v * .3 : v * .12, t, .02);
     else if (q === 'filt') { if (v < 0) { d.lp.frequency.setTargetAtTime(22000 * Math.pow(200 / 22000, -v / 100), t, .03); d.hp.frequency.setTargetAtTime(10, t, .03); } else { d.hp.frequency.setTargetAtTime(10 * Math.pow(250, v / 100), t, .03); d.lp.frequency.setTargetAtTime(22000, t, .03); } }
@@ -663,6 +858,12 @@ const DJ = (() => {
     if (!el) return;
     el.querySelectorAll('[data-dj=auto]').forEach(b => b.setAttribute('aria-pressed', String(auto)));
     el.querySelectorAll('[data-dj=mosca]').forEach(b => b.setAttribute('aria-pressed', String(!!setting('djMosca'))));
+    const fd = decks.length ? deckFx() : null;
+    el.querySelectorAll('[data-dj^="fx:"]').forEach(b => b.setAttribute('aria-pressed', String(!!(fd && fd.fx[b.dataset.dj.slice(3)]))));
+    el.querySelectorAll('[data-dj^="dest:"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dj.slice(5) === destino)));
+    el.querySelectorAll('[data-dj^="punto:"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dj.slice(6) === (setting('djPunto') || 'final'))));
+    el.querySelectorAll('[data-dj^="ganas:"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.dj.slice(6) === ganas())));
+    el.querySelectorAll('[data-dj=nivelar]').forEach(b => b.setAttribute('aria-pressed', String(setting('djNivelar') !== false)));
     decks.forEach(d => { for (const k of ['V', 'D', 'B', 'O']) { const b = el.querySelector(`[data-dj="stem:${d.i}:${k}"]`); if (b) b.setAttribute('aria-pressed', String(!!d.stems[k])); } });
   }
 
@@ -695,8 +896,8 @@ const DJ = (() => {
         x.fillRect(Math.round(px), 0, frase ? 2 * D : D, H);
         if (fuerte && H > 40 * D) { x.fillStyle = 'rgba(255,255,255,.55)'; x.font = `${8 * D}px sans-serif`; x.textAlign = 'left'; x.fillText(String(barN + 1), px + 2 * D, 9 * D); }
       }
-      const marca = (bar, col, txt) => { const s = r.b0 + bar * r.barra, px = cx + (s - t) / rate * pxs; if (px < 0 || px > W) return; x.fillStyle = col; x.fillRect(px - D, 0, 3 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.fillText(txt, px + 4 * D, H - 4 * D); };
-      marca(r.salida, '#ff3a6a', 'SALIDA'); r.drops.forEach(b => marca(b, '#ffd23a', 'DROP'));
+      const marca = (bar, col, txt, arriba) => { const s = r.b0 + bar * r.barra, px = cx + (s - t) / rate * pxs; if (px < 0 || px > W) return; x.fillStyle = col; x.fillRect(px - D, 0, 3 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.fillText(txt, px + 4 * D, arriba ? 20 * D : H - 4 * D); };
+      const sal = d.puntoBar != null && d.puntoClave && d.puntoClave.startsWith(d.pista.path) ? Math.min(d.puntoBar, r.nBar) : r.salida; marca(sal, '#ff3a6a', d.punto === 'fin' ? 'FIN' : 'MEZCLA', true); r.drops.forEach(b => marca(b, '#ffd23a', 'DROP'));
     }
     if (plan && (plan.a === d.i || plan.de === d.i)) { x.fillStyle = 'rgba(80,255,180,.12)'; x.fillRect(0, 0, W, H); }
     x.fillStyle = '#fff'; x.fillRect(cx - D, 0, 2 * D, H);
@@ -717,13 +918,15 @@ const DJ = (() => {
     x.drawImage(d.ovw.img, 0, 0);
     const f = posAhora(d) / d.len; x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, f * W, H);
     const r = a.ritmo, dur = d.len / d.sr;
-    if (r) { const px = (r.b0 + r.salida * r.barra) / dur * W; x.fillStyle = '#ff3a6a'; x.fillRect(px, 0, 2 * D, H); }
+    if (r) { const sal = d.puntoBar != null && d.puntoClave && d.puntoClave.startsWith(d.pista.path) ? Math.min(d.puntoBar, r.nBar) : r.salida; const px = (r.b0 + sal * r.barra) / dur * W; x.fillStyle = '#ff3a6a'; x.fillRect(px, 0, 2 * D, H); }
     x.fillStyle = '#fff'; x.fillRect(f * W - D, 0, 2 * D, H);
     if (a.prog < 1 && !a.error) { x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(0, H - 4 * D, W, 4 * D); x.fillStyle = '#4affb4'; x.fillRect(0, H - 4 * D, W * a.prog, 4 * D); }
   }
+  let cuadros = 0;
   const txt = (s, v) => { const e = $q(s); if (e && e.textContent !== v) e.textContent = v; };
   function pintar() {
     if (!el || !decks.length) return;
+    if (arrastre && arrastre.sonaba) { const d = arrastre.d, err = arrastre.meta - posProg(d); d.P.get('rate').setTargetAtTime(Math.max(-4, Math.min(4, err / (d.sr * .07))), ctx.currentTime, .012); }
     decks.forEach(d => {
       const L = 'AB'[d.i], a = d.ana, r = a && a.ritmo, rate = rateDe(d);
       ondaZoom($q(`.dj-zoom[data-d="${d.i}"]`), d); vista($q(`.dj-ovw[data-d="${d.i}"]`), d);
@@ -751,12 +954,15 @@ const DJ = (() => {
     if (plan) { const k = Math.max(0, (ctx.currentTime - plan.t0) / plan.barSeg); info = plan.t0 > ctx.currentTime ? `Mezcla en ${Math.ceil((plan.t0 - ctx.currentTime) / plan.barSeg)} compás · ${plan.est.nom}` : `${plan.est.nom} · compás ${Math.min(plan.L, Math.floor(k) + 1)}/${plan.L}`; }
     else if (performance.now() - avisoT < 5000 && aviso) info = aviso;
     else if (duo) info = `${moscaOn() ? '🪰 Dúo con la mosca' : 'Dúo'}${duo.bloqueo ? ' · fase fija' : ''}. Mezcla tú · MEZCLAR YA: ${moscaOn() ? 'ella' : 'el DJ'} termina`;
-    else if (auto && M.playing && M.ana && M.ana.ritmo && O.ana && O.ana.ritmo) { const c = compasDe(M); const fal = Math.max(0, M.ana.ritmo.salida - (c ? c.bar : 0)); info = `Siguiente: «${O.pista.title}» en ~${fal} compases`; }
+    else if (auto && M.playing && M.ana && M.ana.ritmo && O.ana && O.ana.ritmo) { const c = compasDe(M); const pb = puntoDe(M), fal = Math.max(0, (pb ?? M.ana.ritmo.salida) - (c ? c.bar : 0)); info = M.punto === 'fin' ? `Siguiente: «${O.pista.title}» al terminar esta` : `Siguiente: «${O.pista.title}» en ~${fal} compases (${PUNTO_N[M.punto] || ''})`; }
     else if (auto && M.playing && O.pista) info = `Preparando «${O.pista.title}»…`;
     else if (!M.pista) info = 'Pulsa ▶ para empezar con tu música';
     else info = auto ? 'DJ automático' : 'Modo manual';
     txt('[data-djt=info]', info);
+    { const v = setting('djAmp') || 100, red = lim ? -lim.reduction : 0; txt('[data-djt=amp]', v + '%'); const li = $q('[data-djt=lim]'); if (li) li.classList.toggle('on', red > 1); }
+    txt('[data-djt=mosca4]', moscaOn() && historialMosca.length ? 'Hizo: ' + historialMosca.join(' · ') : '');
     txt('[data-djt=master]', M.ana && M.ana.ritmo ? (M.ana.ritmo.bpm * rateDe(M)).toFixed(1) + ' BPM' : '— BPM');
+    if ((++cuadros % 12) === 0) syncBotones();
     // mosca
     const mc = $q('.dj-mosca canvas'); if (mc) Mosca.dibujar(mc);
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
@@ -810,7 +1016,7 @@ const DJ = (() => {
     ESTILOS, activar, desactivar, ahora, toggle,
     play: () => { if (!decks.length || !decks[master].playing) toggle(); },
     pause: () => { if (decks.length && decks[master].playing) toggle(); },
-    siguiente: auto2 => { if (!decks.length) return; if (!auto2 && moscaOn() && decks[master].olio && performance.now() - ultimoInicio < 40000) Mosca.premio(decks[master].olio.path, -1); mezclarYa(); },
+    siguiente: auto2 => { if (!decks.length) return; { const M = decks[master], c = compasDe(M); if (!auto2 && M.puntoMosca && c && c.bar < (M.puntoBar || 0)) { Mosca.premioPunto(M.punto, -.5); const antes = { mitad: 'inicio', final: 'mitad', fin: 'final' }[M.punto]; if (antes) Mosca.premioPunto(antes, .35); } } if (!auto2 && moscaOn() && decks[master].olio && performance.now() - ultimoInicio < 40000) Mosca.premio(decks[master].olio.path, -1); mezclarYa(); },
     anterior: () => { const M = decks[master]; if (M && M.len) buscarDeck(M, primerTiempo(M)); },
     detener: () => { decks.forEach(d => { if (d.len) { pausarDeck(d); buscarDeck(d, primerTiempo(d)); } }); plan = null; },
     irA: f => { const M = decks[master]; if (M && M.len) buscarDeck(M, Math.round(alTiempo(M, f * M.len / M.sr) * M.sr)); },

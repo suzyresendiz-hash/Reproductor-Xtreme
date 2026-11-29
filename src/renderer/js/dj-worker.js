@@ -52,12 +52,12 @@ function analizar(id, L, R, sr, ligero) {
   const wl = new Float32Array(nW), wm = new Float32Array(nW), wh = new Float32Array(nW);
   const eLo = new Float32Array(nW), eMi = new Float32Array(nW), eHi = new Float32Array(nW);
   const aLo = 1 - Math.exp(-2 * Math.PI * 180 / sr), aHi = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
-  let l1 = 0, l2 = 0, h1 = 0;
+  let l1 = 0, l2 = 0, h1 = 0, sumaC = 0;
   for (let b = 0; b < nW; b++) {
     const i0 = Math.floor(b * hopW), i1 = Math.min(len, Math.floor((b + 1) * hopW));
     let pl = 0, pm = 0, ph = 0, sl = 0, sm = 0, sh = 0;
     for (let i = i0; i < i1; i++) {
-      const x = (L[i] + R[i]) * .5;
+      const x = (L[i] + R[i]) * .5; sumaC += x * x;
       l1 += aLo * (x - l1); l2 += aLo * (l1 - l2); h1 += aHi * (x - h1);
       const lo = l2, hi = x - h1, mi = x - lo - hi;
       const al = Math.abs(lo), am = Math.abs(mi), ah = Math.abs(hi);
@@ -137,7 +137,7 @@ function analizar(id, L, R, sr, ligero) {
   let sL = 0, sM = 0, sH = 0, nOn = 0; for (let b = 0; b < nW; b++) { sL += eLo[b]; sM += eMi[b]; sH += eHi[b]; }
   { const sorted = Float32Array.from(on).sort(), thr = sorted[Math.floor(nW * .9)] || 0; for (let b = 0; b < nW; b++) if (on[b] > thr * .6 && on[b] > 0) nOn++; }
   const tot = sL + sM + sH + 1e-12;
-  const rasgos = { bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
+  const rasgos = { rms: Math.sqrt(sumaC / Math.max(1, len)), bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
   self.postMessage({ id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, drops, salida, entrada, dur, rasgos });
   prog(.2);
 

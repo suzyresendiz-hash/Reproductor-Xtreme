@@ -50,7 +50,11 @@ const Mosca = (() => {
       escape: Math.max(0, Math.min(1, gf / 3)),                   // Fibra Gigante: escape → un corte en seco
       acicalar: Math.max(0, Math.min(1, acic / 25)),              // acicalarse: aburrimiento → un barrido de filtro
       valencia: (a - e) / Math.max(1, a + e),                     // acercarse o alejarse (lo aprendido)
-      rumbo: est.bulto, rumboK: est.bultoK                       // la brújula del complejo central
+      rumbo: est.bulto, rumboK: est.bultoK,                      // la brújula del complejo central
+      acecho: Math.max(0, Math.min(1, tasa('lplc2') / 10)),       // LPLC2: algo se acerca → riser antes del drop
+      dopamina: Math.max(0, Math.min(1, tasa('pam') / 30)),       // PAM: subidón → bocina en el drop
+      giro: Math.max(0, Math.min(1, Math.abs(tasa('giroD') - tasa('giroI')) / 25)),   // giro → flanger
+      novedad: Math.max(0, Math.min(1, tasa('kc') / 8))           // células de Kenyon: algo nuevo → stutter
     };
   }
 
@@ -119,8 +123,22 @@ const Mosca = (() => {
       et('ojo', .1, .08); et('ojo', .9, .08); et('cuerpos fungiformes', .5, .06); et('olfato', .5, .62); et('oído', .5, .99);
     }
   }
+  /* ---------- ¿en qué parte de la canción mezclar? (lo aprende con premios y castigos) ---------- */
+  const PUNTOS = ['inicio', 'mitad', 'final', 'fin'];
+  let gustos = null;
+  const misGustos = () => { if (!gustos) { gustos = Object.assign({ inicio: -.4, mitad: 0, final: .5, fin: -.2 }, setting('moscaPuntos') || {}); } return gustos; };
+  function elegirPunto() {
+    const g = misGustos(), dd = decision() || { avanzar: .5, valencia: 0, rumbo: Math.random() };
+    // las ganas de avanzar (P9) la vuelven impaciente; el rumbo de la brújula le da lo espontáneo
+    const imp = (dd.avanzar - .5) * 1.2, ruido = k => Math.sin((dd.rumbo * 6.283) * (k + 1) * 1.7) * .45 + (Math.random() - .5) * .5;
+    const val = { inicio: g.inicio + imp, mitad: g.mitad + imp * .5, final: g.final - imp * .3, fin: g.fin - imp };
+    const w = PUNTOS.map((k, i) => Math.exp((val[k] + ruido(i)) / .45)), tot = w.reduce((a, b) => a + b, 0);
+    let r = Math.random() * tot; for (let i = 0; i < 4; i++) { r -= w[i]; if (r <= 0) return PUNTOS[i]; } return 'final';
+  }
+  function premioPunto(k, v) { const g = misGustos(); if (!(k in g)) return; g[k] = Math.max(-2, Math.min(2, g[k] + v * .2)); try { setting('moscaPuntos', g); } catch (e) {} }
+
   return {
-    activar, rasgos, oler, premio, decision, dibujar, guardar,
+    activar, rasgos, oler, premio, decision, dibujar, guardar, elegirPunto, premioPunto, get gustos() { return Object.assign({}, misGustos()); },
     get activa() { return !!w; }, get listo() { return !!info; },
     get info() { return info ? { neuronas: info.neuronas, sinapsis: info.sinapsis } : null; },
     get estado() { return est; }, tasa
