@@ -134,11 +134,11 @@ const Mosca = (() => {
   /* ---------- ¿en qué parte de la canción mezclar? (lo aprende con premios y castigos) ---------- */
   const PUNTOS = ['inicio', 'mitad', 'final', 'fin'];
   let gustos = null;
-  const misGustos = () => { if (!gustos) { gustos = Object.assign({ inicio: -.4, mitad: 0, final: .5, fin: -.2 }, setting('moscaPuntos') || {}); } return gustos; };
+  const misGustos = () => { if (!gustos) { gustos = Object.assign({ inicio: -1.4, mitad: -.6, final: .7, fin: .1 }, setting('moscaPuntos') || {}); if (!gustos.v2) { gustos.inicio = Math.min(gustos.inicio, -1.4); gustos.mitad = Math.min(gustos.mitad, -.6); gustos.v2 = 1; }   /* que las canciones no queden cortas */ } return gustos; };
   function elegirPunto() {
     const g = misGustos(), dd = decision() || { avanzar: .5, valencia: 0, rumbo: Math.random() };
     // las ganas de avanzar (P9) la vuelven impaciente; el rumbo de la brújula le da lo espontáneo
-    const imp = (dd.avanzar - .5) * 1.2, ruido = k => Math.sin((dd.rumbo * 6.283) * (k + 1) * 1.7) * .45 + (Math.random() - .5) * .5;
+    const imp = (dd.avanzar - .5) * .5, ruido = k => Math.sin((dd.rumbo * 6.283) * (k + 1) * 1.7) * .45 + (Math.random() - .5) * .5;
     const val = { inicio: g.inicio + imp, mitad: g.mitad + imp * .5, final: g.final - imp * .3, fin: g.fin - imp };
     const w = PUNTOS.map((k, i) => Math.exp((val[k] + ruido(i)) / .45)), tot = w.reduce((a, b) => a + b, 0);
     let r = Math.random() * tot; for (let i = 0; i < 4; i++) { r -= w[i]; if (r <= 0) return PUNTOS[i]; } return 'final';

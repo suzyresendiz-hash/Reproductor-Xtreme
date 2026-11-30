@@ -98,10 +98,48 @@ function analizar(id, L, R, sr, ligero) {
     const per = 60 * FPS / bpm;
     for (let f = 0; f < per; f += .5) { const sc = peine(per, f); if (sc > mejor.sc) mejor = { sc, bpm, fase: f }; }
   }
-  let bpm = mejor.bpm;
-  // si está muy cerca de un entero (lo normal en música electrónica), se redondea
-  const ent = Math.round(bpm); if (Math.abs(ent - bpm) < .12) { bpm = ent; const per = 60 * FPS / bpm; let bf = 0, bs = -1; for (let f = 0; f < per; f += .25) { const sc = peine(per, f); if (sc > bs) { bs = sc; bf = f; } } mejor.fase = bf; }
-  const per = 60 / bpm, t0 = mejor.fase / FPS;   // segundos
+  /* afinar el tempo con la "deriva": en tramos de ~15 s se mide cuánto se adelanta o se atrasa la
+     rejilla; si se va corriendo, el tempo real es otro (p. ej. 127.94 y no 128). Así no se desfasa
+     a media canción. Lo que no se puede explicar con una recta dice si el tempo es estable. */
+  // golpes graves (bombo): la referencia más firme para la rejilla
+  const onL = new Float32Array(nW); { let mx = 1e-12; for (let b = 1; b < nW; b++) { onL[b] = Math.max(0, Math.sqrt(eLo[b]) - Math.sqrt(eLo[b - 1])); if (onL[b] > mx) mx = onL[b]; } for (let b = 0; b < nW; b++) onL[b] /= mx; }   /* sin logaritmo: un break sin bombo pesa poco */
+  const iL = t => { const i = Math.floor(t), f = t - i; return i + 1 < nW && i >= 0 ? onL[i] * (1 - f) + onL[i + 1] * f : 0; };
+  const ajustar = (perF, faseF) => {
+    const seg = Math.max(perF * 16, FPS * 15), pts = [];
+    for (let a = 0; a + seg <= nW; a += seg / 2) {
+      let bs = -1, bd = 0, suma = 0, nn = 0;
+      for (let d = -perF / 2; d < perF / 2; d += .25) { let sm = 0; const k0 = Math.ceil((a - faseF - d) / perF); for (let t = faseF + d + k0 * perF; t < a + seg; t += perF) sm += iL(t); suma += sm; nn++; if (sm > bs) { bs = sm; bd = d; } }
+      const prom = suma / Math.max(1, nn);
+      pts.push({ t: a + seg / 2, d: bd, w: Math.max(0, bs - prom * 1.3) });   /* tramo sin golpes claros (p. ej. un break) → casi no cuenta */
+    }
+    if (pts.length < 3) return { A: pts.length ? pts[0].d : 0, B: 0, res: 0 };
+    // se toma como base el tramo más claro y se "desenvuelve" desde ahí
+    let ref = 0; pts.forEach((q, i) => { if (q.w > pts[ref].w) ref = i; });
+    const wMed = pts.map(q => q.w).sort((x, y) => x - y)[Math.floor(pts.length / 2)];
+    const acercar = (q, meta) => { while (q.d - meta > perF / 2) q.d -= perF; while (q.d - meta < -perF / 2) q.d += perF; };
+    { let meta = pts[ref].d; for (let i = ref + 1; i < pts.length; i++) { acercar(pts[i], meta); if (pts[i].w >= wMed * .6) meta = pts[i].d; } }
+    { let meta = pts[ref].d; for (let i = ref - 1; i >= 0; i--) { acercar(pts[i], meta); if (pts[i].w >= wMed * .6) meta = pts[i].d; } }
+    for (const q of pts) if (q.w < wMed * .6) q.w *= .1;   /* tramos dudosos (un break sólo con hi-hats) casi no cuentan */
+    let A = pts[ref].d, B = 0, res = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      let W = 0, St = 0, Sd = 0; for (const q of pts) { W += q.w; St += q.w * q.t; Sd += q.w * q.d; }
+      if (W <= 0) break;
+      const mt = St / W, md = Sd / W; let num = 0, den = 0; for (const q of pts) { num += q.w * (q.t - mt) * (q.d - md); den += q.w * (q.t - mt) ** 2; }
+      B = den > 0 ? num / den : 0; A = md - B * mt; res = 0; for (const q of pts) res += q.w * (q.d - (A + B * q.t)) ** 2; res = Math.sqrt(res / W);
+      for (const q of pts) if (Math.abs(q.d - (A + B * q.t)) > perF * .12) q.w = 0;   /* fuera los tramos que no cuadran */
+    }
+    return { A, B, res };
+  };
+  let perF = 60 * FPS / mejor.bpm, faseF = mejor.fase, residuo = 0;
+  for (let it = 0; it < 3; it++) { const r = ajustar(perF, faseF); faseF += r.A; perF *= 1 + r.B; residuo = r.res; }
+  let bpm = 60 * FPS / perF;
+  // un BPM entero sólo si de verdad lo es (casi nada de diferencia): si no, se respeta el exacto
+  { const ent = Math.round(bpm); if (Math.abs(ent - bpm) < .03) { const pe = 60 * FPS / ent, r = ajustar(pe, faseF); if (r.res <= residuo * 1.1 + .3) { bpm = ent; perF = pe; faseF += r.A; residuo = r.res; } } }
+  while (faseF < 0) faseF += perF; while (faseF >= perF) faseF -= perF;
+  // confianza: qué tanto pegan los golpes en la rejilla comparado con entre golpes
+  const enRej = peine(perF, faseF), entre = peine(perF, faseF + perF / 2);
+  const confianza = clamp((enRej - entre) / (enRej + 1e-9), 0, 1), estable = residuo / FPS * 1000 < 24;
+  const per = 60 / bpm, t0 = faseF / FPS;   // segundos
   let primer = t0; while (primer - per > -.03) primer -= per; primer = Math.max(0, primer);
   const nBeats = Math.floor((dur - primer) / per) + 1;
   // compás: el tiempo del compás donde pegan más los graves
@@ -111,34 +149,33 @@ function analizar(id, L, R, sr, ligero) {
   const sumas = [0, 0, 0, 0], cajas = [0, 0, 0, 0]; for (let k = 0; k < nBeats; k++) { sumas[k % 4] += enBeat(k); cajas[k % 4] += enCaja(k); }
   const mS = Math.max(...sumas) || 1, mC = Math.max(...cajas) || 1;
   const pts = [0, 1, 2, 3].map(o => sumas[o] / mS + (cajas[(o + 1) % 4] + cajas[(o + 3) % 4] - cajas[o] - cajas[(o + 2) % 4]) / mC);
-  const off = pts.indexOf(Math.max(...pts));
+  let off = pts.indexOf(Math.max(...pts));
   prog(.14);
 
   /* ---------- 3) energía por compás, drops y puntos de mezcla ---------- */
-  const barra = 4 * per, b0 = primer + off * per;   // primer tiempo fuerte
-  const nBar = Math.max(1, Math.floor((dur - b0) / barra));
-  const eBar = new Float32Array(nBar);
-  for (let k = 0; k < nBar; k++) { const a = Math.floor((b0 + k * barra) * FPS), b = Math.min(nW, Math.floor((b0 + (k + 1) * barra) * FPS)); let s = 0; for (let j = a; j < b; j++) s += eLo[j] + eMi[j] + eHi[j] * 2; eBar[k] = Math.sqrt(s / Math.max(1, b - a)); }
-  let mx = 1e-9; for (const v of eBar) if (v > mx) mx = v; for (let k = 0; k < nBar; k++) eBar[k] /= mx;
-  const drops = [];
-  for (let k = 4; k < nBar; k++) { const prev = (eBar[k - 1] + eBar[k - 2] + eBar[k - 3] + eBar[k - 4]) / 4; if (eBar[k] - prev > .22 && eBar[k] > .6 && k % 4 === 0) drops.push(k); }
-  // salida: inicio de frase (8 compases) en la segunda mitad, dejando lugar a una mezcla de 16 compases; mejor si después baja la energía
-  let salida = Math.max(0, nBar - 16), sBest = -1e9;
-  for (let k = 8; k < nBar - 8; k += 8) {
-    if (b0 + k * barra < dur * .55) continue;
-    const resta = (nBar - k);
-    const antes = eBar.slice(Math.max(0, k - 8), k).reduce((a, b) => a + b, 0) / 8, despues = eBar.slice(k, Math.min(nBar, k + 8)).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(8, nBar - k));
-    const sc = (antes - despues) * 2 - Math.abs(resta - 20) * .03;
-    if (resta >= 12 && sc > sBest) { sBest = sc; salida = k; }
-  }
-  // entrada: el primer tiempo fuerte (las intros están hechas para mezclarse)
-  const entrada = 0;
-  // rasgos generales (para que la mosca "huela" la canción)
   let sL = 0, sM = 0, sH = 0, nOn = 0; for (let b = 0; b < nW; b++) { sL += eLo[b]; sM += eMi[b]; sH += eHi[b]; }
   { const sorted = Float32Array.from(on).sort(), thr = sorted[Math.floor(nW * .9)] || 0; for (let b = 0; b < nW; b++) if (on[b] > thr * .6 && on[b] > 0) nOn++; }
   const tot = sL + sM + sH + 1e-12;
-  const rasgos = { rms: Math.sqrt(sumaC / Math.max(1, len)), bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
-  self.postMessage({ id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, drops, salida, entrada, dur, rasgos });
+  const derivar = off => {
+    const barra = 4 * per, b0 = primer + off * per;   // primer tiempo fuerte
+    const nBar = Math.max(1, Math.floor((dur - b0) / barra));
+    const eBar = new Float32Array(nBar);
+    for (let k = 0; k < nBar; k++) { const a = Math.floor((b0 + k * barra) * FPS), b = Math.min(nW, Math.floor((b0 + (k + 1) * barra) * FPS)); let s = 0; for (let j = a; j < b; j++) s += eLo[j] + eMi[j] + eHi[j] * 2; eBar[k] = Math.sqrt(s / Math.max(1, b - a)); }
+    let mx = 1e-9; for (const v of eBar) if (v > mx) mx = v; for (let k = 0; k < nBar; k++) eBar[k] /= mx;
+    const drops = [];
+    for (let k = 4; k < nBar; k++) { const prev = (eBar[k - 1] + eBar[k - 2] + eBar[k - 3] + eBar[k - 4]) / 4; if (eBar[k] - prev > .22 && eBar[k] > .6 && k % 4 === 0) drops.push(k); }
+    let salida = Math.max(0, nBar - 16), sBest = -1e9;
+    for (let k = 8; k < nBar - 8; k += 8) {
+      if (b0 + k * barra < dur * .55) continue;
+      const resta = (nBar - k);
+      const antes = eBar.slice(Math.max(0, k - 8), k).reduce((a, b) => a + b, 0) / 8, despues = eBar.slice(k, Math.min(nBar, k + 8)).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(8, nBar - k));
+      const sc = (antes - despues) * 2 - Math.abs(resta - 20) * .03;
+      if (resta >= 12 && sc > sBest) { sBest = sc; salida = k; }
+    }
+    const rasgos = { rms: Math.sqrt(sumaC / Math.max(1, len)), bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
+    return { id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, drops, salida, entrada: 0, dur, rasgos, confianza, estable, residuoMs: residuo / FPS * 1000 };
+  };
+  let RR = derivar(off); self.postMessage(RR);
   prog(.2);
 
   /* ---------- 4 y 5) STFT: tonalidad y máscaras de stems ---------- */
@@ -150,7 +187,7 @@ function analizar(id, L, R, sr, ligero) {
   const chroma = new Float64Array(12);
   const pc = new Int8Array(N / 2 + 1); for (let k = 0; k <= N / 2; k++) { const f = k * sr / N; pc[k] = f < 190 || f > 5000 ? -1 : ((Math.round(12 * Math.log2(f / 440)) % 12) + 12 + 9) % 12; }
   const sxx = new Float64Array(nb), sxy = new Float64Array(nb);
-  const pasoF = ligero ? 6 : 1;
+  const pasoF = ligero ? 6 : 1, chF = ligero ? null : new Float32Array(frames * 12);
   for (let f = 0; f < frames; f += pasoF) {
     const c = f * HOP - N / 2;
     for (let i = 0; i < N; i++) { const j = c + i; const w = WIN[i]; re[i] = j >= 0 && j < len ? L[j] * w : 0; im[i] = j >= 0 && j < len ? R[j] * w : 0; }
@@ -164,7 +201,7 @@ function analizar(id, L, R, sr, ligero) {
       const pl = lr * lr + li * li, pr = rr * rr + ri * ri, mag = Math.sqrt(pl) + Math.sqrt(pr);
       const bi = bandOf[k];
       M[o + bi] += mag * .5; sxx[bi] += (pl + pr) * .5; sxy[bi] += lr * rr + li * ri;
-      if (pc[k] >= 0) chroma[pc[k]] += mag;
+      if (pc[k] >= 0) { chroma[pc[k]] += mag; if (chF) chF[f * 12 + pc[k]] += mag; }
     }
     for (let b = 0; b < nb; b++) { M[o + b] /= bandW[b] || 1; C[o + b] = sxx[b] > 1e-12 ? clamp(sxy[b] / sxx[b], 0, 1) : 0; }
     if (f % 2000 === 0) prog(.2 + .5 * f / frames);
@@ -182,6 +219,22 @@ function analizar(id, L, R, sr, ligero) {
   const cam = tono.menor ? ((CAM_MAY[(tono.raiz + 3) % 12]) + 'A') : (CAM_MAY[tono.raiz] + 'B');
   self.postMessage({ id, tipo: 'tono', nombre: NOM[tono.raiz] + (tono.menor ? 'm' : ''), camelot: cam, num: parseInt(cam), letra: cam.slice(-1) });
   if (ligero) { self.postMessage({ id, tipo: 'fin' }); return; }
+  /* el tiempo fuerte (1 del compás) se confirma con los cambios de acorde: casi siempre cambian en el 1 */
+  {
+    const cambio = [0, 0, 0, 0], ant = new Float32Array(12), cur = new Float32Array(12);
+    for (let k = 0; k < nBeats; k++) {
+      const a = Math.floor((primer + k * per) * sr / HOP), b = Math.min(frames, Math.floor((primer + (k + 1) * per) * sr / HOP)); cur.fill(0);
+      for (let j = Math.max(0, a); j < b; j++) for (let q = 0; q < 12; q++) cur[q] += chF[j * 12 + q];
+      let n1 = 0, n2 = 0, dot = 0; for (let q = 0; q < 12; q++) { n1 += cur[q] * cur[q]; n2 += ant[q] * ant[q]; dot += cur[q] * ant[q]; }
+      if (k > 0 && n1 > 0 && n2 > 0) cambio[k % 4] += 1 - dot / Math.sqrt(n1 * n2);
+      ant.set(cur);
+    }
+    const mCh = Math.max(...cambio) || 1, mn = Math.min(...cambio);
+    const total = [0, 1, 2, 3].map(o => pts[o] + 1.4 * (cambio[o] - mn) / (mCh - mn + 1e-9));
+    const off2 = total.indexOf(Math.max(...total));
+    if (off2 !== off) { off = off2; RR = derivar(off); self.postMessage(RR); }
+  }
+  const { nBar, b0, barra } = RR;
 
   // HPSS por bandas: mediana en el tiempo (armónico) y en frecuencia (percusivo)
   const H = new Float32Array(frames * nb), Pm = new Float32Array(frames * nb), tmp = new Float32Array(17);
