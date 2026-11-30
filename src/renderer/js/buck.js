@@ -95,12 +95,12 @@ export function crearBuck({ Q }) {
     else t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE;
     return (texs[k] = t);
   };
-  const mats = {};
+  const mats = {}, pulsan = [];
   const mat = (n, { alfa = false, emis = 0, ru = 1, rv = 1, aditivo = false, doble = false, spec = .08 } = {}) => {
     const k = [n, alfa, emis, ru, rv, aditivo, doble].join('|'); if (mats[k]) return mats[k];
     const m = new B.StandardMaterial(n, scene), t = tx(n, alfa || aditivo, ru, rv);
     m.diffuseTexture = t; m.specularColor = new B.Color3(spec, spec, spec); m.maxSimultaneousLights = NL;
-    if (emis) { m.emissiveTexture = t; m.emissiveColor = new B.Color3(emis, emis, emis); }
+    if (emis) { m.emissiveTexture = t; m.emissiveColor = new B.Color3(emis, emis, emis); pulsan.push({ m, base: emis, i: pulsan.length, neon: n.startsWith('neon') || n === 'leds' || n === 'flechas' || n === 'tile_led' || n === 'mesa_lado' }); }
     if (alfa) { m.useAlphaFromDiffuseTexture = true; m.transparencyMode = B.Material.MATERIAL_ALPHATEST; m.alphaCutOff = .35; }
     if (aditivo) { m.disableLighting = true; m.emissiveTexture = t; m.emissiveColor = B.Color3.White(); m.diffuseTexture = null; m.opacityTexture = t; m.alphaMode = B.Engine.ALPHA_ADD; m.disableDepthWrite = true; }
     if (doble) m.backFaceCulling = false;
@@ -380,30 +380,32 @@ export function crearBuck({ Q }) {
   function animarBuck(dt, au, t, scr) {
     const bk = buck; if (!bk) return;
     const P = POSES[gesto] || POSES.platos, f = latido / Math.max(.25, periodo), bote = Math.pow(1 - Math.min(1, f), 2);
-    // cuerpo: rebota con las rodillas, se inclina hacia los platos
-    const baja = .04 + bote * .05 * (.5 + (au.bass || 0));
-    bk.cadera.setPosition(V(0, J.cadera - baja, 0), B.Space.LOCAL);
-    rot(bk.cadera, 0, Math.sin(t * 1.3) * .08, Math.sin(t * Math.PI / periodo) * .03);
-    rot(bk.columna, meta('col', P.col, 4, dt) + bote * .05, Math.sin(t * .9) * .06, 0);
-    rot(bk.pecho, .04, -Math.sin(t * 1.3) * .05, 0);
-    nod = Math.max(0, nod - dt * 5); if (au.beat) nod = 1;
-    rot(bk.cuello, .05 + nod * .16, Math.sin(t * .47) * .12, 0);
-    rot(bk.cabeza, nod * .05, Math.sin(t * .31) * .1, meta('cabZ', P.cabezaZ || 0, 5, dt));
+    const I = Math.max(.22, inten), ola = Math.sin(fase * Math.PI * 2), ola2 = Math.sin(fase * Math.PI);   // fase: 0→1 en cada tiempo
+    // cuerpo: rebota con las rodillas (más hondo y seco si la canción va arriba), se mece y se tuerce con el ritmo
+    const baja = .035 + bote * (.04 + I * .09) * (.7 + (au.bass || 0) * .6) + ola2 * .02;
+    bk.cadera.setPosition(V(Math.sin(fase * Math.PI) * 0, J.cadera - baja, 0), B.Space.LOCAL);
+    const vaiven = Math.sin(compasF * Math.PI) * (.06 + I * .12);   // de lado a lado cada dos tiempos
+    rot(bk.cadera, 0, vaiven, vaiven * .35);
+    rot(bk.columna, meta('col', P.col, 4, dt) + bote * (.03 + I * .08), -vaiven * .6, 0);
+    rot(bk.pecho, .04 + bote * I * .05, -vaiven * .4, -vaiven * .2);
+    nod = Math.max(0, nod - dt * (4 + I * 4)); if (au.beat) nod = 1;
+    rot(bk.cuello, .03 + nod * (.08 + I * .2), vaiven * .5, 0);
+    rot(bk.cabeza, nod * (.03 + I * .06), Math.sin(t * .31) * .08, meta('cabZ', P.cabezaZ || 0, 5, dt) + vaiven * .25);
     for (const L of bk.Ls) {
       const sg = L.sg, der = sg > 0, o = (MANOS[gesto] || MANOS.platos)(sg);
       let x = o[0], y = o[1], z = o[2];
-      if (gesto === 'scratch' && !der) z += Math.sin(t * (scr > .3 ? 20 : 13)) * .09;          // la mano sobre el disco: adelante y atrás
-      if (gesto === 'scratch' && der) x += Math.sin(t * 6.5) * .07;                            // la otra con el crossfader
-      if (gesto === 'fader' && der) z += Math.sin(t * 4) * .06;
-      if ((gesto === 'brazo' && der) || gesto === 'manos') y += Math.sin(Math.min(1, f) * Math.PI) * .12 - bote * .08;
-      if (gesto === 'platos' || (!der && gesto !== 'manos')) { x += Math.sin(t * 1.7 + sg) * .03; z += Math.cos(t * 2.1 + sg) * .03; }
-      const k = Math.min(1, dt * 7); L.p.set(lerp(L.p.x, x, k), lerp(L.p.y, y, k), lerp(L.p.z, z, k));
+      if (gesto === 'scratch' && !der) z += Math.sin(t * (scr > .3 ? 20 : 10 + I * 8)) * .09;        // la mano sobre el disco: adelante y atrás
+      if (gesto === 'scratch' && der) x += Math.sin(fase * Math.PI * 2) * .07;                         // crossfader a tiempo
+      if (gesto === 'fader' && der) z += Math.sin(compasF * Math.PI) * .06;
+      if ((gesto === 'brazo' && der) || gesto === 'manos') { y += ola2 * (.06 + I * .14) - bote * .08; x += sg * Math.sin(compasF * Math.PI) * .08 * I; }
+      if (gesto === 'platos' || (!der && gesto !== 'manos')) { x += Math.sin(compasF * Math.PI + sg) * (.02 + I * .03); z += ola * (.015 + I * .025); y += bote * .02; }
+      const k = Math.min(1, dt * (6 + I * 6)); L.p.set(lerp(L.p.x, x, k), lerp(L.p.y, y, k), lerp(L.p.z, z, k));
       L.obj.position.copyFrom(L.p);
       // piernas: flexiona con el rebote
-      rot(L.muslo, -baja * 3, 0, 0); rot(L.pierna, baja * 6, 0, 0); rot(L.pie, -baja * 3, 0, 0);
-      // alas: zumban con los agudos, se abren en los drops
-      const zumba = Math.sin(t * 60 + sg) * (.05 + (au.treble || 0) * .25 + (P.alas ? .25 : 0));
-      rot(L.ala, 0, sg * (meta('alaA' + sg, P.alas ? -.5 : -.1, 4, dt) + zumba), 0);
+      rot(L.muslo, -baja * 3, 0, sg * vaiven * .1); rot(L.pierna, baja * 6, 0, 0); rot(L.pie, -baja * 3, 0, 0);
+      // alas: zumban más fuerte y rápido cuanto más intensa va la canción; se abren en los drops
+      const zumba = Math.sin(t * (30 + I * 50) + sg) * (.03 + (au.treble || 0) * .2 + I * .15 + (P.alas ? .25 : 0));
+      rot(L.ala, 0, sg * (meta('alaA' + sg, P.alas ? -.5 : -.08 - I * .15, 4, dt) + zumba), 0);
     }
     bk.skel.computeAbsoluteMatrices(true);
     for (const L of bk.Ls) { ik(bk, L); rot(L.mano, 0, 0, L.sg * (P.puno ? -.3 : .2)); }
@@ -447,7 +449,7 @@ export function crearBuck({ Q }) {
     mesa:      { pos: [-5.2, 1.6, 4.4], mira: [0, 1.8, -4.5], mov: [.8, .2, -.6], dur: [5, 8] }
   };
   let toma = 'sala', enToma = 0, durToma = 8;
-  const ponerToma = k => { toma = k; enToma = 0; durToma = rnd(...TOMAS[k].dur); };
+  const ponerToma = k => { toma = k; enToma = 0; durToma = rnd(...TOMAS[k].dur) * (1.25 - inten * .6); };
   const camPos = V(0, 2.7, 8.2), camMira = V(0, 1.7, -4.8), tmpA = V(0, 0, 0), tmpB = V(0, 0, 0);
 
   /* ---------- lo que pasa en las tornamesas (si el tema DJ está activo) ---------- */
@@ -458,70 +460,112 @@ export function crearBuck({ Q }) {
     } catch (e) { return null; }
   }
 
-  let patron = 0, tPat = 0, strobe = 0;
+  let tEsc = 0, pico = .3, patron = 0, tPat = 0, strobe = 0, inten = .3, fase = 0, compasF = 0, nBeat = 0, paleta = 0;
+  const PALETAS = [['#3ad8ff', '#c040ff', '#ffffff'], ['#ff4fd8', '#3a6cff', '#ffd23a'], ['#4affb4', '#c040ff', '#3ad8ff'], ['#ff3a3a', '#ffd23a', '#ff4fd8'], ['#3aff6a', '#3ad8ff', '#ffffff'], ['#ff8a1a', '#c040ff', '#3a6cff'], ['#ffffff', '#ff4fd8', '#3ad8ff'], ['#ffe03a', '#3affd8', '#ff3a9a']].map(p => p.map(C));
+  const arco = new B.Color3(), tono = (h, s = 1, v = 1) => { B.Color3.HSVtoRGBToRef(((h % 360) + 360) % 360, s, v, arco); return arco; };
+  const blancos = focos.map(f => f.l.diffuse.clone()), metaF = focos.map(() => ({ x: 0, z: 0, x0: 0, z0: 0 }));
   function update(dt, au, t) {
     if (!vivo) return;
-    const bass = au.bass || 0, lvl = au.level || 0;
-    latido += dt; if (au.beat) { const d = t - ultBeat; if (d > .25 && d < 1.2) periodo += (d - periodo) * .3; ultBeat = t; latido = 0; golpeBeat = 1; }
-    golpeBeat = Math.max(0, golpeBeat - dt * 4);
+    const bass = au.bass || 0, lvl = au.level || 0, mid = au.mid || 0, tre = au.treble || 0;
+    latido += dt; if (au.beat) { const d = t - ultBeat; if (d > .25 && d < 1.2) periodo += (d - periodo) * .3; ultBeat = t; latido = 0; golpeBeat = 1; nBeat++; }
+    if (latido > periodo * 1.02) { latido -= periodo; nBeat++; golpeBeat = Math.max(golpeBeat, .45); }   // si no se oye el golpe, el reloj sigue: nunca se queda quieto
+    golpeBeat = Math.max(0, golpeBeat - dt * (3 + inten * 3));
+    // reloj musical: fase dentro del tiempo y dentro de cada par de tiempos (sigue andando aunque falte un golpe)
+    fase = Math.min(1, latido / Math.max(.25, periodo)); compasF = ((nBeat % 2) + fase);
+    // intensidad de la canción (0 = tranquila, 1 = a tope): energía, bajo y si va subiendo respecto a su promedio
+    energia = lerp(energia, lvl, Math.min(1, dt * 4)); tEsc += dt; lenta = lerp(lenta, lvl, Math.min(1, dt * (tEsc < 5 ? 1.5 : .35)));   // al arrancar aprende rápido el nivel de la canción
+    pico = Math.max(energia, pico - dt * .02); const rel = energia / Math.max(.05, pico);
+    const objI = Math.max(0, Math.min(1, energia * .35 + rel * rel * .45 + bass * .1 + (energia - lenta) * 2.5));   // respecto a la propia canción: sube en drops, baja en pausas
+    inten = lerp(inten, objI, Math.min(1, dt * (objI > inten ? 2.5 : .8)));   // sube rápido, baja despacio
+    const I = Math.max(.22, inten);   // un mínimo: siempre hay algo de baile y de luz
     // drop: el bajo sube fuerte después de un rato más tranquilo
-    energia = lerp(energia, lvl, Math.min(1, dt * 4)); lenta = lerp(lenta, lvl, Math.min(1, dt * .35));
     const drop = au.beat && bass > .62 && energia > lenta + .12 && t - ultimoDrop > 8;
     if (drop) {
-      ultimoDrop = t; strobe = 1;
+      ultimoDrop = t; strobe = 1; paleta = (paleta + 1) % PALETAS.length;
       for (const c of confetis) c.manualEmitCount = Math.round(nConf * .5);
       gesto = 'manos'; gT = 0; gDur = periodo * 8;
       if (Math.random() < .6) ponerToma(elegir(['sala', 'buck', 'gente']));
     }
     strobe = Math.max(0, strobe - dt * 2.5);
+    if (au.beat && I > .82 && nBeat % 2 === 0) strobe = Math.max(strobe, .45);   // a tope: destellos cada dos tiempos
+    if (au.beat && nBeat % (I > .6 ? 8 : 16) === 0) paleta = (paleta + 1) % PALETAS.length;   // las luces cambian de color por frases
     // tornamesas
     const pl = platos(); let scr = 0;
     vinilos.forEach((v, i) => { const p = pl && pl[i]; const vel = p ? (p.suena ? p.rate : 0) : (lvl > .02 ? 1 : 0); gira[i] += vel * dt * Math.PI * 2 * (33.3 / 60); v.rotation.y = gira[i]; if (p && p.suena && Math.abs(p.rate - 1) > .25) scr = 1; });
-    // gestos de Buck
+    // gestos de Buck: tranquila → platos y audífonos; a tope → brazos arriba, más cambios
     gT += dt;
     if (scr && gesto !== 'manos') { if (gesto !== 'scratch') { gesto = 'scratch'; gT = 0; gDur = 1.2; } else gDur = Math.max(gDur, gT + .5); }
     else if (gT > gDur && au.beat) {
-      const op = [['platos', 4], ['fader', 2], ['audifono', 1.5], ['brazo', energia > .35 ? 2 : .5], ['senala', 1], ['scratch', .8]];
+      const op = [['platos', 4 - I * 2.5], ['fader', 2], ['audifono', 2 - I * 1.5], ['brazo', .3 + I * 3], ['manos', I > .7 ? 1.2 : 0], ['senala', .5 + I], ['scratch', .5 + I]];
       let s = 0; for (const o of op) s += o[1]; let r = Math.random() * s; for (const [g, w] of op) { r -= w; if (r <= 0) { gesto = g; break; } }
-      gT = 0; gDur = periodo * (gesto === 'platos' ? 8 : 4) * (Math.random() < .5 ? 1 : 2);
+      gT = 0; gDur = periodo * (gesto === 'platos' ? 8 : 4) * (I > .65 ? 1 : Math.random() < .5 ? 1 : 2);
     }
     animarBuck(dt, au, t, scr);
-    // piso: cambia de patrón cada compás, brilla con el bajo
-    tPat += dt; if (au.beat && tPat > periodo * 3.5) { tPat = 0; patron = (patron + 1) % 4; }
+    // piso: patrón nuevo cada compás (a tope, cada tiempo); brilla con el bajo y la intensidad
+    tPat += dt; if (au.beat && tPat > periodo * (I > .7 ? .9 : I > .4 ? 1.9 : 3.5)) { tPat = 0; patron = (patron + 1) % 5; }
     if (au.beat) for (const L of losas) {
-      const k = patron === 0 ? (L.i + L.k + Math.floor(t / periodo)) % 4 : patron === 1 ? (L.k + Math.floor(t / periodo)) % 4 : patron === 2 ? (Math.abs(L.i - 3.5) | 0) % 4 : Math.floor(Math.random() * 4);
+      const b = nBeat, k = patron === 0 ? (L.i + L.k + b) % 4 : patron === 1 ? (L.k + b) % 4 : patron === 2 ? ((Math.abs(L.i - 3.5) | 0) + b) % 4 : patron === 3 ? ((L.i + b) % 2) * 2 + (L.k % 2) : Math.floor(Math.random() * 4);
       L.m.material = matLosa[k];
     }
-    const eP = .1 + bass * .35 + golpeBeat * .2 + strobe * .3;
-    for (const m of matLosa) m.emissiveColor.set(eP, eP, eP);
-    pisoLuz.intensity = .5 + bass * 1.4; pisoLuz.diffuse = matLosa[patron].name.includes('morada') ? C('#c040ff') : C('#3a9cff');
-    cabLuz.intensity = 2.1 + golpeBeat * .8 + strobe; contra.intensity = .6 + bass * .8;
-    // focos móviles: barren el escenario y la gente; los conos 2D siguen a cada luz
+    const eP = .06 + I * .2 + bass * .3 * (.5 + I) + golpeBeat * (.1 + I * .25) + strobe * .3;
+    matLosa.forEach((m, j) => { const c = tono(t * (20 + I * 60) + j * 90 + nBeat * 35, .7 + I * .3); m.emissiveColor.set(eP * (.3 + c.r * 1.1), eP * (.3 + c.g * 1.1), eP * (.3 + c.b * 1.1)); });
+    const pal = PALETAS[paleta];
+    pisoLuz.intensity = .3 + bass * (.6 + I * 1.4) + golpeBeat * I; pisoLuz.diffuse.copyFrom(tono(t * 25 + nBeat * 30, .9));
+    cabLuz.intensity = 1.8 + golpeBeat * (.4 + I * .8) + strobe; contra.intensity = .4 + bass * (.4 + I) + golpeBeat * I * .8; contra.diffuse.copyFrom(tono(t * 18 + 200 + nBeat * 20, .85));
+    amb.diffuse.copyFrom(tono(250 + Math.sin(t * .2) * 60 + nBeat * 3, .55, 1)); amb.intensity = .5 + golpeBeat * .15 * I;
+    cabLuz.diffuse.copyFrom(B.Color3.Lerp(C('#fff4fa'), tono(t * 20 + 300, .6), .35));
+    // focos móviles: tranquila → barrido lento; a tope → saltan a otro punto en cada tiempo
     focos.forEach((f, i) => {
-      const a = t * (.5 + i * .13) + f.fase, bx = Math.sin(a) * .55, bz = Math.cos(a * .7) * .45 - .05;
-      f.l.direction.set(bx, -1, bz + .25); f.l.intensity = 1.6 + golpeBeat * 1.6 + strobe * 2;
-      const c = conos[i]; c.raiz.rotation.set(-(bz + .25) * .75, 0, bx * .75);
-      for (const p of c.planos) p.visibility = (.16 + golpeBeat * .14 + strobe * .2) * (i === 2 ? .55 : 1);
+      const M = metaF[i], vel = .45 + I * 1.6;
+      if (I > .55 && au.beat && (nBeat + i) % (I > .8 ? 1 : 2) === 0) { M.x0 = rnd(-.75, .75); M.z0 = rnd(-.5, .55); }
+      const sx = Math.sin(t * vel * (.8 + i * .17) + f.fase) * .6, sz = Math.cos(t * vel * .63 + f.fase) * .45;
+      const mez = sst(.45, .75, I);
+      M.x = lerp(M.x, lerp(sx, M.x0, mez), Math.min(1, dt * (2 + I * 10))); M.z = lerp(M.z, lerp(sz, M.z0, mez), Math.min(1, dt * (2 + I * 10)));
+      f.l.direction.set(M.x, -1, M.z + .25);
+      const h = t * (20 + I * 70) + i * 120 + nBeat * (I > .5 ? 50 : 15);
+      B.Color3.LerpToRef(pal[i], tono(h), .5 + I * .35, f.l.diffuse);
+      const parpadeo = I > .7 ? (fase < .5 ? 1 : .25) : 1;
+      f.l.intensity = (.9 + I * 1.3 + golpeBeat * (.4 + I * 1.8) + strobe * 2) * parpadeo;
+      const c = conos[i]; c.raiz.rotation.set(-(M.z + .25) * .75, 0, M.x * .75);
+      { const cm = c.planos[0].material; cm.emissiveColor.set(.35 + f.l.diffuse.r * .9, .35 + f.l.diffuse.g * .9, .35 + f.l.diffuse.b * .9); }
+      for (const p of c.planos) p.visibility = (.08 + I * .14 + golpeBeat * (.05 + I * .15) + strobe * .2) * (i === 2 ? .55 : 1) * parpadeo;
     });
-    clave.intensity = .45 + strobe * .8;
+    clave.intensity = .4 + strobe * .9;
+    // neones, carteles y leds: laten con el beat; a tope hacen persecución de luces
+    for (const q of pulsan) {
+      const chase = q.neon ? Math.max(0, Math.sin((fase + q.i * .21) * Math.PI * 2)) * I * .6 : 0;
+      const parp = q.neon && I > .75 && tre > .5 && Math.random() < .04 ? .3 : 1;   // un parpadeo de neón de vez en cuando
+      const v = q.base * (.55 + I * .35 + golpeBeat * (.15 + I * .35) + chase + strobe * .3) * parp;
+      if (q.neon) { const c = tono(t * 45 + q.i * 47 + nBeat * 30, .6 + I * .3); q.m.emissiveColor.set(v * (.35 + c.r * .9), v * (.35 + c.g * .9), v * (.35 + c.b * .9)); } else q.m.emissiveColor.set(v, v, v);
+    }
     // bocinas: los conos empujan con el bajo
-    for (const b of bocinas) { const s = 1 + bass * .035 + golpeBeat * .02; b.f.scaling.set(s, s, 1); b.f2.scaling.set(s, s, 1); }
-    // gente: brinca al ritmo, cada grupo a su tiempo
-    const fb = Math.min(1, latido / Math.max(.25, periodo));
-    for (const g of gente) { const sal = Math.max(0, Math.sin((fb + g.fase * .05) * Math.PI)) * (.05 + energia * .22) * g.k; g.p.position.y = g.y0 + sal; }
-    bola.rotation.z = Math.sin(t * .5) * .05; bola.scaling.setAll(1 + golpeBeat * .04);
-    if (glow) glow.intensity = .4 + bass * .35 + strobe * .3;
-    if (fx) fx.bloomWeight = .25 + bass * .15 + strobe * .25;
-    for (const c of confetis) c.emitRate = 6 + energia * 40;
-    chispas.emitRate = 10 + golpeBeat * 60;
-    // cámara
-    enToma += dt; if (enToma > durToma) ponerToma(elegir(Object.keys(TOMAS).filter(k => k !== toma && !TOMAS[k].prueba)));
-    const T = TOMAS[toma], u = Math.min(1, enToma / durToma), uu = u * u * (3 - 2 * u);
-    tmpA.set(T.pos[0] + T.mov[0] * uu, T.pos[1] + T.mov[1] * uu + golpeBeat * .015, T.pos[2] + T.mov[2] * uu);
-    tmpB.set(T.mira[0], T.mira[1], T.mira[2]);
+    for (const b of bocinas) { const s = 1 + bass * (.02 + I * .04) + golpeBeat * (.01 + I * .03); b.f.scaling.set(s, s, 1); b.f2.scaling.set(s, s, 1); }
+    // gente: tranquila se mece; a tope brinca en cada tiempo, cada grupo a su tiempo
+    for (const g of gente) {
+      const ph = fase + g.fase * .04, salto = Math.max(0, Math.sin(ph * Math.PI)) * (.04 + I * I * .3) * g.k;
+      const mece = Math.sin((compasF + g.fase) * Math.PI) * (.08 + (1 - I) * .05);
+      g.p.position.y = g.y0 + salto; g.p.rotation.z = mece * .12;
+      const sq = 1 - Math.max(0, Math.cos(ph * Math.PI * 2)) * I * .04; g.p.scaling.y = sq;
+    }
+    { const c = tono(t * 30 + nBeat * 40, .8); for (const n of ['gente1', 'gente2', 'gente3', 'gente4']) { const m = mats[[n, true, 0, 1, 1, false, n === 'gente1'].join('|')]; if (m) m.emissiveColor.set(.08 + c.r * .3, .08 + c.g * .3, .1 + c.b * .3); } }
+    // bola disco: gira más rápido con la intensidad
+    bola.rotation.z += dt * (.2 + I * 2.2) * .3; bola.scaling.setAll(1 + golpeBeat * (.02 + I * .06));
+    if (glow) glow.intensity = .3 + I * .3 + bass * .25 + golpeBeat * I * .3 + strobe * .3;
+    if (fx) fx.bloomWeight = .2 + I * .12 + bass * .12 + strobe * .25;
+    scene.fogDensity = .03 + (1 - I) * .012 + golpeBeat * I * .008;
+    for (const c of confetis) c.emitRate = 3 + I * I * 70;
+    chispas.emitRate = 6 + I * 25 + golpeBeat * (20 + I * 60);
+    // cámara: a tope, tomas cortas que cortan en el tiempo, movimiento más rápido y un golpe en cada bombo
+    enToma += dt;
+    const corta = I > .6 && au.beat && nBeat % 4 === 0 && enToma > durToma * (.55 - (I - .6));
+    if (enToma > durToma || corta) ponerToma(elegir(Object.keys(TOMAS).filter(k => k !== toma && !TOMAS[k].prueba)));
+    const T = TOMAS[toma], u = Math.min(1, enToma / durToma), uu = u * u * (3 - 2 * u), am = .7 + I * .8;
+    tmpA.set(T.pos[0] + T.mov[0] * uu * am + Math.sin(t * .7) * .1 * I, T.pos[1] + T.mov[1] * uu + golpeBeat * (.005 + I * .03), T.pos[2] + T.mov[2] * uu * am);
+    tmpB.set(T.mira[0] + Math.sin(compasF * Math.PI) * .12 * I, T.mira[1] + golpeBeat * I * .03, T.mira[2]);
     if (enToma < dt * 1.5) { camPos.copyFrom(tmpA); camMira.copyFrom(tmpB); }
-    else { B.Vector3.LerpToRef(camPos, tmpA, Math.min(1, dt * 3), camPos); B.Vector3.LerpToRef(camMira, tmpB, Math.min(1, dt * 3), camMira); }
+    else { const kk = Math.min(1, dt * (2.5 + I * 3)); B.Vector3.LerpToRef(camPos, tmpA, kk, camPos); B.Vector3.LerpToRef(camMira, tmpB, kk, camMira); }
     cam.position.copyFrom(camPos); cam.setTarget(camMira);
+    cam.fov = .85 - golpeBeat * I * .035 - strobe * .02;
   }
 
   // lo que no se mueve no se recalcula
@@ -563,6 +607,7 @@ export function crearBuck({ Q }) {
     get _quien() { const r = scene.pick(engine.getRenderWidth() / 2, engine.getRenderHeight() / 2, m => true, false, cam); return r && r.pickedMesh ? r.pickedMesh.name + '@' + r.distance.toFixed(2) : null; },
     set _sinHuesos(v) { if (buck) buck.m.skeleton = v ? null : buck.skel; },
     _drop() { ultimoDrop = -99; lenta = 0; },
+    get _inten() { return [+inten.toFixed(2), +energia.toFixed(2), +lenta.toFixed(2), +pico.toFixed(2)]; }, set _inten(v) { inten = v; },
     get mundo() { return 'DJ Club'; }, get mundoClave() { return 'buck'; }, get clima() { return 'despejado'; },
     setColores() {}, irMapa() {}, onTrack() {},
     _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', fps: Math.round(engine.getFps()), mallas: scene.getActiveMeshes().length, escala: escalaHW, buck: !!buck, gesto }; },
