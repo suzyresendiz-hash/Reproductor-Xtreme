@@ -29,8 +29,8 @@ const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 
 /* bandas de las máscaras: las primeras 32 casillas una por una (graves finos), luego en escala logarítmica */
 function bandas() {
-  const nb = 128, bandOf = new Uint8Array(N / 2 + 1);
-  const lin = 32, resto = nb - lin, k0 = lin, k1 = N / 2;
+  const nb = 256, bandOf = new Uint8Array(N / 2 + 1);
+  const lin = 64, resto = nb - lin, k0 = lin, k1 = N / 2;
   for (let k = 0; k <= N / 2; k++) {
     if (k < lin) bandOf[k] = k;
     else bandOf[k] = Math.min(nb - 1, lin + Math.floor(Math.log(k / k0) / Math.log((k1 + 1) / k0) * resto));
@@ -236,23 +236,38 @@ function analizar(id, L, R, sr, ligero) {
   }
   const { nBar, b0, barra } = RR;
 
-  // HPSS por bandas: mediana en el tiempo (armónico) y en frecuencia (percusivo)
-  const H = new Float32Array(frames * nb), Pm = new Float32Array(frames * nb), tmp = new Float32Array(17);
+  // HPSS por bandas: mediana en el tiempo (armónico) y en frecuencia (percusivo).
+  // Además una mediana corta y una larga en el tiempo: lo que se mueve (voz, melodía) aparece en la corta
+  // pero no en la larga; lo que se queda quieto (pads, acordes largos) aparece en las dos.
+  const H = new Float32Array(frames * nb), Hs = new Float32Array(frames * nb), Hl = new Float32Array(frames * nb), Pm = new Float32Array(frames * nb), tmp = new Float32Array(33);
   const med = (n) => { for (let i = 1; i < n; i++) { const v = tmp[i]; let j = i - 1; while (j >= 0 && tmp[j] > v) { tmp[j + 1] = tmp[j]; j--; } tmp[j + 1] = v; } return tmp[n >> 1]; };
-  for (let b = 0; b < nb; b++) for (let f = 0; f < frames; f++) { let n = 0; for (let j = f - 8; j <= f + 8; j++) if (j >= 0 && j < frames) tmp[n++] = M[j * nb + b]; H[f * nb + b] = med(n); }
-  prog(.82);
+  for (let b = 0; b < nb; b++) for (let f = 0; f < frames; f++) {
+    let n = 0; for (let j = f - 8; j <= f + 8; j++) if (j >= 0 && j < frames) tmp[n++] = M[j * nb + b]; H[f * nb + b] = med(n);
+    n = 0; for (let j = f - 2; j <= f + 2; j++) if (j >= 0 && j < frames) tmp[n++] = M[j * nb + b]; Hs[f * nb + b] = med(n);
+    n = 0; for (let j = f - 32; j <= f + 32; j += 4) if (j >= 0 && j < frames) tmp[n++] = M[j * nb + b]; Hl[f * nb + b] = med(n);
+    if (f % 4000 === 0 && b % 64 === 0) prog(.72 + .12 * b / nb);
+  }
+  prog(.84);
   for (let f = 0; f < frames; f++) for (let b = 0; b < nb; b++) { let n = 0; for (let j = b - 4; j <= b + 4; j++) if (j >= 0 && j < nb) tmp[n++] = M[f * nb + j]; Pm[f * nb + b] = med(n); }
   prog(.9);
   const fb = new Float32Array(nb); { const cnt = new Float32Array(nb); for (let k = 0; k <= N / 2; k++) { fb[bandOf[k]] += k * sr / N; cnt[bandOf[k]]++; } for (let b = 0; b < nb; b++) fb[b] /= cnt[b] || 1; }
-  const grave = fb.map(f => 1 - smooth(f, 110, 230)), vozF = fb.map(f => smooth(f, 140, 320) * (1 - smooth(f, 5500, 10000)));
+  const grave = fb.map(f => 1 - smooth(f, 110, 230)), vozF = fb.map(f => smooth(f, 140, 320) * (1 - smooth(f, 6000, 11000)));
+  const mv0 = new Float32Array(frames * nb), md0 = new Float32Array(frames * nb), mb0 = new Float32Array(frames * nb);
+  for (let f = 0; f < frames; f++) for (let b = 0; b < nb; b++) {
+    const i = f * nb + b, h = Math.pow(H[i], 2.6), p = Math.pow(Pm[i], 2.6), mh = h / (h + p + 1e-12), mp = 1 - mh;
+    const c = C[i], cen = c * c * c;
+    const mov = clamp((Hs[i] - Hl[i] * .9) / (Hs[i] + 1e-9), 0, 1);       /* qué tanto se mueve (voz/melodía) */
+    const mb = mh * grave[b], mv = mh * (1 - grave[b]) * vozF[b] * cen * (.25 + .75 * mov), md = mp;
+    mv0[i] = mv; md0[i] = md; mb0[i] = mb;
+  }
+  // suavizado (vecinos en tiempo y frecuencia) para que no "burbujee"
   const mask = new Uint8Array(frames * nb * 3);
   const vozFrame = new Float32Array(frames);
+  const sm3 = (A, f, b) => { let s = 0, w = 0; for (let df = -1; df <= 1; df++) for (let db = -1; db <= 1; db++) { const ff = f + df, bb = b + db; if (ff < 0 || ff >= frames || bb < 0 || bb >= nb) continue; const ww = (df === 0 ? 2 : 1) * (db === 0 ? 2 : 1); s += A[ff * nb + bb] * ww; w += ww; } return s / w; };
   for (let f = 0; f < frames; f++) {
     let ev = 0, et = 0;
     for (let b = 0; b < nb; b++) {
-      const i = f * nb + b, h = H[i] * H[i], p = Pm[i] * Pm[i], mh = h / (h + p + 1e-12), mp = 1 - mh;
-      const c = C[i], cen = c * c * c;
-      const mb = mh * grave[b], mv = mh * (1 - grave[b]) * vozF[b] * cen * .92, md = mp * (1 - .35 * grave[b] * 0);
+      const i = f * nb + b; let mv = sm3(mv0, f, b), md = sm3(md0, f, b), mb = sm3(mb0, f, b);
       const s = mv + md + mb, k = s > 1 ? 1 / s : 1;
       mask[i * 3] = Math.round(mv * k * 255); mask[i * 3 + 1] = Math.round(md * k * 255); mask[i * 3 + 2] = Math.round(mb * k * 255);
       const e = M[i] * M[i] * (bandW[b] || 1); et += e; ev += e * mv * vozF[b];

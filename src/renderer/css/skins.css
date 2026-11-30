@@ -1530,7 +1530,7 @@ button svg{pointer-events:none}
  --v1:#2a6cff;--v2:#ff9628;--v3:#4affb4;
  --mg-bg:#10131f;--mg-ink:#e8ecff;--mg-bd:1px solid #2a3150;--mg-rad:10px;
  --desk:radial-gradient(ellipse at 50% 120%,#1a2a6a,transparent 60%),#05060c;--sb-thumb:#343c5c;--sb-bd:2px solid transparent;--sb-rad:4px}
-.dj{width:1080px;height:790px;display:flex;flex-direction:column;gap:6px;padding:0 10px 8px;background:linear-gradient(#0d1020,#07080f);color:#e8ecff;border:1px solid #2a3150;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);font:12px "Segoe UI",Tahoma,sans-serif;overflow:hidden;user-select:none}
+.dj{width:1080px;height:850px;display:flex;flex-direction:column;gap:6px;padding:0 10px 8px;background:linear-gradient(#0d1020,#07080f);color:#e8ecff;border:1px solid #2a3150;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);font:12px "Segoe UI",Tahoma,sans-serif;overflow:hidden;user-select:none}
 .dj .grow{flex:1;align-self:stretch}
 .dj button{font:inherit;color:inherit;cursor:pointer}
 .dj-top{height:40px;flex:none;display:flex;align-items:center;gap:10px;margin:0 -10px;padding:0 6px 0 14px;border-bottom:1px solid #1c2238;background:linear-gradient(#141a30,#0d1020)}
@@ -1661,3 +1661,29 @@ button svg{pointer-events:none}
 .dj-gmosca{position:absolute;right:8px;bottom:8px;width:44%;height:42%;opacity:.4;pointer-events:none;mix-blend-mode:screen}
 .dj-amp small{display:none}.dj-amp input{width:70px}.dj-tg{font-size:11px!important}.dj-logo b{font-size:15px}.dj-logo i{font-size:13px}
 .dj-amp em{font-style:normal;color:#4affb4;min-width:52px;font-size:10px}
+
+.dj-seg.loop{padding-left:6px;border-left:1px solid #2a3150}.dj-seg.loop::before{content:"LOOP";font:700 9px "Segoe UI";letter-spacing:.1em;color:#ffd23a;align-self:center;margin-right:3px}
+.dj-seg.loop button{padding:0 7px;border-color:#5a4a1a;color:#ffe08a!important}.dj-seg.loop button[aria-pressed=true]{background:linear-gradient(#ffd23a,#c09a10);color:#000!important;border-color:#ffd23a}
+.dj-fxf .dj-seg button{padding:0 6px}
+
+.dj{position:relative}
+.dj-mas{height:24px;width:28px;border-radius:5px;border:1px solid #2a3150;background:#0a0d18;color:#c0c8f0!important;font-size:13px!important}
+.dj-fx{position:relative}.dj-fxpanel{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;padding:10px;border:1px solid #3a4470;border-radius:10px;background:rgba(12,15,30,.97);box-shadow:0 -8px 30px rgba(0,0,0,.6);grid-template-columns:repeat(7,1fr);gap:10px}
+.dj-fxpanel.abierto{display:grid}
+.dj-fxcol{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dj-fxcol>b{font:800 10px "Segoe UI";letter-spacing:.1em;color:#e07aff}
+.dj-fxcol label{display:flex;flex-direction:column;gap:1px}.dj-fxcol small{font-size:8.5px;letter-spacing:.06em;color:#8a90b0}.dj-fxcol i{font:9.5px Consolas,monospace;color:#ffd23a;font-style:normal}
+.dj-fxreset{grid-column:1/-1;justify-self:end;height:22px;padding:0 10px;border-radius:5px;border:1px solid #2a3150;background:#0a0d18;font-size:10px!important}
+
+.dj-jog{display:flex;align-items:center;gap:8px;flex:none}
+.dj-plat{width:112px;height:112px;flex:none;cursor:grab;touch-action:none;border-radius:50%}
+.dj-plat.agarrado{cursor:grabbing}
+.dj-jtx{display:flex;flex-direction:column;gap:4px;font-size:10px;color:#8a90b0}
+.dj-jtx small{font:700 9px "Segoe UI";letter-spacing:.12em;color:#6a7090}
+.dj-jtx i{font-style:normal;font-size:9.5px;line-height:1.3}
+.dj-jtx b{font:10px Consolas,monospace;color:#4affb4}
+.dj-jtx button{height:20px;width:52px;border-radius:4px;border:1px solid #343c5c;background:#0a0d18;font-weight:700!important;font-size:9.5px!important;color:#8a90b0!important}
+.dj-jtx button[aria-pressed=true]{background:linear-gradient(#ff9628,#c06010);color:#000!important;border-color:#ffb060}
+.dj[data-lay="2"] .dj-plat{width:84px;height:84px}
+.dj-amp em{white-space:nowrap}
+.dj-amp i{display:none}.dj-amp i.on{display:inline}.dj-amp em{min-width:0}

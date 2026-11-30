@@ -67,6 +67,7 @@ const DJ_DECK = i => `
     <button data-dj="cargar:${i}" title="Cargar aquí la canción elegida en la lista">CARGAR</button>
   </div>
   <label class="dj-pitch"><small>PITCH</small><input type="range" class="rng" min="-80" max="80" value="0" data-djr="pitch:${i}" data-def="0" aria-label="Velocidad del plato ${'AB'[i]}"></label>
+  <div class="dj-jog"><canvas class="dj-plat" data-d="${i}" title="Plato: gíralo en el centro para scratch; en la orilla empujas el tempo"></canvas><div class="dj-jtx"><small>PLATO ${'AB'[i]}</small><button data-dj="slip:${i}" title="SLIP: al soltar el plato, la canción regresa donde iría (rollback al tiempo)">SLIP</button><i>Centro: scratch<br>Orilla: empujar</i><b data-djt="jog:${i}"></b></div></div>
   <div class="dj-dvis">${SCR('dj-scr', 'data-over="no"')}</div>
 </div>`;
 const DJ_CANAL = i => `
@@ -112,11 +113,14 @@ SKINS.dj = {
     ${DJ_DECK(1)}
   </div>
   <div class="dj-fx">
+    <div class="dj-fxpanel"></div>
     <div class="dj-fxf">
       <small>EFECTOS EN</small>
       <span class="dj-seg"><button data-dj="dest:auto" title="El plato que está al aire">AL AIRE</button><button data-dj="dest:0">A</button><button data-dj="dest:1">B</button></span>
       <span class="dj-seg fx">${Object.entries({ eco: 'ECO', reverb: 'REVERB', flanger: 'FLANGER', phaser: 'PHASER', lofi: 'LO-FI', gate: 'GATE' }).map(([k, v]) => `<button data-dj="fx:${k}">${v}</button>`).join('')}</span>
+      <span class="dj-seg loop" title="Loop al compás: repite ½, 1, 2, 4 u 8 tiempos (otra vez el mismo para soltarlo)">${[['0.5', '½'], ['1', '1'], ['2', '2'], ['4', '4'], ['8', '8']].map(([k, v]) => `<button data-dj="loop:${k}">${v}</button>`).join('')}<button data-dj="loop:0">SALIR</button></span>
       <span class="dj-seg golpe">${Object.entries({ roll: 'ROLL', freno: 'FRENO', backspin: 'BACKSPIN' }).map(([k, v]) => `<button data-dj="golpe:${k}" title="Al siguiente tiempo; regresa en el compás">${v}</button>`).join('')}</span>
+      <button class="dj-mas" data-dj="fxpanel" title="Ajustes de cada efecto">⚙</button>
     </div>
     <div class="dj-fxf">
       <small>SONIDOS</small>
