@@ -25,7 +25,7 @@ const DJ = (() => {
     { id: 'chop', nom: 'Crossfader picado entre las dos', largo: 2 }
   ];
   const EST_FIN = { id: 'fin', nom: 'Al terminar, entra suave', largo: 2 };
-  let nivelG = null, nivelDb = 0, Lbus = null, Lref = null;
+  let solapeG = null, solapeDb = 0, nivelG = null, nivelDb = 0, Lbus = null, Lref = null;
   let amp = null, lim = null, rev = null, revRet = null, sfx = null, ruido = null, arrastre = null, destino = 'auto';
   const lat = () => 2048 / ctx.sampleRate;   /* retraso del plato: lo que sale ahora es la canción de hace ~46 ms */
   let activo = false, ctx = null, modulo = null, bus = null, anM = null, anI = null, anD = null, worker = null;
@@ -44,8 +44,10 @@ const DJ = (() => {
       bus = ctx.createGain(); bus.gain.value = 1;
       /* amplificador (hasta 300 %) con limitador para que no truene */
       amp = ctx.createGain(); amp.gain.value = (setting('djAmp') || 100) / 100;
-      lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .18;
-      nivelG = ctx.createGain(); bus.connect(nivelG); nivelG.connect(amp); amp.connect(lim); lim.connect(Engine.entrada());   /* nivelG: la mosca cuida que el volumen no brinque */
+      lim = new AudioWorkletNode(ctx, 'dj-limitador', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });   /* limitador con anticipación (dj-deck.js) */
+      lim.reduction = 0; lim.port.onmessage = e => { lim.reduction = -(e.data.red || 0); }; setInterval(() => lim.port.postMessage(1), 250);
+      solapeG = ctx.createGain();
+      nivelG = ctx.createGain(); bus.connect(nivelG); nivelG.connect(solapeG); solapeG.connect(amp); amp.connect(lim); lim.connect(Engine.entrada());   /* nivelG: la mosca cuida que el volumen no brinque */
       /* reverb compartida (impulso generado) y bus de sonidos */
       rev = ctx.createConvolver(); rev.buffer = impulso(2.6); revRet = ctx.createGain(); revRet.gain.value = .8; rev.connect(revRet); revRet.connect(bus);
       sfx = ctx.createGain(); sfx.gain.value = .55; sfx.connect(bus); const sfxRev = ctx.createGain(); sfxRev.gain.value = .35; sfx.connect(sfxRev); sfxRev.connect(rev);
@@ -1085,6 +1087,14 @@ const DJ = (() => {
     if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-6, Math.min(3.5, Lref - Lbus));
     nivelDb += (objetivo - nivelDb) * .05;
     nivelG.gain.setTargetAtTime(Math.pow(10, nivelDb / 20), now, .6);
+    /* solape: mientras suenan las dos, la suma sube hasta ~3 dB (más si van en fase): se compensa al momento,
+       para que el limitador no tenga que apretar y la mezcla suene igual de limpia que una canción sola */
+    const audible = d => d.playing ? d.callar.gain.value * d.fader.gain.value * d.xf.gain.value * Math.pow(10, ((d.trimDb || 0) + (d.ajuste || 0)) / 20) : 0;
+    const a0 = audible(decks[0]), a1 = audible(decks[1]), mx = Math.max(a0, a1, 1e-6), mn = Math.min(a0, a1);
+    const suma = mx > 1e-4 ? Math.max(0, 20 * Math.log10((a0 + a1) / mx)) : 0;   // cuánto sube por sumar (0 a 6 dB)
+    const obj = -Math.min(4.5, suma * .75);
+    solapeDb += (obj - solapeDb) * (obj < solapeDb ? .5 : .15); if (!isFinite(solapeDb)) solapeDb = 0;
+    solapeG.gain.setTargetAtTime(Math.pow(10, solapeDb / 20), now, .05);
   }
   /* ---------- la mosca DJ: 16 trucos que aprende a usar ----------
      Cada truco es un grupo de neuronas en su cerebro. La música del
@@ -1616,7 +1626,7 @@ const DJ = (() => {
     },
     get activo() { return activo; }, get sonando() { return !!(decks.length && decks.some(d => d.playing)); },
     _debug: () => ({ master, duo: duo && { o: duo.o, est: duo.est.id, bloqueo: duo.bloqueo, rel: duo.rel }, plan: plan && { est: plan.est.id, L: plan.L, t0: plan.t0, now: ctx.currentTime, rateO: plan.rateO }, decks: decks.map(d => ({ pista: d.pista && d.pista.title, playing: d.playing, pos: d.len ? seg(d).toFixed(2) : 0, rate: rateDe(d), bpm: d.ana && d.ana.ritmo && d.ana.ritmo.bpm, key: d.ana && d.ana.tono && d.ana.tono.camelot, prog: d.ana && d.ana.prog, masks: !!(d.ana && d.ana.mascaras), compas: compasDe(d) })), mosca: Mosca.decision(), aviso }),
-    _vol: () => ({ nivelDb: +nivelDb.toFixed(2), Lbus: Lbus && +Lbus.toFixed(1), Lref: Lref && +Lref.toFixed(1), d: decks.map(d => ({ loud: d.loud && +d.loud.toFixed(1), ajuste: +d.ajuste.toFixed(2), trim: +d.trimDb.toFixed(1) })) }),
+    _vol: () => ({ solapeDb: +solapeDb.toFixed(2), red: lim ? +(-lim.reduction).toFixed(2) : null, nivelDb: +nivelDb.toFixed(2), Lbus: Lbus && +Lbus.toFixed(1), Lref: Lref && +Lref.toFixed(1), d: decks.map(d => ({ loud: d.loud && +d.loud.toFixed(1), ajuste: +d.ajuste.toFixed(2), trim: +d.trimDb.toFixed(1) })) }),
     _ensayo: () => { const O = otro(); return O.ensayo ? { s: O.ensayo.s, en: O.ensayo.en, est: O.ensayo.est.id, L: O.ensayo.L, ext: O.ensayo.ext, n: O.ensayoN } : null; },
     _probarExt: () => { const M = decks[master], O = otro(), r = M.ana.ritmo, c = compasDe(M), P = Math.floor((r.nBar - 9) / 4) * 4, s2 = c.bar + 2; O.ensayo = { s: s2, en: 0, est: ESTILOS[0], L: 16, ext: { P, veces: 2 }, remate: REMATES[0], dropFin: false, choque: 0, sc: 9, n: 1 }; O.ensayoClave = 'x'; return planear(s2) ? { s2, P, nBar: r.nBar } : 'no'; },
     _oido: () => { const M = decks[master], O = otro(); if (!M.len || !O.len) return null; const cl = desfaseContenido(M, O, seg(M), seg(O), rateDe(M), rateDe(O)); return { lagMs: cl && +(cl.seg * 1000).toFixed(1), cal: cl && +cl.calidad.toFixed(2), offGrid: +((O.offGrid || 0) * 1000).toFixed(1), esc: !!O.escucha }; },
