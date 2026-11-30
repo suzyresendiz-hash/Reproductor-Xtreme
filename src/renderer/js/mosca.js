@@ -53,6 +53,7 @@ const Mosca = (() => {
       escape: Math.max(0, Math.min(1, gf / 3)),                   // Fibra Gigante: escape → un corte en seco
       acicalar: Math.max(0, Math.min(1, acic / 25)),              // acicalarse: aburrimiento → un barrido de filtro
       valencia: (a - e) / Math.max(1, a + e),                     // acercarse o alejarse (lo aprendido)
+      suenos: est.suenos || 0, sonando: !!est['soñando'], sorpresa: est.dopa || 0,
       rumbo: est.bulto, rumboK: est.bultoK,                      // la brújula del complejo central
       acecho: Math.max(0, Math.min(1, tasa('lplc2') / 10)),       // LPLC2: algo se acerca → riser antes del drop
       dopamina: Math.max(0, Math.min(1, tasa('pam') / 30)),       // PAM: subidón → bocina en el drop
@@ -65,7 +66,7 @@ const Mosca = (() => {
 
   /* ---------- dibujo del cerebro ---------- */
   let posiciones = null, tamano = '';
-  const COL = { jo: '#ffd23a', retI: '#5fd3ff', retD: '#5fd3ff', lam: '#7fe0ff', lplc2: '#b6f0ff', gf: '#ff4a4a', orn: '#9cff6a', ln: '#5fbf3a', pn: '#c8ff9a', kc: '#d58bff', mbonA: '#4affb4', mbonE: '#ff7aa8', pam: '#ffb03a', ppl1: '#ff6a3a', epg: '#ffffff', penI: '#a8b4ff', penD: '#a8b4ff', trucos: '#ff9628', tiempo: '#7fd0ff', herr: '#ffd23a', p9: '#4affb4', mdn: '#ff7aa8', acic: '#ffd23a', giroI: '#a8b4ff', giroD: '#a8b4ff' };
+  const COL = { mem: '#ff9de2', jo: '#ffd23a', retI: '#5fd3ff', retD: '#5fd3ff', lam: '#7fe0ff', lplc2: '#b6f0ff', gf: '#ff4a4a', orn: '#9cff6a', ln: '#5fbf3a', pn: '#c8ff9a', kc: '#d58bff', mbonA: '#4affb4', mbonE: '#ff7aa8', pam: '#ffb03a', ppl1: '#ff6a3a', epg: '#ffffff', penI: '#a8b4ff', penD: '#a8b4ff', trucos: '#ff9628', tiempo: '#7fd0ff', herr: '#ffd23a', p9: '#4affb4', mdn: '#ff7aa8', acic: '#ffd23a', giroI: '#a8b4ff', giroD: '#a8b4ff' };
   function caja(W, H) { const BW = Math.min(W * .62, H * 2.3); return { x0: W - BW - W * .01, BW }; }
   function armar(W, H) {
     const { x0, BW } = caja(W, H);
@@ -85,12 +86,13 @@ const Mosca = (() => {
     const anillo = (rr, a0, a1) => (k, c) => { const t = a0 + (a1 - a0) * (k + .5) / c; return [.5 + Math.cos(t) * rr, .3 + Math.sin(t) * rr * BW / H]; };
     pon('tiempo', anillo(.08, 0, Math.PI * 2), 1.3);
     pon('herr', k => [.4 + (k % 12) * .018, .8 + Math.floor(k / 12) * .02], 1.5);
-    pon('kc', k => k < 1500 ? nube(.36, .22, .07, .13)() : nube(.64, .22, .07, .13)(), .9);
+    pon('kc', (k, c) => k < c / 2 ? nube(.36, .22, .07, .13)() : nube(.64, .22, .07, .13)(), .9);
     pon('mbonA', k => [.42 + (k % 4) * .012, .4 + Math.floor(k / 4) * .03], 1.9); pon('mbonE', k => [.548 + (k % 4) * .012, .4 + Math.floor(k / 4) * .03], 1.9);
     pon('pam', k => [.455 + k * .01, .49], 1.7); pon('ppl1', k => [.515 + k * .01, .49], 1.7);
     pon('epg', anillo(.05, 0, Math.PI * 2), 1.9); pon('penI', anillo(.032, 0, Math.PI), 1.4); pon('penD', anillo(.032, Math.PI, Math.PI * 2), 1.4);
     pon('trucos', k => [.35 + (k >> 2) * .0122 + (k & 1) * .004, .875 + ((k >> 1) & 1) * .012], 1.4);
     pon('p9', k => [.44 + k * .02, .93], 2.4); pon('mdn', k => [.49 + k * .02, .93], 2.4); pon('acic', k => [.54 + k * .02, .93], 2.4);
+    pon('mem', k => [.35 + (k >> 2) * .0122 + (k & 1) * .004, .835 + ((k >> 1) & 1) * .012], 1.3);
     pon('giroI', () => [.4, .9], 2); pon('giroD', () => [.6, .9], 2);
     const col = new Array(info.neuronas);
     for (const n in mp) { const [a, c] = mp[n]; for (let k = 0; k < c; k++) col[a + k] = COL[n] || '#fff'; }

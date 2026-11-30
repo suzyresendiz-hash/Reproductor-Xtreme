@@ -164,6 +164,28 @@ function analizar(id, L, R, sr, ligero) {
     let mx = 1e-9; for (const v of eBar) if (v > mx) mx = v; for (let k = 0; k < nBar; k++) eBar[k] /= mx;
     const drops = [];
     for (let k = 4; k < nBar; k++) { const prev = (eBar[k - 1] + eBar[k - 2] + eBar[k - 3] + eBar[k - 4]) / 4; if (eBar[k] - prev > .22 && eBar[k] > .6 && k % 4 === 0) drops.push(k); }
+    /* ---------- escaneo de la canción: intro, subidas, drops, pausas y final ----------
+       0 intro · 1 normal · 2 subida · 3 drop · 4 pausa · 5 final */
+    const kBar = new Float32Array(nBar), hBar = new Float32Array(nBar);
+    for (let k = 0; k < nBar; k++) {
+      let sk = 0, sh = 0, n = 0;
+      for (let q = 0; q < 4; q++) { const bb = Math.round((b0 + k * barra + q * per) * FPS); for (let j = bb - 1; j <= bb + 2; j++) if (j > 0 && j < nW) { sk += eLo[j]; n++; } }
+      const a = Math.floor((b0 + k * barra) * FPS), b = Math.min(nW, Math.floor((b0 + (k + 1) * barra) * FPS)); for (let j = a; j < b; j++) sh += eHi[j];
+      kBar[k] = sk / Math.max(1, n); hBar[k] = sh / Math.max(1, b - a);
+    }
+    { let mk = 1e-9, mh = 1e-9; for (let k = 0; k < nBar; k++) { mk = Math.max(mk, kBar[k]); mh = Math.max(mh, hBar[k]); } for (let k = 0; k < nBar; k++) { kBar[k] /= mk; hBar[k] /= mh; } }
+    const es = k => (eBar[Math.max(0, k - 1)] + eBar[k] * 2 + eBar[Math.min(nBar - 1, k + 1)]) / 4;
+    const kk = k => Math.max(kBar[k], kBar[Math.min(nBar - 1, k + 1)]);   /* bombo en este compás o el siguiente */
+    const secc = new Uint8Array(nBar).fill(1);
+    let ini = 0; while (ini < Math.min(32, nBar - 1) && !(kk(ini) > .6 && es(ini) > .55)) ini++;
+    let fin = nBar - 1; while (fin > ini && (es(fin) < .5 || kk(fin) < .3)) fin--;
+    for (let k = 0; k < ini; k++) secc[k] = 0;
+    for (let k = fin + 1; k < nBar; k++) secc[k] = 5;
+    for (let k = ini; k <= fin; k++) { if (kk(k) < .3 || (es(k) < .45 && kk(k) < .45)) secc[k] = 4; else if (es(k) > .74 && kk(k) > .45) secc[k] = 3; }
+    for (const d of drops) { for (let k = d; k <= fin && es(k) > .58 && secc[k] !== 4; k++) secc[k] = 3; for (let k = d - 1; k >= Math.max(ini, d - 8); k--) { if (secc[k] === 3) break; const sube = hBar[k] >= hBar[Math.max(0, k - 1)] - .05 || kBar[k] < .35; if (!sube && k < d - 4) break; secc[k] = 2; } }
+    /* limpia islitas de 1 compás */
+    for (let k = 1; k < nBar - 1; k++) if (secc[k - 1] === secc[k + 1] && secc[k] !== secc[k - 1]) secc[k] = secc[k - 1];
+    const partes = []; for (let k = 0; k < nBar; k++) { const t = secc[k]; if (!partes.length || partes[partes.length - 1].t !== t) partes.push({ t, a: k, b: k + 1 }); else partes[partes.length - 1].b = k + 1; }
     let salida = Math.max(0, nBar - 16), sBest = -1e9;
     for (let k = 8; k < nBar - 8; k += 8) {
       if (b0 + k * barra < dur * .55) continue;
@@ -173,7 +195,7 @@ function analizar(id, L, R, sr, ligero) {
       if (resta >= 12 && sc > sBest) { sBest = sc; salida = k; }
     }
     const rasgos = { rms: Math.sqrt(sumaC / Math.max(1, len)), bajo: clamp(sL / tot * 1.3, 0, 1), brillo: clamp(sH / tot * 6, 0, 1), bateria: clamp(nOn / nW * 6, 0, 1), energia: eBar.reduce((a, b) => a + b, 0) / nBar };
-    return { id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, drops, salida, entrada: 0, dur, rasgos, confianza, estable, residuoMs: residuo / FPS * 1000 };
+    return { id, tipo: 'ritmo', bpm, primer, per, off, b0, barra, nBar, eBar, kBar, secc, partes, drops, salida, entrada: 0, dur, rasgos, confianza, estable, residuoMs: residuo / FPS * 1000 };
   };
   let RR = derivar(off); self.postMessage(RR);
   prog(.2);

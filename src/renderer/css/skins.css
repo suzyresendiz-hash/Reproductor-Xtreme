@@ -1687,3 +1687,70 @@ button svg{pointer-events:none}
 .dj[data-lay="2"] .dj-plat{width:84px;height:84px}
 .dj-amp em{white-space:nowrap}
 .dj-amp i{display:none}.dj-amp i.on{display:inline}.dj-amp em{min-width:0}
+
+/* =====================================================================
+   BLACK AERO (Windows 7): vidrio negro, brillo arriba, reflejos en diagonal
+   y botones de cristal; el azul celeste de Aero como acento
+   ===================================================================== */
+.dj{
+  --aero:#6fd0ff; --aeroO:#2a9be0;
+  --vidrio:linear-gradient(180deg,rgba(255,255,255,.10) 0,rgba(255,255,255,.03) 48%,rgba(0,0,0,0) 49%),linear-gradient(180deg,rgba(38,42,50,.92),rgba(10,11,14,.94));
+  --rng-h:5px;--rng-rad:3px;--rng-bd:1px solid #000;--rng-fill:linear-gradient(#8fe0ff,#2a9be0);--rng-bg:linear-gradient(#0a0b0d,#2a2d33);
+  --th-w:11px;--th-h:17px;--th-rad:3px;--th-bg:linear-gradient(#f4f8fc 0,#d6dde6 48%,#b4bec9 50%,#dfe6ee 100%);--th-bd:1px solid #1a1c20;--th-sh:0 0 4px rgba(111,208,255,.55),inset 0 1px 0 #fff;
+  font-family:"Segoe UI",Tahoma,sans-serif;
+  border:1px solid rgba(0,0,0,.95);border-radius:8px;
+  background:
+    linear-gradient(115deg,rgba(255,255,255,0) 18%,rgba(255,255,255,.07) 19%,rgba(255,255,255,.07) 24%,rgba(255,255,255,0) 25%,rgba(255,255,255,0) 31%,rgba(255,255,255,.045) 32%,rgba(255,255,255,.045) 34%,rgba(255,255,255,0) 35%) 0 0/100% 260px no-repeat,
+    radial-gradient(120% 70% at 50% -10%,rgba(111,208,255,.13),rgba(0,0,0,0) 60%),
+    linear-gradient(#202329,#0b0c0f 260px,#060708);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),inset 0 1px 0 rgba(255,255,255,.45),0 10px 40px rgba(0,0,0,.7);
+}
+/* barra de título de cristal */
+.dj-top{border-bottom:1px solid rgba(0,0,0,.9);box-shadow:0 1px 0 rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(255,255,255,.22) 0,rgba(255,255,255,.07) 50%,rgba(0,0,0,.05) 51%,rgba(255,255,255,.06) 100%),linear-gradient(#2c3038,#14161a);border-radius:7px 7px 0 0}
+.dj-logo b{background:linear-gradient(#ffffff,#9fdcff 55%,#3aa8f0);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 6px rgba(111,208,255,.6))}
+.dj-logo i{color:#fff;text-shadow:0 0 8px var(--aero)}
+/* botones de ventana estilo Windows 7 */
+.dj-top .dj-cap{width:30px;height:19px;margin-top:-14px;border-radius:0;border:1px solid rgba(0,0,0,.85);border-left-width:0;color:#fff!important;background:linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.12) 48%,rgba(0,0,0,.15) 50%,rgba(255,255,255,.08) 100%),#2a2d33;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.dj-top .dj-cap:first-of-type{border-left-width:1px;border-bottom-left-radius:5px}
+.dj-top .dj-cap.x{width:46px;border-bottom-right-radius:5px;background:linear-gradient(180deg,rgba(255,255,255,.4) 0,rgba(255,255,255,.12) 48%,rgba(0,0,0,.1) 50%,rgba(255,170,150,.25) 100%),#c5402e}
+.dj-top .dj-cap:hover{background:linear-gradient(180deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.2) 48%,rgba(0,0,0,.05) 50%,rgba(140,220,255,.45) 100%),#2b7fc6;box-shadow:0 0 10px rgba(111,208,255,.8),inset 0 1px 0 rgba(255,255,255,.6)}
+.dj-top .dj-cap.x:hover{background:linear-gradient(180deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.2) 48%,rgba(0,0,0,.05) 50%,rgba(255,190,160,.5) 100%),#e04a32;box-shadow:0 0 12px rgba(255,90,60,.9),inset 0 1px 0 rgba(255,255,255,.6)}
+/* paneles de vidrio */
+.dj-ondas,.dj-deck,.dj-mix,.dj-fx,.dj-visu,.dj-mosca,.dj-mdeck,.dj[data-lay="4"] .dj-grande,.dj[data-lay="2"] .dj-dvis{
+  border:1px solid rgba(0,0,0,.9);border-radius:6px;background:var(--vidrio);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.3),0 2px 8px rgba(0,0,0,.5)}
+.dj-ondas,.dj-visu,.dj-mosca{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 30%),#030405}
+.dj-deck.aire{border-color:#000;box-shadow:inset 0 0 0 1px rgba(111,208,255,.55),inset 0 1px 0 rgba(255,255,255,.4),0 0 16px rgba(42,155,224,.45)}
+.dj-deck[data-d="1"].aire{box-shadow:inset 0 0 0 1px rgba(255,170,80,.6),inset 0 1px 0 rgba(255,255,255,.4),0 0 16px rgba(255,150,40,.35)}
+/* pantallitas (BPM, tono, tiempo, info) como LCD bajo cristal */
+.dj-nums>div,.dj-info,.dj-vu,.dj-mbpm,.dj-lay,.dj-ovw{border:1px solid #000;border-radius:4px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 45%),#050607;box-shadow:inset 0 1px 3px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12)}
+.dj-nums small,.dj-canal small,.dj-pitch small,.dj-jtx small,.dj-fxf>small{color:#a9b4c2;text-shadow:0 1px 0 #000}
+.dj-nums b,.dj-mbpm{color:#dff4ff;text-shadow:0 0 6px rgba(111,208,255,.55)}
+.dj-info{color:#9fe3ff}
+/* botones de cristal */
+.dj-ctl button,.dj-seg button,.dj-tab,.dj-sb,.dj-tg,.dj-mdeck button,.dj-jtx button,.dj-mas,.dj-fxreset,.dj-stems button{
+  border:1px solid #050506!important;border-radius:4px;color:#eef3f8!important;text-shadow:0 1px 1px #000;
+  background:linear-gradient(180deg,#5a5f67 0,#3a3e45 48%,#1d1f23 50%,#2a2d33 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.08)}
+.dj-ctl button:hover,.dj-seg button:hover,.dj-tab:hover,.dj-sb:hover,.dj-tg:hover,.dj-mdeck button:hover,.dj-jtx button:hover,.dj-mas:hover,.dj-fxreset:hover,.dj-stems button:hover{
+  background:linear-gradient(180deg,#8fd8ff 0,#4aa9e6 48%,#1f6fb0 50%,#3a9de0 100%);box-shadow:0 0 9px rgba(111,208,255,.7),inset 0 1px 0 rgba(255,255,255,.6)}
+.dj-seg button[aria-pressed=true],.dj-tab[aria-current=true],.dj-sb.big,.dj-tg[aria-pressed=true],.dj-lay button[aria-pressed=true],.dj-seg.punto button[aria-pressed=true],.dj-seg.ganas button[aria-pressed=true]{
+  border-color:#04121f!important;color:#fff!important;background:linear-gradient(180deg,#a8e4ff 0,#55b6f0 46%,#1a6fb8 50%,#2e8fd8 100%);box-shadow:0 0 10px rgba(111,208,255,.75),inset 0 1px 0 rgba(255,255,255,.7)}
+.dj-tg.mosca[aria-pressed=true],.dj-play.on{background:linear-gradient(180deg,#b6ffd8 0,#4fd99a 46%,#118a52 50%,#2fb876 100%)!important;box-shadow:0 0 10px rgba(74,255,180,.7),inset 0 1px 0 rgba(255,255,255,.7)!important}
+.dj-seg.fx button[aria-pressed=true]{background:linear-gradient(180deg,#f2c2ff 0,#c46ee6 46%,#7a1a9a 50%,#a43fcf 100%);box-shadow:0 0 10px rgba(224,122,255,.7),inset 0 1px 0 rgba(255,255,255,.6)}
+.dj-seg.loop button[aria-pressed=true],.dj-jtx button[aria-pressed=true]{background:linear-gradient(180deg,#fff1b0 0,#ffd23a 46%,#b88a00 50%,#e8b820 100%);color:#000!important;text-shadow:none}
+.dj-stems button[aria-pressed=true]{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(255,255,255,.2)}
+.dj-stems button[aria-pressed=true]:nth-child(1){background:linear-gradient(180deg,#f0b8ff,#c03adf 48%,#8a1aa8 50%,#b030d0)}
+.dj-stems button[aria-pressed=true]:nth-child(2){background:linear-gradient(180deg,#ffc0b0,#e0503a 48%,#a02a18 50%,#d04430)}
+.dj-stems button[aria-pressed=true]:nth-child(3){background:linear-gradient(180deg,#b8d0ff,#2a6cff 48%,#1440b0 50%,#2a60e8)}
+.dj-stems button[aria-pressed=true]:nth-child(4){background:linear-gradient(180deg,#b8ffd8,#22a06a 48%,#0f6a44 50%,#1f9060)}
+.dj-ya{border:1px solid #1a0004!important;color:#fff!important;text-shadow:0 1px 1px #000;background:linear-gradient(180deg,#ffb2a6 0,#e0533e 46%,#9a1e10 50%,#c8382a 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 10px rgba(224,74,50,.45)}
+.dj-ya:hover{background:linear-gradient(180deg,#ffd0c6 0,#ff6a50 46%,#b82a18 50%,#e04a32 100%);box-shadow:0 0 14px rgba(255,90,60,.8),inset 0 1px 0 rgba(255,255,255,.7)}
+.dj-L{border:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 8px rgba(42,155,224,.5);background:linear-gradient(180deg,#a8e4ff,#2a9be0 48%,#0f5fa8 50%,#2a8ad8)}
+.dj-deck[data-d="1"] .dj-L{background:linear-gradient(180deg,#ffd9a8,#ff9628 48%,#b85a00 50%,#e8861a);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 8px rgba(255,150,40,.5)}
+.dj-canal>b,.dj-xf span:first-child,.dj-mxf span:first-child{color:var(--aero);text-shadow:0 0 6px rgba(111,208,255,.6)}
+.dj-fxpanel{border:1px solid #000;border-radius:6px;background:linear-gradient(180deg,rgba(255,255,255,.12) 0,rgba(255,255,255,.03) 40%,rgba(0,0,0,0) 41%),rgba(18,20,24,.97);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 1px 0 rgba(255,255,255,.4),0 -8px 30px rgba(0,0,0,.8)}
+.dj-fxcol>b{color:var(--aero);text-shadow:0 0 6px rgba(111,208,255,.5)}
+.dj-seg.loop{border-left-color:rgba(255,255,255,.15)}
+.dj-fase i{background:#14161a;box-shadow:inset 0 1px 2px #000}
+.dj-plat{box-shadow:0 0 0 2px #000,0 0 0 3px rgba(255,255,255,.2),0 4px 14px rgba(0,0,0,.8)}

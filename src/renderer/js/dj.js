@@ -206,6 +206,9 @@ const DJ = (() => {
     if (duo && duo.o === d.i && suena(d) && r && o.ana && o.ana.ritmo) { const cM = compasDe(o), k = Math.max(0, Math.floor((sC - r.b0) / r.barra)); buscarDeck(d, Math.round((r.b0 + (k + cM.frac) * r.barra) * d.sr + 2048 * rateDe(d))); return; }
     buscarDeck(d, Math.round(alTiempo(d, sC) * d.sr));
   }
+  /* escaneo: qué parte de la canción es cada compás (0 intro · 1 normal · 2 subida · 3 drop · 4 pausa · 5 final) */
+  const SECC = ['INTRO', 'NORMAL', 'SUBIDA', 'DROP', 'PAUSA', 'FINAL'];
+  const seccDe = (r, b) => r && r.secc ? r.secc[Math.max(0, Math.min(r.nBar - 1, b))] : 1;
   /* dónde cae un punto respecto a la rejilla de su canción (en tiempos, de -0.5 a +0.5) */
   function faseDe(d, muestras) { const r = d.ana && d.ana.ritmo; if (!r) return 0; const b = (muestras / d.sr - r.primer) / r.per; return b - Math.round(b); }
   /* tú (o la mosca) pusiste la canción en un punto exacto: se respeta tal cual, sin «imán» al compás */
@@ -359,12 +362,14 @@ const DJ = (() => {
     const obj = puntoDe(M) ?? Mr.salida; if (M.punto === 'fin') return null;
     const flex = moscaOn() ? 8 : 4, salidas = [];
     for (let s = Math.max(c.bar + 2, obj - flex); s <= Math.min(Mr.nBar - 2, obj + flex); s++) if (s % 4 === 0 || s === obj) salidas.push(s);
+    if (moscaOn() && Mr.partes) for (const pt of Mr.partes) for (const s2 of [pt.a, pt.b]) if ([2, 3, 4].includes(pt.t) && s2 >= c.bar + 2 && s2 <= Mr.nBar - 2 && Math.abs(s2 - obj) <= 16 && !salidas.includes(s2)) salidas.push(s2);
     if (!salidas.length) salidas.push(Math.max(c.bar + 2, Math.min(Mr.nBar - 2, obj)));
     if (moscaOn()) for (const s2 of [Mr.nBar - 8, Mr.nBar - 4]) if (s2 >= c.bar + 2 && !salidas.includes(s2) && Math.abs(s2 - obj) <= 16) salidas.push(s2);
     /* la nueva entra desde su inicio (o casi): que no se pierda la canción */
     const maxEn = Math.min(16, Math.floor(Or.nBar * .2));
     const entradas = new Set([0]); for (let k = 4; k <= maxEn; k += 4) entradas.add(k);
     for (const d of Or.drops) for (const L of [2, 4, 8, 16, 32]) if (d - L >= 0 && d - L <= maxEn) entradas.add(d - L);
+    if (Or.partes) for (const pt of Or.partes) if (pt.t === 2 && pt.a <= maxEn) entradas.add(pt.a);
     const ents = [...entradas];
     const dd = moscaOn() && Mosca.decision(), gustos = moscaOn() ? Mosca.gustosEstilo : {}, g = ganas(), extra = [-.35, 0, .15][g];
     let best = null, n = 0;
@@ -394,16 +399,28 @@ const DJ = (() => {
       const dropFin = Or.drops.some(d => d >= en + L - 1 && d <= en + L + 1); if (dropFin) sc += 1;
       const fM = barM(s, L - 1, ext);
       sc -= Math.abs(e(Mr, fM) - e(Or, en + L)) * .6;
+      { /* escaneo: cómo queda la energía al cruzar */
+        const sMfin = seccDe(Mr, fM), sOfin = seccDe(Or, en + L), sMini = seccDe(Mr, s), sOdur = seccDe(Or, en + Math.floor(L / 2));
+        if ((sMfin === 4 || sMfin === 2) && (sOfin === 3 || dropFin)) sc += .55;          /* relevo: la vieja se queda en pausa/subida y la nueva explota en su drop */
+        if (sMini === 3 && sOfin === 4 && !(ext)) sc -= .45;                                 /* de un drop a una pausa: bajón */
+        if (sMini === 3 && sOdur === 3 && L > 4) sc += ganas() === 2 ? .2 : -.25;            /* doble drop: sólo si anda fiestera */
+        if (sMini === 4 && L >= 8) sc += .15;                                                /* entrar en la pausa de la vieja: hay espacio */
+        if (sOfin === 0 && L <= 4) sc -= .2;                                                 /* corte corto que deja sonando la intro sola */
+      }
       sc += (e(Mr, s - 1) - e(Mr, fM)) * .5 + (1 - e(Or, en)) * (L >= 16 ? .4 : .1);
       sc -= (1 - comp) * (['eco', 'corte'].includes(est.id) ? .1 : est.id === 'filtro' ? .3 : L / 16 * .6);
       if (['golpe', 'eco', 'corte', 'chop'].includes(est.id) && !dropFin) sc -= .35;   /* los cortes bruscos, sólo si caen en un drop */
       sc -= Math.abs(s - obj) / 8 * (moscaOn() ? .25 : .6);
       if (dd) { if (ESTILOS[Math.floor(dd.rumbo * 8) % 8] === est) sc += .25; sc += (gustos[est.id] || 0) * .3; }
-      const xr = { est: est.id, dropFin, eO: e(Or, en + L), eMfin: e(Mr, fM), vMfin: v(vM, fM) };
+      const xr = { est: est.id, dropFin, sMfin: seccDe(Mr, fM), sOfin: seccDe(Or, en + L), eO: e(Or, en + L), eMfin: e(Mr, fM), vMfin: v(vM, fM) };
       let rm = REMATES[0], rp = 0;
       for (const R of REMATES) { if (R.id === 'nada') continue; const pt = R.pts(xr) + extra + (dd ? (gustos['r:' + R.id] || 0) * .25 : 0); if (pt > rp) { rp = pt; rm = R; } }
       sc += rp + (est.id === ultimoEstilo ? -.3 : 0) + (rm.id !== 'nada' && rm.id === ultimoRemate ? -.15 : 0);   /* que no repita siempre lo mismo */
-      if (!best || sc > best.sc) best = { s, en, est, L, sc, dropFin, choque: choque / L, remate: rm, ext };
+      if (!best || sc > best.sc) {
+        const sMf = seccDe(Mr, fM), sOf = seccDe(Or, en + L), sMi = seccDe(Mr, s);
+        const motivo = (sMf === 4 || sMf === 2) && (sOf === 3 || dropFin) ? 'escaneo: relevo de energía (pausa → drop)' : sMi === 3 && seccDe(Or, en + Math.floor(L / 2)) === 3 ? 'escaneo: doble drop' : sMi === 4 ? 'escaneo: entra en la pausa' : sOf === 3 ? 'escaneo: llega a su drop' : '';
+        best = { s, en, est, L, sc, dropFin, choque: choque / L, remate: rm, ext, motivo };
+      }
     };
     // 1) los 8 estilos
     for (const s of salidas) for (const en of ents) for (const est of ESTILOS) {
@@ -1244,6 +1261,7 @@ const DJ = (() => {
       faseFrase: c ? ((c.bar % 8) + c.frac) / 8 : 0,
       otroEnergia: Or ? Or.rasgos && Or.rasgos.energia || .5 : 0, otroVoz: vzO ? vzO.slice(0, 16).reduce((a, b) => a + b, 0) / 16 : 0,
       choqueVoz: ens ? Math.min(1, ens.choque * 2) : 0, compat: Or ? compatTono(M.ana && M.ana.tono, O.ana.tono) : 0, tempoCerca: Math.max(0, 1 - Math.abs(relO - 1) * 8),
+      parteM: c && M.ana && M.ana.ritmo ? [.1, .3, .7, 1, .05, .15][seccDe(M.ana.ritmo, c.bar)] : 0, parteO: O && O.ana && O.ana.ritmo && O.ensayo ? [.1, .3, .7, 1, .05, .15][seccDe(O.ana.ritmo, O.ensayo.en + O.ensayo.L)] : 0,
       aMezcla: ens && c ? Math.max(0, 1 - (ens.s - c.bar) / 32) : 0, usuario: Math.min(1, toques.filter(t => ctx.currentTime - t.t < 10).length / 4), herramientas: Math.min(1, Object.values(fxM).filter(Boolean).length / 3 + (M.loopB ? .3 : 0)), tacto
     };
     Mosca.rasgos({ ...extras, drives, dropCerca: x ? Math.max(0, 1 - x.dropIn / 8) : 0, finFrase: c ? ((c.bar % 8) + c.frac) / 8 : 0, otroListo: x && x.mashup ? 1 : 0, sinTruco: Math.min(1, (performance.now() - ultTruco) / 60000), sonando: sonando ? 1 : 0, kick, bajo, medio, agudo, agI, agD, dAgudo: dA, riser, energia, voz, bateria: Math.min(1, kick * 2 + medio * .5), brillo: agudo * 2, novedad, cambio, fase, tempo: r ? (r.bpm * rateDe(M) - 60) / 120 : .5, progreso: M.len ? posAhora(M) / M.len : 0, aburrido });
@@ -1435,6 +1453,7 @@ const DJ = (() => {
         if (fuerte && H > 40 * D) { x.fillStyle = 'rgba(255,255,255,.55)'; x.font = `${8 * D}px sans-serif`; x.textAlign = 'left'; x.fillText(String(barN + 1), px + 2 * D, 9 * D); }
       }
       const marca = (bar, col, txt, arriba) => { const s = r.b0 + bar * r.barra, px = cx + (s - t) / rate * pxs; if (px < 0 || px > W) return; x.fillStyle = col; x.fillRect(px - D, 0, 3 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.fillText(txt, px + 4 * D, arriba ? 20 * D : H - 4 * D); };
+      if (r.secc && H > 30 * D) { const CS = ['90,140,255', '120,120,140', '255,170,60', '255,60,90', '80,220,200', '150,110,255']; for (let b = Math.max(0, Math.floor((s0 - r.b0) / r.barra)); b < r.nBar; b++) { const sa = r.b0 + b * r.barra; if (sa > s1) break; const xa = cx + (sa - t) / rate * pxs, xb = cx + (sa + r.barra - t) / rate * pxs, sc2 = r.secc[b]; x.fillStyle = `rgba(${CS[sc2]},.85)`; x.fillRect(xa, H - 3 * D, xb - xa - D, 3 * D); if (b === 0 || r.secc[b - 1] !== sc2) { x.fillStyle = `rgba(${CS[sc2]},1)`; x.font = `bold ${7 * D}px sans-serif`; x.textAlign = 'left'; x.fillText(SECC[sc2], Math.max(2 * D, xa + 2 * D), H - 5 * D); } } }
       const sal = d.puntoBar != null && d.puntoClave && d.puntoClave.startsWith(d.pista.path) ? Math.min(d.puntoBar, r.nBar) : r.salida; marca(sal, '#ff3a6a', d.punto === 'fin' ? 'FIN' : 'MEZCLA', true); if (d.ensayo && d !== decks[master] && !d.playing) marca(d.ensayo.en, '#4affb4', 'ENTRA', true); r.drops.forEach(b => marca(b, '#ffd23a', 'DROP'));
     }
     if (d.loopB && d.loopA != null && r) { const sa = d.loopA / d.sr, sb = sa + d.loopB * r.per, xa = cx + (sa - t) / rate * pxs, xb = cx + (sb - t) / rate * pxs; x.fillStyle = 'rgba(255,210,58,.18)'; x.fillRect(xa, 0, xb - xa, H); x.fillStyle = '#ffd23a'; x.fillRect(xa, 0, 2 * D, H); x.fillRect(xb - 2 * D, 0, 2 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.fillText('LOOP ' + (d.loopB < 1 ? '½' : d.loopB), xa + 4 * D, H - 4 * D); }
@@ -1518,7 +1537,7 @@ const DJ = (() => {
     else if (performance.now() - avisoT < 5000 && aviso) info = aviso;
     else if (duo) info = `${moscaOn() ? '🪰 Dúo con la mosca' : 'Dúo'}${duo.bloqueo ? ' · fase fija' : ''}. Mezcla tú · MEZCLAR YA: ${moscaOn() ? 'ella' : 'el DJ'} termina`;
     else if (O.escucha && O.pista && O.ensayo) { const c = compasDe(M), fal = Math.max(0, O.ensayo.s - (c ? c.bar : 0)); info = `${moscaOn() ? '🪰' : ''}🎧 Escucho «${O.pista.title}» en silencio${O.escucha.err != null ? ` · cuadrada ±${Math.round(O.escucha.err)} ms` : ''} · entra en ${fal} compases con ${O.ensayo.est.nom.toLowerCase()}`; }
-    else if (auto && M.playing && O.ensayo && O.pista) { const e = O.ensayo, c = compasDe(M), fal = Math.max(0, e.s - (c ? c.bar : 0)); info = `${moscaOn() ? '🪰 ' : ''}Llevo ${(O.ensayoN || e.n).toLocaleString('es-MX')} mezclas ensayadas en silencio: en ${fal} compases entra «${O.pista.title}» desde su compás ${e.en + 1} · ${e.est.nom}, ${e.L} compases${e.remate && e.remate.id !== 'nada' ? ' + ' + e.remate.nom : ''}${e.ext ? ` · extiende la canción repitiendo los compases ${e.ext.P + 1}–${e.ext.P + 8}` : ''}${e.dropFin ? ' · su drop cae justo al terminar' : ''}`; }
+    else if (auto && M.playing && O.ensayo && O.pista) { const e = O.ensayo, c = compasDe(M), fal = Math.max(0, e.s - (c ? c.bar : 0)); info = `${moscaOn() ? '🪰 ' : ''}Llevo ${(O.ensayoN || e.n).toLocaleString('es-MX')} mezclas ensayadas en silencio: en ${fal} compases entra «${O.pista.title}» desde su compás ${e.en + 1} · ${e.est.nom}, ${e.L} compases${e.remate && e.remate.id !== 'nada' ? ' + ' + e.remate.nom : ''}${e.ext ? ` · extiende la canción repitiendo los compases ${e.ext.P + 1}–${e.ext.P + 8}` : ''}${e.dropFin ? ' · su drop cae justo al terminar' : ''}${e.motivo ? ' · ' + e.motivo : ''}`; }
     else if (auto && M.playing && M.ana && M.ana.ritmo && O.ana && O.ana.ritmo) { const c = compasDe(M); const pb = puntoDe(M), fal = Math.max(0, (pb ?? M.ana.ritmo.salida) - (c ? c.bar : 0)); info = M.punto === 'fin' ? `Siguiente: «${O.pista.title}» al terminar esta` : `Siguiente: «${O.pista.title}» en ~${fal} compases (${PUNTO_N[M.punto] || ''})`; }
     else if (auto && M.playing && O.pista) info = `Preparando «${O.pista.title}»…`;
     else if (!M.pista) info = 'Pulsa ▶ para empezar con tu música';
@@ -1534,7 +1553,7 @@ const DJ = (() => {
     { const grande = (setting('djLayout') || 1) === 4, mc = grande ? $q('.dj-gmosca') : $q('.dj-mosca canvas'); if (mc && (!grande || moscaOn())) Mosca.dibujar(mc); }   /* en pantalla grande la mosca acompaña, transparente */
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
     txt('[data-djt=mosca1]', !moscaOn() ? 'Préndela con el botón 🪰 MODO MOSCA' : !inf ? 'Despertando…' : `${inf.neuronas.toLocaleString('es-MX')} neuronas · ${inf.sinapsis.toLocaleString('es-MX')} sinapsis · ${es ? Math.round(es.pasosS) : 0} pasos/s`);
-    { let top = -1, tv = 0; if (dd && dd.trucos) dd.trucos.forEach((v, k) => { if (v > tv) { tv = v; top = k; } }); txt('[data-djt=mosca2]', moscaOn() && dd ? `🏆 ${dd.premios} premios · Felicidad ${Math.round(Math.max(0, dd.felicidad) * 100)}% · Avanzar ${Math.round(dd.avanzar * 100)}%${top >= 0 && tv > .2 ? ' · Quiere: ' + TRUCOS[top].nom.toLowerCase() : ''}` : ''); }
+    { let top = -1, tv = 0; if (dd && dd.trucos) dd.trucos.forEach((v, k) => { if (v > tv) { tv = v; top = k; } }); txt('[data-djt=mosca2]', moscaOn() && dd ? `${dd.sonando ? '💤 Soñando y repasando · ' : ''}🏆 ${dd.premios} premios · Felicidad ${Math.round(Math.max(0, dd.felicidad) * 100)}% · Avanzar ${Math.round(dd.avanzar * 100)}%${top >= 0 && tv > .2 ? ' · Quiere: ' + TRUCOS[top].nom.toLowerCase() : ''}` : ''); }
     txt('[data-djt=mosca3]', moscaOn() && dd ? `Brújula → ${ESTILOS[Math.floor(dd.rumbo * 8) % 8].nom} · Gusto ${dd.valencia >= 0 ? '+' : ''}${dd.valencia.toFixed(2)}` : '');
   }
   function syncStems(d) { for (const k of ['V', 'D', 'B', 'O']) { const b = el.querySelector(`[data-dj="stem:${d.i}:${k}"]`); if (b) { b.classList.toggle('dis', !(d.ana && d.ana.mascaras)); } } }
