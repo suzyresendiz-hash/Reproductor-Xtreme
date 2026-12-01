@@ -466,7 +466,11 @@ const Vis = (() => {
     const tam = lista.map(cv => { const r = fit(cv); W = Math.max(W, r[0]); H = Math.max(H, r[1]); return r; });
     medida.fit = performance.now() - tF; const tR = performance.now();
     const tope = 1920, k = Math.min(1, tope / W, (tope * .6) / H);
-    const gl = window.Scenes.render((mode !== 'full' && lista[0].dataset.scene) || setting('scene'), audio, W * k, H * k, colors({ dataset: {} }));
+    /* pixelado nativo: la escena se dibuja a menos resolución y se agranda sin suavizar (cada pixel, un cuadrito nítido) */
+    const nomEsc = (mode !== 'full' && lista[0].dataset.scene) || setting('scene');
+    const P = /^buck/.test(nomEsc) ? 1.6 : 1;   /* sólo las escenas de Buck: un pixelado suave (no exagerado) */
+    const gl = window.Scenes.render(nomEsc, audio, Math.max(64, Math.round(W * k / P)), Math.max(36, Math.round(H * k / P)), colors({ dataset: {} }));
+    if (gl && gl.style) gl.style.imageRendering = P > 1 ? 'pixelated' : 'auto';
     medida.render = performance.now() - tR;
     if (!gl) return;
     lista.forEach((cv, i) => {
@@ -474,7 +478,7 @@ const Vis = (() => {
       if (i === 0) { const tV = performance.now(); const ok = montarVivo(gl, cv); medida.montar = performance.now() - tV;
         if (ok) { const tS = performance.now(); x.clearRect(0, 0, w, h); cv.dataset.d3 = '1'; subtitulo(x, w, h, colors(cv), mode, cv); medida.sub = performance.now() - tS; return; } }
       const s = Math.max(w / gl.width, h / gl.height), dw = gl.width * s, dh = gl.height * s;
-      x.globalAlpha = 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); cv.dataset.d3 = '1';
+      x.globalAlpha = 1; x.imageSmoothingEnabled = P <= 1; x.drawImage(gl, (w - dw) / 2, (h - dh) / 2, dw, dh); x.imageSmoothingEnabled = true; cv.dataset.d3 = '1';
       // sobre las escenas 3D ya no se dibuja el espectro: sólo la escena y la letra
       subtitulo(x, w, h, colors(cv), mode, cv);
     });

@@ -711,7 +711,9 @@ export function crearBuck({ Q, mapa = 'club' }) {
     if (canvas.width !== w || canvas.height !== h) engine.setSize(w, h, true);
     ventanaN++;
     const ahora = performance.now();
-    if (ahora - ventanaT > 2000) {
+    const pix = true;   /* Buck siempre lleva su pixelado suave */
+    if (pix && escalaHW !== 1) { escalaHW = 1; engine.setHardwareScalingLevel(1); }   /* con pixelado, cuadritos parejos: sin escala automática */
+    if (!pix && ahora - ventanaT > 2000) {
       const fps = ventanaN * 1000 / (ahora - ventanaT); ventanaT = ahora; ventanaN = 0;
       if (fps < 40) { malas++; buenas = 0; } else if (fps > 57) { buenas++; malas = 0; } else malas = buenas = 0;
       const k = ESCALONES.indexOf(escalaHW);
