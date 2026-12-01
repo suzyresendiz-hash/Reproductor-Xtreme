@@ -1082,18 +1082,20 @@ const DJ = (() => {
     });
     // 3) la salida general
     const vb = rmsDb(anM);
-    if (vb > -55) { Lbus = Lbus == null ? vb : Lbus + (vb - Lbus) * .025; if (!plan && !duo && Lbus != null) Lref = Lref == null ? Lbus : Lref + (Lbus - Lref) * .0015; }
+    if (vb > -55 && !(plan || duo || mashup)) { Lbus = Lbus == null ? vb : Lbus + (vb - Lbus) * .025; if (Lbus != null) Lref = Lref == null ? Lbus : Lref + (Lbus - Lref) * .0015; }
     let objetivo = 0;
-    if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-6, Math.min(3.5, Lref - Lbus));
-    nivelDb += (objetivo - nivelDb) * .05;
+    const cruzando = !!(plan || duo || mashup);
+    if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-3.5, Math.min(2.5, Lref - Lbus));
+    if (cruzando) objetivo = nivelDb;   /* durante la mezcla se queda quieto: el solape ya compensa (antes los dos bajaban a la vez y la mezcla perdía fuerza) */
+    nivelDb += (objetivo - nivelDb) * .02;
     nivelG.gain.setTargetAtTime(Math.pow(10, nivelDb / 20), now, .6);
     /* solape: mientras suenan las dos, la suma sube hasta ~3 dB (más si van en fase): se compensa al momento,
        para que el limitador no tenga que apretar y la mezcla suene igual de limpia que una canción sola */
     const audible = d => d.playing ? d.callar.gain.value * d.fader.gain.value * d.xf.gain.value * Math.pow(10, ((d.trimDb || 0) + (d.ajuste || 0)) / 20) : 0;
     const a0 = audible(decks[0]), a1 = audible(decks[1]), mx = Math.max(a0, a1, 1e-6), mn = Math.min(a0, a1);
     const suma = mx > 1e-4 ? Math.max(0, 20 * Math.log10((a0 + a1) / mx)) : 0;   // cuánto sube por sumar (0 a 6 dB)
-    const obj = -Math.min(4.5, suma * .75);
-    solapeDb += (obj - solapeDb) * (obj < solapeDb ? .5 : .15); if (!isFinite(solapeDb)) solapeDb = 0;
+    const obj = -Math.min(3, suma * .5);   /* la mitad: el cruce suena un poquito más lleno, como en una mezcla real, sin saturar */
+    solapeDb += (obj - solapeDb) * (obj < solapeDb ? .25 : .08); if (!isFinite(solapeDb)) solapeDb = 0;
     solapeG.gain.setTargetAtTime(Math.pow(10, solapeDb / 20), now, .05);
   }
   /* ---------- la mosca DJ: 16 trucos que aprende a usar ----------
@@ -1106,7 +1108,7 @@ const DJ = (() => {
   const historialMosca = [];
   const ganas = () => Math.max(0, Math.min(2, setting('djGanas') ?? 1));
   function registrar(txt) { historialMosca.unshift(txt); historialMosca.length = Math.min(historialMosca.length, 3); aviso = '🪰 ' + txt; avisoT = performance.now(); }
-  let usos = new Array(16).fill(0), ultBarDecision = -1, ultTruco = 0, evaluaciones = [], toques = [], mashup = null;
+  let usos = new Array(48).fill(0), ultBarDecision = -1, ultTruco = 0, evaluaciones = [], toques = [], mashup = null;
   const tocoUsuario = (deck, que) => toques.push({ t: ctx.currentTime, deck, que });
   function contexto(M) {
     const r = M.ana && M.ana.ritmo, c = compasDe(M); if (!r || !c) return null;
@@ -1180,6 +1182,23 @@ const DJ = (() => {
       let dur = 1; elegidos.forEach((T, j) => { const xx = j ? Object.assign({}, x, { tP: x.tP + x.barSeg * 2, tBar: x.tBar + x.barSeg * 2, prox: x.prox + 2 }) : x; dur = Math.max(dur, (j ? 2 : 0) + (T.hacer(M, xx) || 1)); });
       improvisado = elegidos.map(T => T.nom.toLowerCase()).join(' + '); return dur; } }
     ,{ id: 'scratch', nom: 'Scratch en el plato (y regresa al tiempo)', drive: x => x.frase ? .4 : x.dropIn === 0 ? .45 : 0, hacer: (M, x) => { luego(x.tBar - x.tb * 2 - .1, () => fxGolpe(M, 'scratch')); return 1; } }
+    ,{ id: 'rollbuild', nom: 'Loop roll que acelera hacia la frase', drive: x => x.dropIn === 1 ? .85 : (x.prox + 1) % 8 === 0 ? .5 : (x.prox + 1) % 4 === 0 && x.energia > .55 ? .2 : 0, hacer: (M, x) => {
+      /* el compás que viene (el último antes de la frase): repite su 3er tiempo con loops de 1 → ½ → ¼ → ⅛ de tiempo,
+         sube el filtro y suelta exacto en el 1 de la frase, donde la canción habría llegado sola (no se recorre) */
+      const r = x.r, sr = M.sr, F = t => Math.round(t * ctx.sampleRate), tB = x.tP; if (tB < ctx.currentTime + .05) return 0;
+      const sB = r.b0 + x.prox * r.barra, a = Math.round((sB + 2 * r.per) * sr), per = r.per * sr, tFin = tB + x.barSeg;
+      for (const [bt, len] of [[2, 1], [3, .5], [3.5, .25], [3.75, .125]]) { const t = tB + bt * x.tb; M.nodo.port.postMessage({ cmd: 'loop', a: null, at: F(t) }); M.nodo.port.postMessage({ cmd: 'seek', pos: a, at: F(t) }); M.nodo.port.postMessage({ cmd: 'loop', a, b: a + Math.round(len * per), at: F(t) }); }
+      M.nodo.port.postMessage({ cmd: 'loop', a: null, at: F(tFin) }); M.nodo.port.postMessage({ cmd: 'seek', pos: Math.round((r.b0 + (x.prox + 1) * r.barra) * sr), at: F(tFin) });
+      const f = M.hp.frequency; fijar(f); f.setValueAtTime(10, tB + 2 * x.tb + lat()); f.exponentialRampToValueAtTime(900, tFin + lat() - .01); f.setValueAtTime(10, tFin + lat());
+      M.loopVis = { a, hasta: tFin + lat() }; return 2; } }
+    ,{ id: 'loopcompas', nom: 'Loop de 1 compás que sube y suelta en la frase', drive: x => x.dropIn === 2 ? .7 : (x.prox + 2) % 8 === 0 ? .55 : (x.prox + 2) % 4 === 0 && x.energia > .5 ? .2 : 0, hacer: (M, x) => {
+      /* repite el compás que viene dos veces (la segunda con el filtro subiendo) y cae exacto en la frase */
+      const r = x.r, sr = M.sr, F = t => Math.round(t * ctx.sampleRate), t0 = x.tP; if (t0 < ctx.currentTime + .05) return 0;
+      const a = Math.round((r.b0 + x.prox * r.barra) * sr), b = a + Math.round(r.barra * sr), tFin = t0 + 2 * x.barSeg;
+      M.nodo.port.postMessage({ cmd: 'loop', a, b, at: F(t0) });
+      M.nodo.port.postMessage({ cmd: 'loop', a: null, at: F(tFin) }); M.nodo.port.postMessage({ cmd: 'seek', pos: Math.round((r.b0 + (x.prox + 2) * r.barra) * sr), at: F(tFin) });
+      const f = M.hp.frequency, tL = t0 + x.barSeg + lat(); fijar(f); f.setValueAtTime(10, tL); f.exponentialRampToValueAtTime(600, tFin + lat() - .01); f.setValueAtTime(10, tFin + lat());
+      M.loopVis = { a, b, hasta: tFin + lat() }; return 3; } }
   ];
   let animXf = null, improvisado = '';
   function hacerMashup(M, x) {
@@ -1466,6 +1485,7 @@ const DJ = (() => {
       if (r.secc && H > 30 * D) { const CS = ['90,140,255', '120,120,140', '255,170,60', '255,60,90', '80,220,200', '150,110,255']; for (let b = Math.max(0, Math.floor((s0 - r.b0) / r.barra)); b < r.nBar; b++) { const sa = r.b0 + b * r.barra; if (sa > s1) break; const xa = cx + (sa - t) / rate * pxs, xb = cx + (sa + r.barra - t) / rate * pxs, sc2 = r.secc[b]; x.fillStyle = `rgba(${CS[sc2]},.85)`; x.fillRect(xa, H - 3 * D, xb - xa - D, 3 * D); if (b === 0 || r.secc[b - 1] !== sc2) { x.fillStyle = `rgba(${CS[sc2]},1)`; x.font = `bold ${7 * D}px sans-serif`; x.textAlign = 'left'; x.fillText(SECC[sc2], Math.max(2 * D, xa + 2 * D), H - 5 * D); } } }
       const sal = d.puntoBar != null && d.puntoClave && d.puntoClave.startsWith(d.pista.path) ? Math.min(d.puntoBar, r.nBar) : r.salida; marca(sal, '#ff3a6a', d.punto === 'fin' ? 'FIN' : 'MEZCLA', true); if (d.ensayo && d !== decks[master] && !d.playing) marca(d.ensayo.en, '#4affb4', 'ENTRA', true); r.drops.forEach(b => marca(b, '#ffd23a', 'DROP'));
     }
+    if (d.loopVis && r) { if (ctx.currentTime > d.loopVis.hasta) d.loopVis = null; else { const sa = d.loopVis.a / d.sr, sb = d.loopVis.b ? d.loopVis.b / d.sr : sa + r.per, xa = cx + (sa - t) / rate * pxs, xb = cx + (sb - t) / rate * pxs; x.fillStyle = 'rgba(255,79,216,.2)'; x.fillRect(xa, 0, xb - xa, H); x.fillStyle = '#ff4fd8'; x.fillRect(xa, 0, 2 * D, H); x.fillRect(xb - 2 * D, 0, 2 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.textAlign = 'left'; x.fillText('🪰 LOOP', xa + 3 * D, 10 * D); } }
     if (d.loopB && d.loopA != null && r) { const sa = d.loopA / d.sr, sb = sa + d.loopB * r.per, xa = cx + (sa - t) / rate * pxs, xb = cx + (sb - t) / rate * pxs; x.fillStyle = 'rgba(255,210,58,.18)'; x.fillRect(xa, 0, xb - xa, H); x.fillStyle = '#ffd23a'; x.fillRect(xa, 0, 2 * D, H); x.fillRect(xb - 2 * D, 0, 2 * D, H); x.font = `bold ${8 * D}px sans-serif`; x.fillText('LOOP ' + (d.loopB < 1 ? '½' : d.loopB), xa + 4 * D, H - 4 * D); }
     if (plan && (plan.a === d.i || plan.de === d.i)) { x.fillStyle = 'rgba(80,255,180,.12)'; x.fillRect(0, 0, W, H); }
     x.fillStyle = '#fff'; x.fillRect(cx - D, 0, 2 * D, H);

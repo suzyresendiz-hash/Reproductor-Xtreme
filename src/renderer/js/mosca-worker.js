@@ -14,7 +14,7 @@
      (la brújula de la mosca) que gira con el estéreo y la novedad
    · Neuronas descendentes: P9 (caminar), MDN (reversa), Fibra Gigante
      (escape), acicalarse y giro izquierda/derecha
-   · Memoria de trabajo: 25 grupitos que se quedan encendidos unos segundos
+   · Memoria de trabajo: 27 grupitos que se quedan encendidos unos segundos
      después de cada truco (sabe qué acaba de hacer y no se repite tanto)
    · Dopamina de "sorpresa": aprende de la diferencia entre lo que esperaba y
      lo que pasó (error de predicción), como las neuronas dopaminérgicas reales
@@ -24,7 +24,7 @@
    es un modelo reducido con su misma arquitectura.
 ============================================================================= */
 let semilla = 20261128, semilla2 = 777;
-const NKC = 9000, NKC0 = 3000, NG = 24;   /* las primeras 3000 son las de siempre (guardan lo aprendido) */
+const NKC = 9000, NKC0 = 3000, NG = 24, NTR = 27, NTR0 = 25;   /* 27 trucos (2 nuevos de loop); los primeros 25 guardan lo aprendido */   /* las primeras 3000 son las de siempre (guardan lo aprendido) */
 const ESC = NKC0 / NKC;   /* más células, cada una pesa menos: el olor sigue igual de "ralo" */
 const rnd = () => { semilla |= 0; semilla = semilla + 0x6D2B79F5 | 0; let t = Math.imul(semilla ^ semilla >>> 15, 1 | semilla); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const rnd2 = () => { semilla2 = (semilla2 * 16807) % 2147483647; return semilla2 / 2147483647; };
@@ -35,14 +35,14 @@ const GRUPOS = [
   ['jo', 64, 10], ['retI', 48, 8], ['retD', 48, 8], ['lam', 96, 6], ['lplc2', 16, 12], ['gf', 2, 6],
   ['orn', 240, 12], ['ln', 24, 10], ['pn', 72, 12], ['tiempo', 32, 12], ['herr', 24, 12], ['kc', NKC, 10], ['mbonA', 8, 25], ['mbonE', 8, 25],
   ['pam', 4, 15], ['ppl1', 4, 15], ['epg', 32, 20], ['penI', 16, 15], ['penD', 16, 15],
-  ['trucos', 100, 15], ['p9', 2, 20], ['mdn', 2, 20], ['acic', 2, 20], ['giroI', 1, 20], ['giroD', 1, 20],
-  ['mem', 100, 30]
+  ['trucos', NTR * 4, 15], ['p9', 2, 20], ['mdn', 2, 20], ['acic', 2, 20], ['giroI', 1, 20], ['giroD', 1, 20],
+  ['mem', NTR * 4, 30]
 ];
 const G = {}; let NT = 0;
 for (const [n, c, tau] of GRUPOS) { G[n] = { a: NT, n: c, tau }; NT += c; }
 const v = new Float32Array(NT), I = new Float32Array(NT), ext = new Float32Array(NT), bias = new Float32Array(NT), gan = new Float32Array(NT);
 const dtTau = new Float32Array(NT), ref = new Uint8Array(NT), disp = new Uint8Array(NT), cuenta = new Uint16Array(NT);
-for (const [n] of GRUPOS) { const g = G[n]; for (let i = g.a; i < g.a + g.n; i++) { dtTau[i] = 1 / g.tau; const nueva = n === 'mem' || (n === 'kc' && i - g.a >= NKC0); gan[i] = .7 + (nueva ? rnd2() : rnd()) * .6; } }
+for (const [n] of GRUPOS) { const g = G[n]; for (let i = g.a; i < g.a + g.n; i++) { dtTau[i] = 1 / g.tau; const nueva = n === 'mem' || (n === 'kc' && i - g.a >= NKC0) || (n === 'trucos' && i - g.a >= NTR0 * 4); gan[i] = .7 + (nueva ? rnd2() : rnd()) * .6; } }
 const rango = n => { const g = G[n]; return [g.a, g.a + g.n]; };
 
 /* ---------- conexiones (lista de salida por neurona) ---------- */
@@ -62,17 +62,17 @@ for (let k = 0; k < NKC; k++) { const r = k < NKC0 ? rnd : rnd2; for (let j = 0;
    el tacto de sus herramientas (crossfader, volúmenes, graves, efectos prendidos) */
 for (let k = 0; k < NKC; k++) { const r = k < NKC0 ? rnd : rnd2; if (r() < .5) con(G.tiempo.a + Math.floor(r() * 32), G.kc.a + k, .55); if (r() < .4) con(G.herr.a + Math.floor(r() * 24), G.kc.a + k, .5); }
 /* memoria de trabajo: cada truco tiene un grupito de 4 que, al usarlo, se queda prendido (se excitan entre sí) unos segundos */
-for (let a = 0; a < 100; a++) for (let b = 0; b < 100; b++) { if (a === b) continue; con(G.mem.a + a, G.mem.a + b, (a >> 2) === (b >> 2) ? .34 : -.012); }
-for (let k = 0; k < NKC; k++) if (rnd2() < .35) con(G.mem.a + Math.floor(rnd2() * 100), G.kc.a + k, .5);   /* "lo que acabo de hacer" es parte del contexto */
-for (let q = 0; q < 25; q++) for (let j = 0; j < 4; j++) for (let jj = 0; jj < 4; jj++) con(G.mem.a + q * 4 + j, G.trucos.a + q * 4 + jj, -.035);   /* no repetir el mismo truco en seguida */
+for (let a = 0; a < NTR * 4; a++) for (let b = 0; b < NTR * 4; b++) { if (a === b) continue; con(G.mem.a + a, G.mem.a + b, (a >> 2) === (b >> 2) ? .34 : -.012); }
+for (let k = 0; k < NKC; k++) if (rnd2() < .35) con(G.mem.a + Math.floor(rnd2() * NTR * 4), G.kc.a + k, .5);   /* "lo que acabo de hacer" es parte del contexto */
+for (let q = 0; q < NTR; q++) for (let j = 0; j < 4; j++) for (let jj = 0; jj < 4; jj++) con(G.mem.a + q * 4 + j, G.trucos.a + q * 4 + jj, -.035);   /* no repetir el mismo truco en seguida */
 // el reloj también le avisa directo a los trucos (el final de la frase es buen momento)
-for (let q = 0; q < 25; q++) for (let j = 0; j < 4; j++) con(G.tiempo.a + 28 + j, G.trucos.a + q * 4 + j, .05);
+for (let q = 0; q < NTR; q++) for (let j = 0; j < 4; j++) con(G.tiempo.a + 28 + j, G.trucos.a + q * 4 + j, .05);
 // KC → MBON: sinapsis que aprenden (aparte, en una matriz)
 const KM = 3.2 * ESC, NM = 16, W = new Float32Array(NKC * NM); for (let i = 0; i < W.length; i++) W[i] = .03 + rnd() * .04;
 /* KC → trucos: lo que la mosca aprende de "en este momento de la música, este truco salió bien" */
-const NTR = 25, KT = 2.2 * ESC, WT = new Float32Array(NKC * NTR); for (let i = 0; i < WT.length; i++) WT[i] = .01 + rnd() * .02;
+const KT = 2.2 * ESC, WT = new Float32Array(NKC * NTR); for (let i = 0; i < WT.length; i++) WT[i] = .01 + rnd() * .02;
 // trucos: cada uno es un grupo de 4 neuronas que se excitan entre sí y apagan a los demás (gana uno)
-for (let a = 0; a < 100; a++) for (let b = 0; b < 100; b++) { if (a === b) continue; con(G.trucos.a + a, G.trucos.a + b, (a >> 2) === (b >> 2) ? .2 : -.09); }
+for (let a = 0; a < NTR * 4; a++) for (let b = 0; b < NTR * 4; b++) { if (a === b) continue; con(G.trucos.a + a, G.trucos.a + b, (a >> 2) === (b >> 2) ? .2 : -.09); }
 // MBON → descendentes; dopamina con un poco de retroalimentación de las MBON
 todos('mbonA', 'p9', .45); todos('mbonE', 'mdn', .32); todos('mbonA', 'pam', .08); todos('mbonE', 'ppl1', .08);
 todos('mbonA', 'mdn', -.3); todos('mbonE', 'p9', -.3);
@@ -95,8 +95,8 @@ const SINAPSIS = tot + NKC * (NM + NTR);
 // umbrales y "ganas" de base
 for (let i = G.lplc2.a; i < G.lplc2.a + 16; i++) bias[i] = -.6;
 for (let i = G.kc.a; i < G.kc.a + NKC; i++) bias[i] = -.35;
-for (let i = G.trucos.a; i < G.trucos.a + 100; i++) bias[i] = -.15;
-for (let i = G.mem.a; i < G.mem.a + 100; i++) bias[i] = -.25;
+for (let i = G.trucos.a; i < G.trucos.a + NTR * 4; i++) bias[i] = -.15;
+for (let i = G.mem.a; i < G.mem.a + NTR * 4; i++) bias[i] = -.25;
 for (let i = G.gf.a; i < G.gf.a + 2; i++) bias[i] = -2.3;
 for (let i = G.retI.a; i < G.retD.a + 48; i++) bias[i] = .25;
 for (let i = G.epg.a; i < G.epg.a + 32; i++) bias[i] = .45;
@@ -128,7 +128,7 @@ function entradas() {
   if (arranque > 0) { arranque--; for (let d = -1; d <= 1; d++) ext[G.epg.a + (centro + d + 32) % 32] = 2; }
   for (let i = 0; i < 2; i++) { ext[G.p9.a + i] = (f.energia || 0) * .45 + (f.sonando ? .2 : -.4); ext[G.mdn.a + i] = Math.max(0, -(f.cambio || 0)) * 2.2; ext[G.acic.a + i] = (f.aburrido || 0) * 1.25 - .15; }
   const dr = f.drives || []; for (let q = 0; q < NTR; q++) for (let j = 0; j < 4; j++) { const i = G.trucos.a + q * 4 + j; ext[i] = (dr[q] || 0) * 1.25 * gan[i]; }
-  for (let i = 0; i < 100; i++) ext[G.mem.a + i] = memT > 0 && (i >> 2) === memPulso ? 2.2 : (f.sonando ? 0 : -.6);   /* sin música, la memoria se apaga */
+  for (let i = 0; i < NTR * 4; i++) ext[G.mem.a + i] = memT > 0 && (i >> 2) === memPulso ? 2.2 : (f.sonando ? 0 : -.6);   /* sin música, la memoria se apaga */
   const pr = premioT > 0 ? premioV : 0;
   const emocion = Math.max(0, (f.novedad || 0) - .35) * 2.6 * (f.energia || 0);   /* subidón: la dopamina también se dispara con los drops */
   for (let i = 0; i < 4; i++) { ext[G.pam.a + i] = Math.max(0, pr) * 2.5 + emocion; ext[G.ppl1.a + i] = Math.max(0, -pr) * 2.5; }
@@ -164,7 +164,7 @@ function paso() {
 }
 
 /* ---------- oler canciones candidatas (sólo la vía olfativa, aparte del cerebro vivo) ---------- */
-const esperado = new Float32Array(25), recuerdos = []; let dopa = 0, suenos = 0, ultSueno = 0;
+const esperado = new Float32Array(NTR), recuerdos = []; let dopa = 0, suenos = 0, ultSueno = 0;
 function reforzar(q, ks, vs, lr) { for (let i = 0; i < ks.length; i++) { const o = ks[i] * NTR + q; WT[o] = clamp(WT[o] + lr * vs[i], .002, .25); } }
 /* sueño: sin música, cada ~3 s repasa un buen (o mal) momento y lo consolida; lo que no usa regresa poquito a la calma */
 function sonar() {
@@ -176,7 +176,7 @@ function sonar() {
   for (let i = 0; i < WT.length; i += 1 + (i & 3)) WT[i] += (.015 - WT[i]) * .0005;
   memPulso = r.k; memT = 120;   /* se ve en su memoria qué está soñando */
 }
-const ultimos = new Map(), elig = []; let premios = 0, felicidad = 0; const trEma = new Float32Array(25);
+const ultimos = new Map(), elig = []; let premios = 0, felicidad = 0; const trEma = new Float32Array(NTR);
 function oler(olor) {
   const [o0] = rango('orn'), [p0, p1] = rango('pn'), [l0, l1] = rango('ln'), kc0 = G.kc.a;
   const vv = new Float32Array(NT), II = new Float32Array(NT), rf = new Uint8Array(NT), kcN = new Uint16Array(NKC), mb = new Float32Array(NM);
@@ -257,7 +257,7 @@ self.onmessage = e => {
   else if (m.cmd === 'cargarPesos' && m.q) {
     /* lo aprendido en versiones con menos neuronas o menos trucos pasa a las primeras filas */
     const q = m.q;
-    for (const [nk, nt] of [[NKC, NTR], [3000, 25], [3000, 24], [2000, 24], [2000, 16], [1200, 0]]) {
+    for (const [nk, nt] of [[NKC, NTR], [NKC, 25], [3000, 25], [3000, 24], [2000, 24], [2000, 16], [1200, 0]]) {
       if (q.length !== nk * NM + nk * nt) continue;
       for (let k = 0; k < Math.min(nk, NKC); k++) { for (let j = 0; j < NM; j++) W[k * NM + j] = Math.max(.005, q[k * NM + j] / 255 * .2); for (let t = 0; t < Math.min(nt, NTR); t++) WT[k * NTR + t] = Math.max(.002, q[nk * NM + k * nt + t] / 255 * .25); }
       /* las células nuevas nacen sabiendo lo general de las viejas (el promedio de lo que aprendieron) */
