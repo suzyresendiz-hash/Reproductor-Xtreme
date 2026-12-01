@@ -26,7 +26,7 @@ import { CLIMAS } from './clima.js';
 import { cargarBabylon, babylonListo, Puente, registrarShaders } from './babylon/puente.js';
 import { crearCarretera } from './carretera.js';
 import { crearBuck } from './buck.js';
-const NATIVAS = ['ruta', 'fuji', 'buck'];   // escenas hechas directamente en Babylon.js
+const NATIVAS = ['ruta', 'fuji', 'buck', 'buckplaya'];   // escenas hechas directamente en Babylon.js
 
 /* Claudengine 3.0: Babylon.js dibuja las escenas que ya pasaron al motor nuevo (las demás siguen con Three.js).
    La opción "motor" en Configuración permite volver al motor clásico para comparar. */
@@ -53,7 +53,7 @@ let motorAlter = false;
 let resMalas = 0, resBuenas = 0, resCambio = 0;
 let calidad = 'media', escalaDin = 1, composer = null, pasoRender = null, pasoBloom = null, ultimoT = 0, mediaMs = 16, cuadros = 0, objetivoMs = 16.7, modoMax = false, minPaso = 99, resDin = true;
 
-const NOMBRES = { buck: 'Buck la mosca (DJ Club)', tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' , fuji: 'Fuji Drift (PhysicsEnginebyClaude)' };
+const NOMBRES = { buck: 'Buck la mosca (DJ Club)', buckplaya: 'Buck la mosca (Playa)', tubo: 'Pista de tubos (Tubo GP)', paseo: 'Paseo Frutiger Aero', cocina: 'Cocina al aire libre', casino: 'Casino: Pancho juega ruleta', rally: 'Rally 64 (circuito de montaña)', ruta: 'Ruta Xtreme (Mazda 2, cel shading)' , fuji: 'Fuji Drift (PhysicsEnginebyClaude)' };
 let paseoPref = { mapa: 'auto', clima: 'auto', hora: 'auto' };
 const ORDEN = Object.keys(NOMBRES);
 
@@ -204,6 +204,12 @@ const ESCENAS = {
   /* ---------- Buck la mosca: DJ Club (buck.js, Babylon.js nativo) ---------- */
   buck() {
     const r = crearBuck({ Q: CALIDAD[calidad] });
+    r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();
+    return r;
+  },
+  /* ---------- Buck la mosca: la playa (mismo visualizador, otro lugar) ---------- */
+  buckplaya() {
+    const r = crearBuck({ Q: CALIDAD[calidad], mapa: 'playa' });
     r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();
     return r;
   }
@@ -415,7 +421,7 @@ window.Scenes = {
   async precargar(nombre, mundo, avisar) {
     if (!ESCENAS[nombre]) return false;
     const paso = (p, t) => { if (avisar) avisar(p, t); };
-    paso(5, nombre === 'buck' ? 'Abriendo el DJ Club…' : NATIVAS.includes(nombre) ? 'Preparando la carretera…' : 'Cargando modelos y texturas…');
+    paso(5, nombre === 'buck' ? 'Abriendo el DJ Club…' : nombre === 'buckplaya' ? 'Llegando a la playa…' : NATIVAS.includes(nombre) ? 'Preparando la carretera…' : 'Cargando modelos y texturas…');
     if (!NATIVAS.includes(nombre)) await Promise.all([modelosListos, imagenesMapas]); paso(65, nombre === 'tubo' ? 'Naves listas · armando la pista…' : nombre === 'rally' ? 'Armando el circuito de montaña…' : nombre === 'cocina' ? 'Prendiendo la plancha…' : nombre === 'casino' ? 'Abriendo el casino…' : 'Armando el paseo…');
     await new Promise(r => setTimeout(r, 30));
     const nat = NATIVAS.includes(nombre), r = nat ? renderer : asegurarRenderer(); if (!nat && !r) return false;
@@ -423,7 +429,7 @@ window.Scenes = {
     if (NATIVAS.includes(nombre)) { paso(70, 'Encendiendo Babylon.js…'); await pedirBabylon(); if (!babylonListo()) return false; }
     if (nombre !== nombreActual || !actual) cambiar(nombre);
     // Ruta y Fuji cargan sus autos aparte: la barra espera a que estén en la escena
-    if (actual && 'listo' in actual) { paso(75, nombre === 'buck' ? 'Buck se pone los audífonos…' : 'Cargando los autos…'); const t0 = performance.now(); while (!actual.listo && performance.now() - t0 < 25000) { await new Promise(r => setTimeout(r, 100)); paso(75 + Math.min(9, (performance.now() - t0) / 900), 'Cargando los autos…'); } }
+    if (actual && 'listo' in actual) { paso(75, nombre === 'buck' || nombre === 'buckplaya' ? 'Buck se pone los audífonos…' : 'Cargando los autos…'); const t0 = performance.now(); while (!actual.listo && performance.now() - t0 < 25000) { await new Promise(r => setTimeout(r, 100)); paso(75 + Math.min(9, (performance.now() - t0) / 900), 'Cargando los autos…'); } }
     paso(85, 'Preparando luces y efectos…'); await new Promise(r => setTimeout(r, 30));
     if (nombre === 'tubo') { aplicarPendiente(); if (mundo && MUNDOS[mundo] && actual.mundoClave !== mundo && actual.irMundo) irA(mundo, pista.clima); revisarRearmar(); }
     if (motor3d === 'babylon' && ESCENAS_BABYLON.includes(nombre)) {

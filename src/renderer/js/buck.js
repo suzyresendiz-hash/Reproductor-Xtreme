@@ -9,7 +9,7 @@
    Efectos: bloom + glow (neón), confeti, focos móviles con sombras, piso que
    se ilumina con el bajo y luces que tiñen los modelos.
 ============================================================================= */
-const TX = n => 'modelos/buck/' + n + '.png';
+const TX = n => n.includes('/') ? 'modelos/' + n + '.png' : 'modelos/buck/' + n + '.png';   /* 'playa/…' = texturas de la playa */
 let loaders = null;
 function cargarLoaders() {
   if (window.BABYLON && BABYLON.SceneLoader && BABYLON.SceneLoader.IsPluginForExtensionAvailable && BABYLON.SceneLoader.IsPluginForExtensionAvailable('.glb')) return Promise.resolve();
@@ -50,7 +50,8 @@ const POSES = {
   senala:   { br: [.15, -.75, -1.05], an: [0, -.75, 0], brI: [0, -1.25, .2], anI: [0, -.1, 0], col: .1 }
 };
 
-export function crearBuck({ Q }) {
+export function crearBuck({ Q, mapa = 'club' }) {
+  const PLAYA = mapa === 'playa';   /* mismo visualizador, otro lugar: el club (noche) o la playa (día, Frutiger Aero) */
   const B = window.BABYLON;
   const canvas = document.createElement('canvas'); canvas.width = 960; canvas.height = 540;
   const engine = new B.Engine(canvas, false, { preserveDrawingBuffer: true, stencil: true, powerPreference: 'high-performance' }, false);
@@ -63,7 +64,7 @@ export function crearBuck({ Q }) {
   let vivo = true;
 
   /* ---------- cámara ---------- */
-  const cam = new B.FreeCamera('cam', V(0, 2.6, 8), scene); cam.minZ = .05; cam.maxZ = 80; cam.fov = .85; cam.inputs.clear();
+  const cam = new B.FreeCamera('cam', V(0, 2.6, 8), scene); cam.minZ = .05; cam.maxZ = PLAYA ? 400 : 80; cam.fov = .85; cam.inputs.clear();
 
   /* ---------- luces ---------- */
   const amb = new B.HemisphericLight('amb', V(0, 1, 0), scene); amb.intensity = .6; amb.diffuse = C('#8a70ff'); amb.groundColor = C('#200a30'); amb.specular = B.Color3.Black();
@@ -75,13 +76,20 @@ export function crearBuck({ Q }) {
   const pisoLuz = new B.PointLight('pisoLuz', V(0, .4, 1.8), scene); pisoLuz.diffuse = C('#3a8cff'); pisoLuz.intensity = .8; pisoLuz.range = 7; pisoLuz.specular = B.Color3.Black();
   const cabLuz = new B.SpotLight('cabLuz', V(0, 3.6, -2.2), V(0, -.55, -1), 1.1, 2, scene); cabLuz.diffuse = C('#fff4fa'); cabLuz.intensity = 2.4; cabLuz.range = 9; cabLuz.specular = C('#402040');
   const contra = new B.PointLight('contra', V(0, 3.2, -6.6), scene); contra.diffuse = C('#3ad8ff'); contra.intensity = .9; contra.range = 4; contra.specular = B.Color3.Black();
+  if (PLAYA) {   /* de día: cielo, sol que viene de atrás del escenario (sobre el mar) y rebote de la arena */
+    amb.intensity = 1.05; amb.diffuse = C('#cfeaff'); amb.groundColor = C('#e8d2a0');
+    clave.direction = V(.35, -.75, .55).normalize(); clave.position = V(-8, 18, -16); clave.intensity = 1.35; clave.diffuse = C('#fff3dc'); clave.specular = C('#ffffff');
+    for (const f of focos) { f.l.intensity = 1.2; f.l.range = 12; }
+    pisoLuz.intensity = .2; contra.diffuse = C('#7fe8ff');
+  }
+  const CLAVE0 = PLAYA ? 1.35 : .4, NIEBLA = PLAYA ? [.0035, .002] : [.03, .012];
   let sombras = null;
   if (Q.sombras) {
     sombras = new B.ShadowGenerator(Math.min(1024, Q.sombras), clave);
     sombras.usePercentageCloserFiltering = true; sombras.filteringQuality = B.ShadowGenerator.QUALITY_LOW;
     sombras.bias = .002; sombras.normalBias = .02; sombras.darkness = .35;
     clave.autoUpdateExtends = false; clave.shadowMinZ = 1; clave.shadowMaxZ = 30;
-    clave.orthoLeft = -9; clave.orthoRight = 9; clave.orthoTop = 9; clave.orthoBottom = -9;
+    const E = PLAYA ? 16 : 9; clave.orthoLeft = -E; clave.orthoRight = E; clave.orthoTop = E; clave.orthoBottom = -E; if (PLAYA) clave.shadowMaxZ = 50;
   }
   const sombra = m => { if (sombras) sombras.addShadowCaster(m, false); };
 
@@ -89,7 +97,7 @@ export function crearBuck({ Q }) {
   const texs = {};
   const tx = (n, alfa = false, ru = 1, rv = 1) => {
     const k = n + ru + 'x' + rv; if (texs[k]) return texs[k];
-    const t = new B.Texture(TX(n), scene, false, true, B.Texture.NEAREST_NEAREST_MIPLINEAR);
+    const t = new B.Texture(TX(n), scene, false, true, n.startsWith('playa/') ? B.Texture.TRILINEAR_SAMPLINGMODE : B.Texture.NEAREST_NEAREST_MIPLINEAR);   /* la playa es pintada: suave; el club es pixel art: nítido */
     t.anisotropicFilteringLevel = 4; t.hasAlpha = alfa;
     if (ru !== 1 || rv !== 1) { t.uScale = ru; t.vScale = rv; t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE; }
     else t.wrapU = t.wrapV = B.Texture.CLAMP_ADDRESSMODE;
@@ -120,6 +128,8 @@ export function crearBuck({ Q }) {
   };
   const brillan = [];   // lo que pasa por el glow (neón)
 
+  const matLosa = [], losas = [], gente = [];
+  if (!PLAYA) {
   /* ---------- el cuarto ---------- */
   const ANCHO = 16, FONDO = -7.2, FRENTE = 7;
   // piso de concreto
@@ -127,8 +137,8 @@ export function crearBuck({ Q }) {
   piso.position.set(0, 0, (FRENTE + FONDO) / 2); piso.material = mat('concreto', { ru: 8, rv: 7 }); piso.receiveShadows = true; estaticas.push(piso);
   // pista de baile: losas que se encienden con la música
   const LOSAS = ['losa_azul', 'losa_cian', 'losa_morada', 'losa_luz'];
-  const matLosa = LOSAS.map(n => { const m = new B.StandardMaterial('pista_' + n, scene); const t = tx(n); m.diffuseTexture = t; m.emissiveTexture = t; m.emissiveColor = new B.Color3(.25, .25, .25); m.specularColor = new B.Color3(.3, .3, .3); m.maxSimultaneousLights = NL; return m; });
-  const losas = [], PX = 8, PZ = 5, L = 1.05;
+  matLosa.push(...LOSAS.map(n => { const m = new B.StandardMaterial('pista_' + n, scene); const t = tx(n); m.diffuseTexture = t; m.emissiveTexture = t; m.emissiveColor = new B.Color3(.25, .25, .25); m.specularColor = new B.Color3(.3, .3, .3); m.maxSimultaneousLights = NL; return m; }));
+  const PX = 8, PZ = 5, L = 1.05;
   for (let i = 0; i < PX; i++) for (let k = 0; k < PZ; k++) {
     const m = B.MeshBuilder.CreateGround('losa', { width: L - .03, height: L - .03 }, scene);
     m.position.set((i - (PX - 1) / 2) * L, .012, -1.6 + k * L); m.material = matLosa[(i + k) % 4]; m.receiveShadows = true; m.isPickable = false;
@@ -167,19 +177,25 @@ export function crearBuck({ Q }) {
     const t = caja('truss', ANCHO - .6, .42, .42, 0, 4.6, z, mat('truss', { ru: 4, rv: 1, emis: .1 })); sombra(t);
   }
 
+  }   /* fin del cuarto */
+
   /* ---------- escenario y cabina (3D) ---------- */
   const ESC_Z = -5.2, ESC_Y = .5;
-  const esc = caja('escenario3d', 9.4, ESC_Y, 3.4, 0, ESC_Y / 2, ESC_Z, mat('tile_metal', { ru: 8, rv: 1 })); esc.receiveShadows = true;
-  const tapaEsc = plano('ajedrez', 9.4, 3.4, 0, ESC_Y + .004, ESC_Z, 'y+', { ru: 4, rv: 2 }); tapaEsc.receiveShadows = true;
-  const flechas = plano('flechas', 9.4, .26, 0, ESC_Y - .14, ESC_Z + 1.705, 'z+', { emis: .9, ru: 3, rv: 1 }); brillan.push(flechas);
-  plano('rayas', 9.4, .2, 0, ESC_Y - .38, ESC_Z + 1.705, 'z+', { ru: 4, rv: 1, emis: .2 });
-  plano('baranda', 2.4, .55, -3.6, ESC_Y + .28, ESC_Z + 1.6, 'z+', { alfa: true, doble: true });
-  plano('baranda', 2.4, .55, 3.6, ESC_Y + .28, ESC_Z + 1.6, 'z+', { alfa: true, doble: true });
+  const blancoAero = (() => { const m = new B.StandardMaterial('aeroBlanco', scene); m.diffuseColor = C('#f4fbff'); m.specularColor = C('#ffffff'); m.specularPower = 64; m.emissiveColor = C('#9fd6ff').scale(.25); m.maxSimultaneousLights = NL; return m; })();
+  const esc = caja('escenario3d', 9.4, ESC_Y, 3.4, 0, ESC_Y / 2, ESC_Z, PLAYA ? blancoAero : mat('tile_metal', { ru: 8, rv: 1 })); esc.receiveShadows = true;
+  const tapaEsc = plano(PLAYA ? 'playa/agua_b1' : 'ajedrez', 9.4, 3.4, 0, ESC_Y + .004, ESC_Z, 'y+', PLAYA ? { ru: 3, rv: 1, emis: .45, spec: .9 } : { ru: 4, rv: 2 }); tapaEsc.receiveShadows = true;
+  if (PLAYA) { const tira = plano('playa/agua_d3', 9.4, .3, 0, ESC_Y - .15, ESC_Z + 1.705, 'z+', { emis: .9, ru: 4, rv: 1 }); brillan.push(tira); }
+  else {
+    const flechas = plano('flechas', 9.4, .26, 0, ESC_Y - .14, ESC_Z + 1.705, 'z+', { emis: .9, ru: 3, rv: 1 }); brillan.push(flechas);
+    plano('rayas', 9.4, .2, 0, ESC_Y - .38, ESC_Z + 1.705, 'z+', { ru: 4, rv: 1, emis: .2 });
+    plano('baranda', 2.4, .55, -3.6, ESC_Y + .28, ESC_Z + 1.6, 'z+', { alfa: true, doble: true });
+    plano('baranda', 2.4, .55, 3.6, ESC_Y + .28, ESC_Z + 1.6, 'z+', { alfa: true, doble: true });
+  }
   // cabina
   const CAB_Z = -4.6, CAB_W = 3, CAB_H = .86, CAB_D = .7, TOPE = ESC_Y + CAB_H;
-  const cab = caja('cabina', CAB_W, CAB_H, CAB_D, 0, ESC_Y + CAB_H / 2, CAB_Z, mat('tile_metal', { ru: 3, rv: 1 })); sombra(cab); cab.receiveShadows = true;
-  const frente = plano('cabina_frente', CAB_W + .04, CAB_H, 0, ESC_Y + CAB_H / 2, CAB_Z + CAB_D / 2 + .005, 'z+', { emis: .55 }); brillan.push(frente);
-  plano('cabina_tapa', CAB_W + .3, .34, 0, TOPE + .05, CAB_Z + CAB_D / 2 + .02, 'z+', { emis: .5, alfa: true });
+  const cab = caja('cabina', CAB_W, CAB_H, CAB_D, 0, ESC_Y + CAB_H / 2, CAB_Z, PLAYA ? blancoAero : mat('tile_metal', { ru: 3, rv: 1 })); sombra(cab); cab.receiveShadows = true;
+  const frente = PLAYA ? plano('playa/logo_tropical', CAB_W * .78, CAB_H * .78, 0, ESC_Y + CAB_H / 2, CAB_Z + CAB_D / 2 + .005, 'z+', { emis: .6, alfa: true }) : plano('cabina_frente', CAB_W + .04, CAB_H, 0, ESC_Y + CAB_H / 2, CAB_Z + CAB_D / 2 + .005, 'z+', { emis: .55 }); brillan.push(frente);
+  if (!PLAYA) plano('cabina_tapa', CAB_W + .3, .34, 0, TOPE + .05, CAB_Z + CAB_D / 2 + .02, 'z+', { emis: .5, alfa: true });
   // tapa: tira | plato A | mezcladora | plato B | tira
   const DW = .8, MW = .5, TW = (CAB_W - 2 * DW - MW) / 2;
   const tapa = (n, w, x) => plano(n, w, CAB_D, x, TOPE + .002, CAB_Z, 'y+', { emis: .35 });
@@ -202,10 +218,13 @@ export function crearBuck({ Q }) {
     const led = plano('tile_led', .16, 1.7, x - sg * .52, ESC_Y + .85, z + .2, 'z+', { emis: 1 }); brillan.push(led);
     bocinas.push({ f, f2, y: ESC_Y + .85, y2: ESC_Y + 2.2 });
   }
+  if (!PLAYA) {
   const pantalla = plano('pantalla_eq', 3.4, .68, 0, 3.15, ESC_Z - 1.1, 'z+', { emis: .5 }); brillan.push(pantalla);
   const leds = plano('leds', 9.4, .32, 0, 4.18, -2.39, 'z+', { emis: 1, ru: 3, rv: 1 }); brillan.push(leds);
 
+  }
   /* ---------- mesas Dino Burgers (3D, octagonales) ---------- */
+  if (!PLAYA) {
   const matMesaTapa = mat('mesa_tapa', { emis: .25, spec: .3 }), matMesaLado = mat('mesa_lado', { emis: .9, ru: 4, rv: 1 }), matPie = mat('mesa_pie', { emis: .15 });
   const mesas = [];
   [[-6.2, -1.2], [-6.2, 2.6], [6.2, -1.2], [6.2, 2.6], [-6.4, 5.4], [6.4, 5.4]].forEach(([x, z], i) => {
@@ -218,8 +237,8 @@ export function crearBuck({ Q }) {
     top.receiveShadows = true; brillan.push(canto); mesas.push(top);
   });
 
+  }
   /* ---------- la gente (2D): de frente hacia la cabina y de espaldas hacia la sala ---------- */
-  const gente = [];
   const fila = (cara, espalda, z, w, h, partes = 3, dobleCara = false) => {
     for (const [n, dir] of [[cara, 'z-'], [espalda, 'z+']]) {
       if (!n) continue;
@@ -236,39 +255,139 @@ export function crearBuck({ Q }) {
       }
     }
   };
+  if (!PLAYA) {
   fila('gente2', 'gente4', -.2, 8.6, 1.5);
   fila('gente3', 'gente4', 1.3, 9.2, 1.55);
   fila('gente2', 'gente4', 2.8, 9.8, 1.6, 4);
   fila('gente1', null, 4.4, 11, 1.7, 4, true);
+  }
 
   /* ---------- bola disco (2D) y focos móviles con conos de luz (2D) ---------- */
-  const bola = plano('bola', 1.1, 1.1, 0, 5.4, -.4, 'z+', { alfa: true, emis: .9 }, false); bola.billboardMode = B.Mesh.BILLBOARDMODE_ALL; brillan.push(bola);
+  const matSol = PLAYA ? (() => { const m = new B.StandardMaterial('sol', scene), t = tx('playa/sol2', true); m.diffuseTexture = t; m.emissiveTexture = t; m.emissiveColor = new B.Color3(1.25, 1.2, 1.1); m.useAlphaFromDiffuseTexture = true; m.disableLighting = true; m.fogEnabled = false; m.backFaceCulling = false; m.transparencyMode = B.Material.MATERIAL_ALPHABLEND; return m; })() : null;
+  const bola = PLAYA ? plano('playa/sol2', 30, 30, 26, 34, -160, 'z+', { material: matSol }, false) : plano('bola', 1.1, 1.1, 0, 5.4, -.4, 'z+', { alfa: true, emis: .9 }, false); bola.billboardMode = B.Mesh.BILLBOARDMODE_ALL; if (PLAYA) { bola.material.fogEnabled = false; bola.applyFog = false; } else brillan.push(bola);
   const conos = focos.map((f, i) => {
     const raiz = new B.TransformNode('cabezaFoco' + i, scene); raiz.position.set(f.x, 4.35, -2.6);
     const n = ['foco_azul', 'foco_morado', 'foco_blanco'][i];
-    const cuerpo = B.MeshBuilder.CreateCylinder('focoC', { diameterTop: .26, diameterBottom: .34, height: .34, tessellation: 8 }, scene); cuerpo.parent = raiz; cuerpo.material = mat('tile_metal'); cuerpo.isPickable = false;
+    const cuerpo = B.MeshBuilder.CreateCylinder('focoC', { diameterTop: .26, diameterBottom: .34, height: .34, tessellation: 8 }, scene); cuerpo.parent = raiz; cuerpo.material = mat('tile_metal'); cuerpo.isPickable = false; if (PLAYA) cuerpo.isVisible = false;   /* en la playa no hay truss: la luz es del escenario */
     const planos = [0, Math.PI / 2].map(ry => { const p = B.MeshBuilder.CreatePlane('cono', { width: 1.5, height: 4.2 }, scene); p.parent = raiz; p.position.y = -2.15; p.rotation.y = ry; p.material = mat(n, { aditivo: true }); p.isPickable = false; return p; });
     return { raiz, planos };
   });
 
+  /* =====================================================================
+     LA PLAYA (Frutiger Aero): cielo, mar, orilla animada (tu GIF), arena,
+     ciudad de cristal a lo lejos, palmeras que se mecen, choza COCO,
+     sombrillas, salvavidas, tablas… y la gente bailando cada quien por su lado
+  ===================================================================== */
+  const animPlaya = [];   // cosas que se mueven con la música (se llaman en cada cuadro)
+  if (PLAYA) {
+    scene.clearColor = new B.Color4(.55, .8, 1, 1);
+    scene.fogColor = new B.Color3(.78, .9, 1);
+    const P = n => 'playa/' + n;
+    const sinNiebla = m => { m.fogEnabled = false; return m; };
+    // --- cielo: cilindro enorme por dentro con el panorama (espejado para que no se note la unión) ---
+    { const t = new B.Texture(TX(P('cielo_b2')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.uScale = 6;
+      const m = new B.StandardMaterial('cielo', scene); m.emissiveTexture = t; m.disableLighting = true; m.backFaceCulling = false; m.fogEnabled = false;
+      const c = B.MeshBuilder.CreateCylinder('cielo', { diameter: 520, height: 150, tessellation: 48, cap: B.Mesh.NO_CAP, sideOrientation: B.Mesh.BACKSIDE }, scene);
+      c.position.y = 58; c.material = m; c.isPickable = false; c.infiniteDistance = false; estaticas.push(c);
+      const tapa = B.MeshBuilder.CreateDisc('cieloArriba', { radius: 262, tessellation: 48, sideOrientation: B.Mesh.DOUBLESIDE }, scene); tapa.rotation.x = Math.PI / 2; tapa.position.y = 133;
+      const mt = new B.StandardMaterial('cieloArriba', scene); mt.emissiveColor = C('#2f7fe8'); mt.disableLighting = true; mt.fogEnabled = false; tapa.material = mt; estaticas.push(tapa); }
+    // --- mar: dos capas de agua que corren en sentidos distintos + destellos ---
+    const matMar = (() => { const m = new B.StandardMaterial('mar', scene); const t = tx(P('agua_d2'), false, 60, 30); t.wrapU = t.wrapV = B.Texture.MIRROR_ADDRESSMODE; m.diffuseTexture = t;
+      const t2 = new B.Texture(TX(P('agua_c1')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t2.uScale = 40; t2.vScale = 20; t2.wrapU = t2.wrapV = B.Texture.MIRROR_ADDRESSMODE; m.emissiveTexture = t2; m.emissiveColor = C('#5fb8e8');
+      m.specularColor = C('#ffffff'); m.specularPower = 96; m.maxSimultaneousLights = NL; return m; })();
+    const mar = B.MeshBuilder.CreateGround('mar', { width: 520, height: 260 }, scene); mar.position.set(0, -.05, -11 - 130); mar.material = matMar; mar.receiveShadows = false; estaticas.push(mar);
+    animPlaya.push((dt, t, I) => { const a = matMar.diffuseTexture, b = matMar.emissiveTexture; a.uOffset += dt * .004; a.vOffset += dt * (.006 + I * .01); b.uOffset -= dt * .006; b.vOffset += dt * (.003 + I * .006); matMar.emissiveColor.set(.3 + I * .15 + golpeBeat * .15, .62 + I * .12, .85); });
+    // --- arena ---
+    const arena = B.MeshBuilder.CreateGround('arena', { width: 140, height: 70 }, scene); arena.position.set(0, 0, -9 + 35);
+    arena.material = mat(P('arena_d'), { ru: 46, rv: 23, spec: .05 }); arena.material.diffuseTexture.wrapU = arena.material.diffuseTexture.wrapV = B.Texture.MIRROR_ADDRESSMODE; arena.receiveShadows = true; estaticas.push(arena);
+    // --- la orilla: los 8 cuadros de tu GIF, a lo largo de toda la playa ---
+    const orillaT = [...Array(8)].map((_, k) => { const t = new B.Texture(TX(P('orilla' + k)), scene, false, true, B.Texture.NEAREST_NEAREST_MIPLINEAR); t.hasAlpha = true; t.uScale = 24; t.vScale = -1; t.wrapU = B.Texture.MIRROR_ADDRESSMODE; return t; });   /* el agua hacia el mar, la arena hacia la playa */
+    const matOrilla = new B.StandardMaterial('orilla', scene); matOrilla.diffuseTexture = orillaT[0]; matOrilla.useAlphaFromDiffuseTexture = true; matOrilla.emissiveColor = C('#3a4a55'); matOrilla.specularColor = C('#6a7a88'); matOrilla.specularPower = 48; matOrilla.maxSimultaneousLights = NL;
+    const orilla = B.MeshBuilder.CreateGround('orilla', { width: 140, height: 140 / 24 * 265 / 539 }, scene); orilla.position.set(0, .02, -10.2); orilla.material = matOrilla; orilla.receiveShadows = true; estaticas.push(orilla);
+    let cuadro = 0, tCuadro = 0;
+    animPlaya.push((dt, t, I) => { tCuadro += dt * (1 + I * .8); if (tCuadro > .18) { tCuadro = 0; cuadro = (cuadro + 1) % 8; matOrilla.diffuseTexture = orillaT[cuadro]; } });
+    // --- un estándar 2D (planito con alfa) ---
+    const recorte = (n, alto, x, z, op = {}) => {
+      const t = tx(P(n), true), ancho = alto * (op.asp || 1);
+      const m = mats['P|' + n + (op.emis || 0)] || (() => { const mm = new B.StandardMaterial(n, scene); mm.diffuseTexture = t; mm.useAlphaFromDiffuseTexture = true; mm.transparencyMode = B.Material.MATERIAL_ALPHATEST; mm.alphaCutOff = .4; mm.backFaceCulling = false; mm.specularColor = C('#202020'); mm.maxSimultaneousLights = NL; mm.emissiveColor = new B.Color3(op.emis || .18, op.emis || .18, op.emis || .2); if (op.lejos) mm.disableLighting = true, mm.emissiveTexture = t, mm.emissiveColor = new B.Color3(1, 1, 1); return (mats['P|' + n + (op.emis || 0)] = mm); })();
+      const p = B.MeshBuilder.CreatePlane(n, { width: ancho, height: alto }, scene);
+      p.setPivotPoint(V(0, -alto / 2, 0)); p.position.set(x, alto / 2 + (op.y || 0), z); p.material = m; p.isPickable = false;
+      if (op.mira) p.billboardMode = B.Mesh.BILLBOARDMODE_Y; else p.rotation.y = op.ry ?? Math.PI;
+      if (op.sombra !== false) sombra(p); return p;
+    };
+    const asp = {};   // proporción ancho/alto de cada recorte (se mide al cargar)
+    const medir = (n, cb) => { const im = new Image(); im.onload = () => cb(im.width / im.height); im.src = TX(P(n)); };
+    const poner = (n, alto, x, z, op = {}) => medir(n, a => { if (!vivo) return; const p = recorte(n, alto, x, z, Object.assign({ asp: a }, op)); if (op.alListo) op.alListo(p); });
+    // --- la ciudad de cristal a lo lejos (de los dos lados de la bahía y detrás de la gente) ---
+    const EDIF = ['edif_c1', 'edif_c2', 'edif_c3', 'edif_c4', 'edif_c5', 'edif_c6', 'edif_d1', 'edif_d2', 'edif_d3', 'edif_d4', 'edif_d5', 'edif_d6', 'edif_d7', 'domo', 'ciudad_b', 'cartel_future'];
+    let k = 0;
+    for (const [x0, x1, z0, z1, ang] of [[-120, -45, -70, -20, Math.PI * .62], [45, 120, -70, -20, -Math.PI * .62]]) {
+      for (let i = 0; i < 9; i++) { const n = EDIF[k++ % EDIF.length], x = x0 + (x1 - x0) * (i + .5) / 9 + rnd(-3, 3), z = rnd(z0, z1); poner(n, rnd(18, 34), x, z, { ry: ang + rnd(-.2, .2), lejos: true, sombra: false }); }
+    }
+    for (let i = 0; i < 12; i++) { const n = EDIF[(k++) % EDIF.length]; poner(n, rnd(20, 40), -90 + i * 16 + rnd(-4, 4), 70 + rnd(0, 25), { ry: 0, lejos: true, sombra: false }); }
+    // --- nubes que avanzan despacio ---
+    const nubes = [];
+    for (let i = 0; i < 14; i++) poner('nube' + (1 + i % 8), rnd(10, 22), rnd(-160, 160), rnd(-200, -90), { y: rnd(45, 85), mira: true, lejos: true, sombra: false, alListo: p => { p.material.fogEnabled = false; nubes.push(p); } });
+    animPlaya.push((dt, t, I) => { for (const n of nubes) { n.position.x += dt * (1.2 + I * .8); if (n.position.x > 180) n.position.x = -180; } });
+    // --- palmeras (dos planos cruzados para que tengan volumen) que se mecen con la música ---
+    const palmas = [];
+    const palma = (x, z, alto) => { const n = elegir(['palma_c1', 'palma_c2', 'palma_c3', 'palma_d1', 'palma_d2', 'palma_d3', 'palma_d4']);
+      medir(n, a => { if (!vivo) return; const nodo = new B.TransformNode('palma', scene); nodo.position.set(x, 0, z);
+        for (const ry of [0, Math.PI / 2]) { const p = recorte(n, alto, 0, 0, { asp: a, ry }); p.parent = nodo; }
+        palmas.push({ nodo, fase: Math.random() * 6, k: rnd(.6, 1.2) }); }); };
+    for (const [x, z, h] of [[-7.5, -6.8, 7.5], [7.6, -6.6, 8], [-10, -3, 6.5], [10.5, -2.5, 7], [-13, 2, 8.5], [13.5, 3, 7.5], [-12, 8, 6.5], [12, 9, 8], [-17, -5, 9], [18, -4, 9.5], [-20, 6, 8], [20, 7, 7], [-15, 13, 7.5], [16, 14, 8.5], [-25, 0, 10], [25, 1, 9]]) palma(x, z, h);
+    animPlaya.push((dt, t, I) => { for (const p of palmas) { const b = Math.sin(t * .8 + p.fase) * .025 + Math.sin(compasF * Math.PI + p.fase) * (.012 + I * .035) * p.k; p.nodo.rotation.z = b; p.nodo.rotation.x = b * .4; } });
+    // --- la choza COCO, salvavidas, sombrillas, camastros, tablas, letreros, rocas y flores ---
+    poner('choza_coco', 5.2, 12.5, 6, { ry: Math.PI * 1.15, emis: .25 });
+    poner('salvavidas', 4.2, -12.5, -5.5, { ry: Math.PI * .85 });
+    poner('banderas', 3.5, 6.2, -7.4, { ry: Math.PI });
+    poner('letreros', 2.2, -6.2, 9.5, { mira: true });
+    poner('letrero_flecha', 1.8, 9, 12, { mira: true });
+    for (const [n, x, z, h] of [['sombrilla_b', -9, 9.5, 2.6], ['sombrilla_c', 9.2, 11.5, 2.4], ['sombrilla_b', -16, 4.5, 2.6], ['sombrilla_c', 17, -1, 2.4], ['camastro_b', -8, 10.4, .9], ['camastro_d', 15.8, -.2, 1.1], ['camastro_b', 10.5, 12.2, .9]]) poner(n, h, x, z, { mira: true });
+    for (const [n, x, z, h] of [['tabla1', -11, 1.5, 2], ['tabla2', -11.6, 1.2, 1.9], ['tabla3', 11.4, 0, 2.1], ['rocas_d', -15, -7.5, 2.2], ['rocas_b', 16, -7.2, 1.6], ['plantas', -8.5, -7.6, 1.8], ['arbusto_flor', 8.8, -7.4, 1.4], ['hibisco', 6.5, -7.9, .9], ['arbusto', -5.8, -7.9, 1.1], ['mesa_madera', 10.6, 8.3, 1.2]]) poner(n, h, x, z, { mira: true });
+    poner('coco5', .45, 10.3, 8.4, { mira: true, y: 1.05 }); poner('bebida1', .45, 10.9, 8.2, { mira: true, y: 1.05 });
+    // --- pantallas de LED a los lados del escenario (laten con la música) ---
+    for (const [n, x] of [['cartel_palma', -5.6], ['cartel_future', 5.6]]) poner(n, 3.8, x, ESC_Z - .3, { ry: Math.PI, emis: .3, alListo: p => { pulsan.push({ m: p.material, base: .3, i: pulsan.length, neon: false }); } });
+    // --- la gente: cada quien por su lado, bailando (no en filas) ---
+    const PERS = ['p_b1', 'p_b2', 'p_b3', 'p_b4', 'p_b5', 'p_b6', 'p_c1', 'p_c2', 'p_c3', 'p_c4', 'p_c5', 'p_c6', 'p_d1', 'p_d2', 'p_d3', 'p_d4', 'p_d5', 'p_d6'];
+    const lugares = []; let intentos = 0;
+    while (lugares.length < PERS.length * 2 && intentos++ < 4000) { const x = rnd(-8.5, 8.5), z = rnd(-1.8, 12); if (Math.abs(x) < 1.2 && z < 0) continue; if (lugares.every(([a, b]) => Math.hypot(a - x, b - z) > 1.55)) lugares.push([x, z]); }
+    lugares.forEach(([x, z], i) => { const n = PERS[i % PERS.length], alto = rnd(1.62, 1.82);
+      poner(n, alto, x, z, { mira: true, alListo: p => gente.push({ p, y0: alto / 2, x0: x, fase: Math.random() * 6.28, k: rnd(.6, 1.25), z, paso: rnd(.15, .35) }) }); });
+    // --- olas que revientan en la orilla (en el compás) y una pelota que brinca entre la gente ---
+    const olas = [];
+    for (let i = 0; i < 6; i++) poner('ola' + (1 + i % 4), 2.2, rnd(-30, 30), -11.8, { ry: Math.PI, emis: .45, sombra: false, alListo: p => { p.visibility = 0; olas.push({ p, t: -1 }); } });
+    let ultOla = 0;
+    animPlaya.push((dt, t, I) => { for (const o of olas) { if (o.t >= 0) { o.t += dt / (1.6 - I * .6); const u = o.t; o.p.visibility = u < .3 ? u / .3 : Math.max(0, 1 - (u - .3) / .7); o.p.scaling.set(.6 + u * .6, .4 + Math.sin(Math.min(1, u) * Math.PI) * .9, 1); if (u >= 1) { o.t = -1; o.p.visibility = 0; } } }
+      if (nBeat !== ultOla && nBeat % (I > .7 ? 2 : 4) === 0) { ultOla = nBeat; const o = olas.find(q => q.t < 0); if (o) { o.t = 0; o.p.position.x = rnd(-30, 30); } } });
+    poner('pelota', .55, 0, 4, { mira: true, alListo: p => { const pel = { p, x: 0, z: 4, vx: .9, vz: .6 };
+      animPlaya.push((dt, t, I) => { pel.x += pel.vx * dt; pel.z += pel.vz * dt; if (Math.abs(pel.x) > 7) pel.vx *= -1; if (pel.z < -1 || pel.z > 11) pel.vz *= -1;
+        const alt = Math.abs(Math.sin(compasF * Math.PI)) * (.8 + I * 1.6); p.position.set(pel.x, .27 + alt, pel.z); }); } });
+  }
+
   /* ---------- partículas: confeti y chispas ---------- */
   const texConfeti = new B.DynamicTexture('confeti', { width: 16, height: 16 }, scene, false); { const c = texConfeti.getContext(); c.fillStyle = '#fff'; c.fillRect(2, 5, 12, 6); texConfeti.update(); }
   const nConf = Math.round(900 * (Q.densidad || 1));
-  const confetis = [['#c040ff', '#3ad8ff'], ['#ff4fd8', '#ffd23a']].map(([a, b]) => {
+  const confetis = (PLAYA ? [['#ffffff', '#bff0ff'], ['#dff8ff', '#9fe8ff']] : [['#c040ff', '#3ad8ff'], ['#ff4fd8', '#ffd23a']]).map(([a, b]) => {
     const ps = new B.ParticleSystem('confeti', nConf, scene);
-    ps.particleTexture = texConfeti; ps.emitter = V(0, 6.6, .6);
+    ps.particleTexture = PLAYA ? tx('playa/burbuja', true) : texConfeti; ps.emitter = PLAYA ? V(0, .3, 4) : V(0, 6.6, .6);
     ps.minEmitBox = V(-5, 0, -3.5); ps.maxEmitBox = V(5, 0, 3.5);
     ps.color1 = B.Color4.FromHexString(a + 'ff'); ps.color2 = B.Color4.FromHexString(b + 'ff'); ps.colorDead = new B.Color4(.2, .1, .3, 0);
     ps.minSize = .09; ps.maxSize = .17; ps.minLifeTime = 4; ps.maxLifeTime = 7;
     ps.emitRate = 10; ps.gravity = V(0, -.9, 0); ps.direction1 = V(-.6, -.2, -.6); ps.direction2 = V(.6, 0, .6);
     ps.minAngularSpeed = -6; ps.maxAngularSpeed = 6; ps.minEmitPower = .2; ps.maxEmitPower = 1;
     ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.updateSpeed = 1 / 60;
+    if (PLAYA) {   /* burbujas que suben de la arena y se mecen */
+      ps.minEmitBox = V(-9, 0, -6); ps.maxEmitBox = V(9, 0, 8); ps.minSize = .12; ps.maxSize = .42; ps.gravity = V(0, .35, 0); ps.direction1 = V(-.3, .6, -.2); ps.direction2 = V(.3, 1.2, .2);
+      ps.minAngularSpeed = 0; ps.maxAngularSpeed = 0; ps.minLifeTime = 3; ps.maxLifeTime = 6; ps.colorDead = new B.Color4(1, 1, 1, 0); ps.blendMode = B.ParticleSystem.BLENDMODE_ADD;
+    }
     ps.start(); return ps;
   });
   const chispas = new B.ParticleSystem('chispas', 120, scene);
-  chispas.particleTexture = tx('estrella', true); chispas.emitter = bola; chispas.minEmitBox = V(-.6, -.6, -.6); chispas.maxEmitBox = V(.6, .6, .6);
+  chispas.particleTexture = PLAYA ? tx('playa/destello') : tx('estrella', true); chispas.emitter = PLAYA ? V(0, .15, -30) : bola;
+  if (PLAYA) { chispas.minEmitBox = V(-60, 0, -25); chispas.maxEmitBox = V(60, 0, 18); chispas.minSize = .6; chispas.maxSize = 1.6; } else { chispas.minEmitBox = V(-.6, -.6, -.6); chispas.maxEmitBox = V(.6, .6, .6); }
   chispas.color1 = new B.Color4(.6, .8, 1, 1); chispas.color2 = new B.Color4(1, .5, 1, 1); chispas.colorDead = new B.Color4(0, 0, 0, 0);
-  chispas.minSize = .12; chispas.maxSize = .3; chispas.minLifeTime = .2; chispas.maxLifeTime = .6; chispas.emitRate = 18;
+  if (!PLAYA) { chispas.minSize = .12; chispas.maxSize = .3; } chispas.minLifeTime = .2; chispas.maxLifeTime = .6; chispas.emitRate = 18;
   chispas.blendMode = B.ParticleSystem.BLENDMODE_ADD; chispas.minEmitPower = 0; chispas.maxEmitPower = .3; chispas.start();
 
   /* ---------- brillo: glow para los neones + bloom suave ---------- */
@@ -284,7 +403,8 @@ export function crearBuck({ Q }) {
     fx.samples = 1; fx.fxaaEnabled = false;   // pixel art: sin suavizar bordes
     fx.bloomEnabled = !!Q.bloom; fx.bloomThreshold = .72; fx.bloomWeight = .3; fx.bloomKernel = 48; fx.bloomScale = .5;
     fx.imageProcessingEnabled = true; fx.imageProcessing.toneMappingEnabled = false;
-    fx.imageProcessing.exposure = 1.15; fx.imageProcessing.contrast = 1.12;
+    fx.imageProcessing.exposure = PLAYA ? 1.02 : 1.15; fx.imageProcessing.contrast = PLAYA ? 1.08 : 1.12;
+    if (PLAYA) { fx.bloomThreshold = .82; fx.bloomWeight = .22; fx.imageProcessing.vignetteWeight = .8; fx.imageProcessing.vignetteColor = new B.Color4(.1, .25, .45, 0); }
     fx.imageProcessing.vignetteEnabled = true; fx.imageProcessing.vignetteWeight = 1.8; fx.imageProcessing.vignetteColor = new B.Color4(.05, 0, .1, 0);
   } catch (e) { fx = null; }
 
@@ -438,7 +558,18 @@ export function crearBuck({ Q }) {
   }
 
   /* ---------- tomas de cámara ---------- */
-  const TOMAS = {
+  const TOMAS = PLAYA ? {
+    sala:      { pos: [0, 2.9, 14.5], mira: [0, 2.2, -6], mov: [2.2, .4, -1.5], dur: [7, 11] },
+    buck:      { pos: [.8, 2.1, -3.4], mira: [0, 1.9, -5.4], mov: [-1.4, .15, .2], dur: [5, 8] },
+    platos:    { pos: [.5, 2.5, -3.7], mira: [0, 1.45, -4.6], mov: [-.9, -.1, 0], dur: [4, 7] },
+    espalda:   { pos: [0, 4.3, -8.6], mira: [0, .8, 12], mov: [1.2, .2, 0], dur: [5, 8] },
+    lado:      { pos: [9, 2.4, 1.5], mira: [0, 1.8, -5.2], mov: [-1.2, .3, -1.2], dur: [6, 9] },
+    gente:     { pos: [0, 1.4, -3.9], mira: [0, 1.4, 10], mov: [2.4, .1, 0], dur: [4, 7] },
+    orilla:    { pos: [-4.2, 1.0, -9.7], mira: [2.5, 1.6, -5.6], mov: [2.2, .15, .2], dur: [5, 8] },
+    aerea:     { pos: [-6, 13, 20], mira: [0, 0, -5], mov: [12, -2, -4], dur: [7, 10] },
+    choza:     { pos: [7, 1.9, 11], mira: [0, 2, -5.5], mov: [-1.5, .2, -.5], dur: [5, 8] },
+    retrato:   { pos: [0, 2.15, -3.0], mira: [0, 1.65, -5.4], mov: [0, 0, 0], dur: [999, 999], prueba: 1 }
+  } : {
     sala:      { pos: [0, 2.7, 8.2], mira: [0, 1.7, -4.8], mov: [1.6, .3, -.8], dur: [7, 11] },
     buck:      { pos: [.8, 2.1, -3.4], mira: [0, 1.9, -5.4], mov: [-1.4, .15, .2], dur: [5, 8] },
     retrato:   { pos: [0, 2.15, -3.0], mira: [0, 1.65, -5.4], mov: [0, 0, 0], dur: [999, 999], prueba: 1 },
@@ -510,9 +641,9 @@ export function crearBuck({ Q }) {
     const eP = .06 + I * .2 + bass * .3 * (.5 + I) + golpeBeat * (.1 + I * .25) + strobe * .3;
     matLosa.forEach((m, j) => { const c = tono(t * (20 + I * 60) + j * 90 + nBeat * 35, .7 + I * .3); m.emissiveColor.set(eP * (.3 + c.r * 1.1), eP * (.3 + c.g * 1.1), eP * (.3 + c.b * 1.1)); });
     const pal = PALETAS[paleta];
-    pisoLuz.intensity = .3 + bass * (.6 + I * 1.4) + golpeBeat * I; pisoLuz.diffuse.copyFrom(tono(t * 25 + nBeat * 30, .9));
+    pisoLuz.intensity = (PLAYA ? .1 : .3) + bass * (.6 + I * 1.4) * (PLAYA ? .3 : 1) + golpeBeat * I; pisoLuz.diffuse.copyFrom(tono(t * 25 + nBeat * 30, .9));
     cabLuz.intensity = 1.8 + golpeBeat * (.4 + I * .8) + strobe; contra.intensity = .4 + bass * (.4 + I) + golpeBeat * I * .8; contra.diffuse.copyFrom(tono(t * 18 + 200 + nBeat * 20, .85));
-    amb.diffuse.copyFrom(tono(250 + Math.sin(t * .2) * 60 + nBeat * 3, .55, 1)); amb.intensity = .5 + golpeBeat * .15 * I;
+    if (!PLAYA) { amb.diffuse.copyFrom(tono(250 + Math.sin(t * .2) * 60 + nBeat * 3, .55, 1)); amb.intensity = .5 + golpeBeat * .15 * I; } else amb.intensity = 1 + golpeBeat * .06 * I;
     cabLuz.diffuse.copyFrom(B.Color3.Lerp(C('#fff4fa'), tono(t * 20 + 300, .6), .35));
     // focos móviles: tranquila → barrido lento; a tope → saltan a otro punto en cada tiempo
     focos.forEach((f, i) => {
@@ -528,9 +659,9 @@ export function crearBuck({ Q }) {
       f.l.intensity = (.9 + I * 1.3 + golpeBeat * (.4 + I * 1.8) + strobe * 2) * parpadeo;
       const c = conos[i]; c.raiz.rotation.set(-(M.z + .25) * .75, 0, M.x * .75);
       { const cm = c.planos[0].material; cm.emissiveColor.set(.35 + f.l.diffuse.r * .9, .35 + f.l.diffuse.g * .9, .35 + f.l.diffuse.b * .9); }
-      for (const p of c.planos) p.visibility = (.08 + I * .14 + golpeBeat * (.05 + I * .15) + strobe * .2) * (i === 2 ? .55 : 1) * parpadeo;
+      for (const p of c.planos) p.visibility = PLAYA ? 0 : (.08 + I * .14 + golpeBeat * (.05 + I * .15) + strobe * .2) * (i === 2 ? .55 : 1) * parpadeo * (PLAYA ? .45 : 1);
     });
-    clave.intensity = .4 + strobe * .9;
+    clave.intensity = CLAVE0 + strobe * (PLAYA ? .35 : .9);
     // neones, carteles y leds: laten con el beat; a tope hacen persecución de luces
     for (const q of pulsan) {
       const chase = q.neon ? Math.max(0, Math.sin((fase + q.i * .21) * Math.PI * 2)) * I * .6 : 0;
@@ -544,16 +675,17 @@ export function crearBuck({ Q }) {
     for (const g of gente) {
       const ph = fase + g.fase * .04, salto = Math.max(0, Math.sin(ph * Math.PI)) * (.04 + I * I * .3) * g.k;
       const mece = Math.sin((compasF + g.fase) * Math.PI) * (.08 + (1 - I) * .05);
-      g.p.position.y = g.y0 + salto; g.p.rotation.z = mece * .12;
+      g.p.position.y = g.y0 + salto; if (g.x0 != null) g.p.position.x = g.x0 + mece * g.paso * 2; else g.p.rotation.z = mece * .12;
       const sq = 1 - Math.max(0, Math.cos(ph * Math.PI * 2)) * I * .04; g.p.scaling.y = sq;
     }
     { const c = tono(t * 30 + nBeat * 40, .8); for (const n of ['gente1', 'gente2', 'gente3', 'gente4']) { const m = mats[[n, true, 0, 1, 1, false, n === 'gente1'].join('|')]; if (m) m.emissiveColor.set(.08 + c.r * .3, .08 + c.g * .3, .1 + c.b * .3); } }
     // bola disco: gira más rápido con la intensidad
-    bola.rotation.z += dt * (.2 + I * 2.2) * .3; bola.scaling.setAll(1 + golpeBeat * (.02 + I * .06));
+    bola.rotation.z += dt * (.2 + I * 2.2) * (PLAYA ? .05 : .3); bola.scaling.setAll(1 + golpeBeat * (.02 + I * .06));
+    for (const f of animPlaya) f(dt, t, I);
     if (glow) glow.intensity = .3 + I * .3 + bass * .25 + golpeBeat * I * .3 + strobe * .3;
     if (fx) fx.bloomWeight = .2 + I * .12 + bass * .12 + strobe * .25;
-    scene.fogDensity = .03 + (1 - I) * .012 + golpeBeat * I * .008;
-    for (const c of confetis) c.emitRate = 3 + I * I * 70;
+    scene.fogDensity = NIEBLA[0] + (1 - I) * NIEBLA[1] + golpeBeat * I * NIEBLA[1] * .6;
+    for (const c of confetis) c.emitRate = PLAYA ? 4 + I * 30 + golpeBeat * I * 40 : 3 + I * I * 70;
     chispas.emitRate = 6 + I * 25 + golpeBeat * (20 + I * 60);
     // cámara: a tope, tomas cortas que cortan en el tiempo, movimiento más rápido y un golpe en cada bombo
     enToma += dt;
@@ -598,6 +730,9 @@ export function crearBuck({ Q }) {
     get _scene() { return scene; },
     set toma(k) { ponerToma(typeof k === 'string' ? k : Object.keys(TOMAS)[k % 7]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _gesto(g) { gesto = g; gT = 0; gDur = 999; }, get _gesto() { return gesto; },
+    set _apunta(v) { TOMAS.prueba2 = { pos: v[0], mira: v[1], mov: [0, 0, 0], dur: [999, 999], prueba: 1 }; ponerToma('prueba2'); },
+    get _dbg() { return { bola, scene, B, cam }; },
+    get _sol() { const b = bola; return { act: scene.getActiveMeshes().data.includes(b), pos: b.absolutePosition.asArray().map(v => +v.toFixed(1)), vis: b.isVisible, en: b.isEnabled(), mat: b.material && b.material.name, alfa: b.material && b.material.alphaMode, op: !!(b.material && b.material.opacityTexture), listo: b.material && b.material.isReady(b) }; },
     get _buck() { if (!buck) return null; buck.m.refreshBoundingInfo(true); const P = buck.m.getVerticesData(B.VertexBuffer.PositionKind); const extra = { v: [...P.slice(0, 6)].map(v => +v.toFixed(3)), esc: buck.m.scaling.asArray(), abs: buck.m.absolutePosition.asArray(), vis: buck.m.isVisible, en: buck.m.isEnabled(), mat: buck.m.material && buck.m.material.getClassName(), alpha: buck.m.material && buck.m.material.alpha, act: scene.getActiveMeshes().data.includes(buck.m) }; const bi = buck.m.getBoundingInfo().boundingBox; return { min: bi.minimumWorld.asArray().map(v => +v.toFixed(2)), max: bi.maximumWorld.asArray().map(v => +v.toFixed(2)), nodo: buck.nodo.position.asArray(), rot: buck.nodo.rotation.y, huesos: buck.skel.bones.length, mano: buck.Ls[0].mano.getAbsolutePosition(buck.m).asArray().map(v => +v.toFixed(2)), cab: buck.cabeza.getAbsolutePosition(buck.m).asArray().map(v => +v.toFixed(2)), ...extra }; },
     set _rojo(v) { if (buckMat) { buckMat.disableLighting = !!v; buckMat.emissiveColor = v ? new B.Color3(1, 0, 0) : new B.Color3(.22, .2, .3); buckMat.emissiveTexture = v ? null : buckMat.diffuseTexture; } },
     get _mat() { const m = buck.m; return { w: [...m.getWorldMatrix().m].map(v => +v.toFixed(3)), rq: m.rotationQuaternion && m.rotationQuaternion.asArray(), pos: m.position.asArray(), frozen: m.isWorldMatrixFrozen, nodoW: [...buck.nodo.getWorldMatrix().m].map(v => +v.toFixed(3)), bake: m.getVerticesData(B.VertexBuffer.PositionKind).slice(0, 3) }; },
@@ -608,7 +743,7 @@ export function crearBuck({ Q }) {
     set _sinHuesos(v) { if (buck) buck.m.skeleton = v ? null : buck.skel; },
     _drop() { ultimoDrop = -99; lenta = 0; },
     get _inten() { return [+inten.toFixed(2), +energia.toFixed(2), +lenta.toFixed(2), +pico.toFixed(2)]; }, set _inten(v) { inten = v; },
-    get mundo() { return 'DJ Club'; }, get mundoClave() { return 'buck'; }, get clima() { return 'despejado'; },
+    get mundo() { return PLAYA ? 'Playa' : 'DJ Club'; }, get mundoClave() { return PLAYA ? 'buckplaya' : 'buck'; }, get clima() { return 'despejado'; },
     setColores() {}, irMapa() {}, onTrack() {},
     _info() { return { motor: 'Babylon.js ' + B.Engine.Version + ' (nativo)', fps: Math.round(engine.getFps()), mallas: scene.getActiveMeshes().length, escala: escalaHW, buck: !!buck, gesto }; },
     update, dibujar,
