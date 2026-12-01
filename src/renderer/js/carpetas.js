@@ -64,6 +64,7 @@ const Carpetas = window.Carpetas = (() => {
     if (!ruta.length || !XP) return;
     const todo = await XP.files.expand([ruta[ruta.length - 1].path]);
     if (!todo.length) return toast('No encontré canciones en esta carpeta');
+    if (ponerYa) Player.setAmbito(ruta[ruta.length - 1].path, ruta[ruta.length - 1].name);
     Player.add(todo, ponerYa);
   }
 
@@ -109,6 +110,7 @@ const Carpetas = window.Carpetas = (() => {
       if (li.dataset.song != null) {
         // la canción tocada suena ya, y el resto de la carpeta queda en la lista después de ella
         const i = +li.dataset.song, s = actual.audio;
+        if (ruta.length) Player.setAmbito(ruta[ruta.length - 1].path, ruta[ruta.length - 1].name);   /* tocar una canción de la carpeta: sigue sólo con esa carpeta */
         Player.add([s[i].path, ...s.slice(i + 1).map(f => f.path), ...s.slice(0, i).map(f => f.path)], true);
         $('dList').querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); li.classList.add('cur');
         return;

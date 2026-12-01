@@ -278,28 +278,28 @@ export function crearBuck({ Q, mapa = 'club' }) {
      ciudad de cristal a lo lejos, palmeras que se mecen, choza COCO,
      sombrillas, salvavidas, tablas… y la gente bailando cada quien por su lado
   ===================================================================== */
-  const animPlaya = [];   // cosas que se mueven con la música (se llaman en cada cuadro)
+  const animPlaya = [], disparar = {};   // cosas que se mueven con la música (se llaman en cada cuadro)
   if (PLAYA) {
     scene.clearColor = new B.Color4(.55, .8, 1, 1);
     scene.fogColor = new B.Color3(.78, .9, 1);
     const P = n => 'playa/' + n;
     const sinNiebla = m => { m.fogEnabled = false; return m; };
     // --- cielo: cilindro enorme por dentro con el panorama (espejado para que no se note la unión) ---
-    { const t = new B.Texture(TX(P('cielo_b2')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t.wrapU = B.Texture.MIRROR_ADDRESSMODE; t.uScale = 6;
+    { const t = new B.Texture(TX(P('cielo_pano')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t.wrapU = B.Texture.WRAP_ADDRESSMODE; t.wrapV = B.Texture.CLAMP_ADDRESSMODE; t.uScale = 5;   /* panorama continuo: sin líneas */
       const m = new B.StandardMaterial('cielo', scene); m.emissiveTexture = t; m.disableLighting = true; m.backFaceCulling = false; m.fogEnabled = false;
-      const c = B.MeshBuilder.CreateCylinder('cielo', { diameter: 520, height: 150, tessellation: 48, cap: B.Mesh.NO_CAP, sideOrientation: B.Mesh.BACKSIDE }, scene);
-      c.position.y = 58; c.material = m; c.isPickable = false; c.infiniteDistance = false; estaticas.push(c);
-      const tapa = B.MeshBuilder.CreateDisc('cieloArriba', { radius: 262, tessellation: 48, sideOrientation: B.Mesh.DOUBLESIDE }, scene); tapa.rotation.x = Math.PI / 2; tapa.position.y = 133;
-      const mt = new B.StandardMaterial('cieloArriba', scene); mt.emissiveColor = C('#2f7fe8'); mt.disableLighting = true; mt.fogEnabled = false; tapa.material = mt; estaticas.push(tapa); }
+      const c = B.MeshBuilder.CreateCylinder('cielo', { diameter: 520, height: 170, tessellation: 64, cap: B.Mesh.NO_CAP, sideOrientation: B.Mesh.BACKSIDE }, scene);
+      c.position.y = 66; c.material = m; c.isPickable = false; c.infiniteDistance = false; estaticas.push(c);
+      const tapa = B.MeshBuilder.CreateDisc('cieloArriba', { radius: 262, tessellation: 48, sideOrientation: B.Mesh.DOUBLESIDE }, scene); tapa.rotation.x = Math.PI / 2; tapa.position.y = 151;
+      const mt = new B.StandardMaterial('cieloArriba', scene); mt.emissiveColor = C('#024bd2'); mt.disableLighting = true; mt.fogEnabled = false; tapa.material = mt; estaticas.push(tapa); }
     // --- mar: dos capas de agua que corren en sentidos distintos + destellos ---
-    const matMar = (() => { const m = new B.StandardMaterial('mar', scene); const t = tx(P('agua_d2'), false, 60, 30); t.wrapU = t.wrapV = B.Texture.MIRROR_ADDRESSMODE; m.diffuseTexture = t;
-      const t2 = new B.Texture(TX(P('agua_c1')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t2.uScale = 40; t2.vScale = 20; t2.wrapU = t2.wrapV = B.Texture.MIRROR_ADDRESSMODE; m.emissiveTexture = t2; m.emissiveColor = C('#5fb8e8');
+    const matMar = (() => { const m = new B.StandardMaterial('mar', scene); const t = tx(P('agua_d2'), false, 60, 30); t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE; m.diffuseTexture = t;
+      const t2 = new B.Texture(TX(P('agua_c1')), scene, false, true, B.Texture.LINEAR_LINEAR_MIPLINEAR); t2.uScale = 40; t2.vScale = 20; t2.wrapU = t2.wrapV = B.Texture.WRAP_ADDRESSMODE; m.emissiveTexture = t2; m.emissiveColor = C('#5fb8e8');
       m.specularColor = C('#ffffff'); m.specularPower = 96; m.maxSimultaneousLights = NL; return m; })();
     const mar = B.MeshBuilder.CreateGround('mar', { width: 520, height: 260 }, scene); mar.position.set(0, -.05, -11 - 130); mar.material = matMar; mar.receiveShadows = false; estaticas.push(mar);
     animPlaya.push((dt, t, I) => { const a = matMar.diffuseTexture, b = matMar.emissiveTexture; a.uOffset += dt * .004; a.vOffset += dt * (.006 + I * .01); b.uOffset -= dt * .006; b.vOffset += dt * (.003 + I * .006); matMar.emissiveColor.set(.3 + I * .15 + golpeBeat * .15, .62 + I * .12, .85); });
     // --- arena ---
-    const arena = B.MeshBuilder.CreateGround('arena', { width: 140, height: 70 }, scene); arena.position.set(0, 0, -9 + 35);
-    arena.material = mat(P('arena_d'), { ru: 46, rv: 23, spec: .05 }); arena.material.diffuseTexture.wrapU = arena.material.diffuseTexture.wrapV = B.Texture.MIRROR_ADDRESSMODE; arena.receiveShadows = true; estaticas.push(arena);
+    const arena = B.MeshBuilder.CreateGround('arena', { width: 300, height: 28.5 }, scene); arena.position.set(0, 0, -9 + 14.25);
+    arena.material = mat(P('arena_d'), { ru: 98, rv: 9.3, spec: .05 }); arena.material.diffuseTexture.wrapU = arena.material.diffuseTexture.wrapV = B.Texture.WRAP_ADDRESSMODE; arena.receiveShadows = true; estaticas.push(arena);
     // --- la orilla: los 8 cuadros de tu GIF, a lo largo de toda la playa ---
     const orillaT = [...Array(8)].map((_, k) => { const t = new B.Texture(TX(P('orilla' + k)), scene, false, true, B.Texture.NEAREST_NEAREST_MIPLINEAR); t.hasAlpha = true; t.uScale = 24; t.vScale = -1; t.wrapU = B.Texture.MIRROR_ADDRESSMODE; return t; });   /* el agua hacia el mar, la arena hacia la playa */
     const matOrilla = new B.StandardMaterial('orilla', scene); matOrilla.diffuseTexture = orillaT[0]; matOrilla.useAlphaFromDiffuseTexture = true; matOrilla.emissiveColor = C('#3a4a55'); matOrilla.specularColor = C('#6a7a88'); matOrilla.specularPower = 48; matOrilla.maxSimultaneousLights = NL;
@@ -321,13 +321,15 @@ export function crearBuck({ Q, mapa = 'club' }) {
     // --- la ciudad de cristal a lo lejos (de los dos lados de la bahía y detrás de la gente) ---
     const EDIF = ['edif_c1', 'edif_c2', 'edif_c3', 'edif_c4', 'edif_c5', 'edif_c6', 'edif_d1', 'edif_d2', 'edif_d3', 'edif_d4', 'edif_d5', 'edif_d6', 'edif_d7', 'domo', 'ciudad_b', 'cartel_future'];
     let k = 0;
-    for (const [x0, x1, z0, z1, ang] of [[-120, -45, -70, -20, Math.PI * .62], [45, 120, -70, -20, -Math.PI * .62]]) {
-      for (let i = 0; i < 9; i++) { const n = EDIF[k++ % EDIF.length], x = x0 + (x1 - x0) * (i + .5) / 9 + rnd(-3, 3), z = rnd(z0, z1); poner(n, rnd(18, 34), x, z, { ry: ang + rnd(-.2, .2), lejos: true, sombra: false }); }
+    /* los de la bahía (en el agua): giran siempre hacia la cámara para que no se vean planos */
+    for (const [x0, x1, z0, z1] of [[-150, -62, -95, -35], [62, 150, -95, -35]]) {
+      for (let i = 0; i < 8; i++) { const n = EDIF[k++ % EDIF.length], x = x0 + (x1 - x0) * (i + .5) / 8 + rnd(-3, 3), z = rnd(z0, z1); poner(n, rnd(24, 40), x, z, { mira: true, lejos: true, sombra: false }); }
     }
-    for (let i = 0; i < 12; i++) { const n = EDIF[(k++) % EDIF.length]; poner(n, rnd(20, 40), -90 + i * 16 + rnd(-4, 4), 70 + rnd(0, 25), { ry: 0, lejos: true, sombra: false }); }
+    /* la ciudad detrás de la playa: más lejos y bien plantada en su suelo */
+    for (let fila = 0; fila < 2; fila++) for (let i = 0; i < 13; i++) { const n = EDIF[(k++) % EDIF.length]; poner(n, rnd(28, 52) + fila * 10, -132 + i * 22 + rnd(-5, 5) + fila * 11, 105 + fila * 38 + rnd(0, 14), { mira: true, lejos: true, sombra: false }); }
     // --- nubes que avanzan despacio ---
     const nubes = [];
-    for (let i = 0; i < 14; i++) poner('nube' + (1 + i % 8), rnd(10, 22), rnd(-160, 160), rnd(-200, -90), { y: rnd(45, 85), mira: true, lejos: true, sombra: false, alListo: p => { p.material.fogEnabled = false; nubes.push(p); } });
+    for (let i = 0; i < 14; i++) poner('nube' + (1 + i % 4), rnd(10, 22), rnd(-160, 160), rnd(-200, -90), { y: rnd(45, 85), mira: true, lejos: true, sombra: false, alListo: p => { p.material.fogEnabled = false; nubes.push(p); } });
     animPlaya.push((dt, t, I) => { for (const n of nubes) { n.position.x += dt * (1.2 + I * .8); if (n.position.x > 180) n.position.x = -180; } });
     // --- palmeras (dos planos cruzados para que tengan volumen) que se mecen con la música ---
     const palmas = [];
@@ -363,6 +365,114 @@ export function crearBuck({ Q, mapa = 'club' }) {
     poner('pelota', .55, 0, 4, { mira: true, alListo: p => { const pel = { p, x: 0, z: 4, vx: .9, vz: .6 };
       animPlaya.push((dt, t, I) => { pel.x += pel.vx * dt; pel.z += pel.vz * dt; if (Math.abs(pel.x) > 7) pel.vx *= -1; if (pel.z < -1 || pel.z > 11) pel.vz *= -1;
         const alt = Math.abs(Math.sin(compasF * Math.PI)) * (.8 + I * 1.6); p.position.set(pel.x, .27 + alt, pel.z); }); } });
+
+    /* ===== detrás de la playa: paseo, carretera con autos, estacionamiento y el suelo de la ciudad =====
+       (no venían texturas para esto: se dibujan aquí mismo, limpias y en el mismo estilo Aero) */
+    const lienzo = (nombre, w, h, pinta, ru = 1, rv = 1) => { const t = new B.DynamicTexture(nombre, { width: w, height: h }, scene, true); pinta(t.getContext(), w, h); t.update(); t.wrapU = t.wrapV = B.Texture.WRAP_ADDRESSMODE; t.uScale = ru; t.vScale = rv; t.anisotropicFilteringLevel = 8; return t; };
+    const ruido = (c, w, h, base, var_, n) => { c.fillStyle = base; c.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = (Math.random() - .5) * var_; c.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${Math.abs(v)})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); } };
+    const piso = (nombre, w, d, x, z, tex, spec = .05, alto = .01) => { const g = B.MeshBuilder.CreateGround(nombre, { width: w, height: d }, scene); g.position.set(x, alto, z); const m = new B.StandardMaterial(nombre, scene); m.diffuseTexture = tex; m.specularColor = new B.Color3(spec, spec, spec); m.maxSimultaneousLights = NL; g.material = m; g.receiveShadows = true; g.isPickable = false; estaticas.push(g); return g; };
+    const ROAD_Z = 26;
+    // pasto de la ciudad (verde Aero)
+    piso('pasto', 420, 270, 0, 32.5 + 135, lienzo('pasto', 256, 256, (c, w, h) => { ruido(c, w, h, '#5fbf3a', .35, 9000); for (let i = 0; i < 2500; i++) { c.fillStyle = Math.random() < .5 ? '#7bd84a' : '#3f9a2a'; c.fillRect(Math.random() * w, Math.random() * h, 1, 3); } }, 140, 90));
+    // paseo blanco junto a la arena y la banqueta del otro lado
+    const banqueta = lienzo('banqueta', 256, 64, (c, w, h) => { ruido(c, w, h, '#eef4f8', .12, 2000); }, 60, 1);
+    piso('paseo', 300, 2, 0, 20.5, banqueta, .2, .03); piso('banqueta2', 300, 2, 0, 31.5, banqueta, .2, .03);
+    // la carretera: asfalto, orillas blancas y línea central amarilla punteada
+    piso('carretera', 300, 9, 0, ROAD_Z, lienzo('asfalto', 512, 256, (c, w, h) => {
+      ruido(c, w, h, '#3d4248', .25, 12000);
+      c.fillStyle = '#f4f4f4'; c.fillRect(0, h * .05, w, h * .025); c.fillRect(0, h * .925, w, h * .025);
+      c.fillStyle = '#ffcc22'; c.fillRect(0, h * .49, w * .55, h * .025);
+    }, 37, 1), .15, .025);
+    // estacionamiento con sus cajones
+    const EST = { x: 27, z: 41, w: 26, d: 15 };
+    piso('estacionamiento', EST.w, EST.d, EST.x, EST.z, lienzo('cajones', 512, 300, (c, w, h) => {
+      ruido(c, w, h, '#454a51', .22, 9000); c.fillStyle = '#ffffff';
+      for (let i = 0; i <= 10; i++) { const x = i * w / 10; c.fillRect(x - 2, 0, 4, h * .36); c.fillRect(x - 2, h * .64, 4, h * .36); }
+      c.fillRect(0, h * .355, w, 4); c.fillRect(0, h * .64, w, 4);
+    }), .1, .04);
+    // --- autos: el modelo de la Ruta, con material del día (los PBR sin entorno se ven negros) ---
+    const autos = [];
+    cargarLoaders().then(() => B.SceneLoader.LoadAssetContainerAsync('modelos/ruta/', 'mazda2.glb', scene)).then(cont => {
+      if (!vivo) return;
+      const pbr = cont.materials.find(m => m.albedoTexture), texAuto = pbr && pbr.albedoTexture;
+      if (texAuto) { cont.textures.splice(cont.textures.indexOf(texAuto), 1); scene.addTexture(texAuto); }   /* la textura del auto pasa a la escena (se comparte entre todos) */
+      const TINTES = ['#e8f4ff', '#3a9cff', '#ff4a4a', '#ffd23a', '#2fd8ff', '#7cff6a', '#ffffff', '#ff7ad0'];
+      const nuevo = (x, z, ang, tinte) => {
+        const inst = cont.instantiateModelsToScene(n => n, false, { doNotInstantiate: true });   /* copias reales: una «instancia» ignora su propio material */
+        const raiz = new B.TransformNode('auto', scene), giro = new B.TransformNode('autoGiro', scene); giro.parent = raiz; giro.rotation.y = -Math.PI / 2;
+        for (const r of inst.rootNodes) r.parent = giro;
+        const sm = new B.StandardMaterial('autoDia', scene); sm.diffuseTexture = texAuto; sm.diffuseColor = new B.Color3(1.4, 1.4, 1.4); sm.specularColor = new B.Color3(.7, .7, .75); sm.specularPower = 64; sm.emissiveColor = C(tinte).scale(.34); sm.useEmissiveAsIllumination = true;   /* el modelo es negro: el color de cada auto se le suma como tono */ sm.maxSimultaneousLights = NL; sm.backFaceCulling = false;
+        for (const mm of raiz.getChildMeshes()) { mm.isPickable = false; sombra(mm); mm.material = sm; mm.useVertexColors = false; }
+        // a tamaño real: el modelo viene chiquito (≈1.9 m); un auto mide ≈4.3 m
+        const bb = raiz.getHierarchyBoundingVectors(true), largo = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+        if (largo > .1) raiz.scaling.setAll(4.3 / largo);
+        raiz.position.set(x, 0, z); raiz.rotation.y = ang;
+        const bb2 = raiz.getHierarchyBoundingVectors(true); raiz.position.y -= bb2.min.y - .02;   // ruedas en el piso
+        return raiz;
+      };
+      // circulando: dos carriles en sentidos contrarios
+      for (let i = 0; i < 6; i++) { const ida = i % 2 === 0, z = ROAD_Z + (ida ? -2.2 : 2.2); const a = nuevo(rnd(-120, 120), z, ida ? Math.PI / 2 : -Math.PI / 2, TINTES[i % TINTES.length]); autos.push({ a, v: (ida ? 1 : -1) * rnd(11, 17) }); }
+      // estacionados
+      for (let i = 0; i < 9; i++) { const fila = i % 2, col = (i * 3 + fila) % 10; if (Math.random() < .15) continue;
+        nuevo(EST.x - EST.w / 2 + (col + .5) * EST.w / 10, EST.z + (fila ? 4.6 : -4.6), fila ? Math.PI : 0, TINTES[(i + 3) % TINTES.length]); }
+    }).catch(e => console.warn('autos', e));
+    animPlaya.push((dt, t, I) => { for (const c of autos) { c.a.position.x += c.v * dt; if (c.a.position.x > 150) c.a.position.x = -150; else if (c.a.position.x < -150) c.a.position.x = 150; } });
+
+    /* ===== la ballena (low poly): de vez en cuando salta al fondo y levanta agua ===== */
+    const ballena = new B.TransformNode('ballena', scene); ballena.scaling.setAll(1.35);
+    { const lomo = new B.StandardMaterial('ballenaLomo', scene); lomo.diffuseColor = C('#2e4d70'); lomo.specularColor = new B.Color3(.4, .45, .5); lomo.specularPower = 32; lomo.emissiveColor = C('#0f1c2c');
+      const panza = new B.StandardMaterial('ballenaPanza', scene); panza.diffuseColor = C('#dbe6ee'); panza.specularColor = new B.Color3(.3, .3, .3); panza.emissiveColor = C('#2a3540');
+      const pieza = (m, mat_) => { m.material = mat_; m.parent = ballena; m.isPickable = false; m.convertToFlatShadedMesh(); return m; };
+      const cuerpo = pieza(B.MeshBuilder.CreateSphere('bCuerpo', { segments: 5, diameter: 1 }, scene), lomo); cuerpo.scaling.set(3.2, 2.8, 13);
+      const vientre = pieza(B.MeshBuilder.CreateSphere('bPanza', { segments: 4, diameter: 1 }, scene), panza); vientre.scaling.set(2.6, 1.6, 11); vientre.position.set(0, -.75, .6);
+      const cola = pieza(B.MeshBuilder.CreateCylinder('bCola', { diameterTop: .5, diameterBottom: 1.8, height: 4.5, tessellation: 6 }, scene), lomo); cola.rotation.x = Math.PI / 2; cola.position.z = -7.5;
+      for (const sg of [-1, 1]) {
+        const aleta = pieza(B.MeshBuilder.CreateBox('bAleta', { width: 2.8, height: .25, depth: 1.5 }, scene), lomo); aleta.position.set(sg * 1.9, 0, -9.6); aleta.rotation.y = sg * .5;
+        const pec = pieza(B.MeshBuilder.CreateBox('bPec', { width: 3.2, height: .2, depth: 1 }, scene), panza); pec.position.set(sg * 2.2, -.8, 2.5); pec.rotation.set(0, sg * -.4, sg * -.5);
+      }
+      ballena.getChildMeshes().forEach(m => m.setEnabled(false)); }
+    const splash = []; for (let i = 0; i < 2; i++) poner('salpica', 9, 0, -80, { mira: true, emis: .5, sombra: false, alListo: p => { p.visibility = 0; splash.push({ p, t: -1 }); } });
+    const gotas = new B.ParticleSystem('gotas', 400, scene); gotas.particleTexture = tx(P('gota'), true); gotas.emitter = V(0, 0, -80); gotas.minEmitBox = V(-2, 0, -2); gotas.maxEmitBox = V(2, 0, 2);
+    gotas.color1 = new B.Color4(1, 1, 1, 1); gotas.color2 = new B.Color4(.8, .95, 1, 1); gotas.colorDead = new B.Color4(1, 1, 1, 0); gotas.minSize = .25; gotas.maxSize = .7; gotas.minLifeTime = 1; gotas.maxLifeTime = 2;
+    gotas.direction1 = V(-4, 9, -4); gotas.direction2 = V(4, 16, 4); gotas.gravity = V(0, -12, 0); gotas.minEmitPower = 1; gotas.maxEmitPower = 1.6; gotas.emitRate = 0; gotas.start();
+    const salpicar = (x, z) => { const q = splash.find(o => o.t < 0) || splash[0]; if (q) { q.t = 0; q.p.position.set(x, 4.5, z); } gotas.emitter = V(x, 0, z); gotas.manualEmitCount = 260; };
+    disparar.ballena = () => { proxBallena = 0; }; disparar.autos = () => autos.map(c => [c.a.position.x.toFixed(1), c.a.getChildMeshes().length, (() => { const b = c.a.getHierarchyBoundingVectors(); return b.max.subtract(b.min).asArray().map(v => +v.toFixed(2)); })()]);
+    let ballenaT = -1, proxBallena = 12, bx = 0, bz = -80, bang = 0;
+    animPlaya.push((dt, t, I) => {
+      for (const q of splash) if (q.t >= 0) { q.t += dt / 1.8; q.p.visibility = q.t < .2 ? q.t / .2 : Math.max(0, 1 - (q.t - .2) / .8); q.p.scaling.set(.5 + q.t * .9, .4 + Math.sin(Math.min(1, q.t) * Math.PI) * 1, 1); if (q.t >= 1) { q.t = -1; q.p.visibility = 0; } }
+      if (ballenaT < 0) { proxBallena -= dt; if (proxBallena <= 0) { ballenaT = 0; bx = rnd(-30, 30); bz = rnd(-75, -52); bang = (Math.random() < .5 ? 1 : -1) * Math.PI / 2 + rnd(-.3, .3); ballena.getChildMeshes().forEach(m => m.setEnabled(true)); salpicar(bx, bz); } return; }
+      ballenaT += dt / 3.4; const u = ballenaT;
+      const adelante = (u - .5) * 16, y = -9 + Math.sin(Math.min(1, u) * Math.PI) * 19;
+      ballena.position.set(bx + Math.sin(bang) * adelante, y, bz + Math.cos(bang) * adelante);
+      ballena.rotation.set(-1.15 + u * 2.1, bang, Math.sin(u * Math.PI) * .6);
+      if (u > .86 && u - dt / 3.4 <= .86) salpicar(ballena.position.x, ballena.position.z);
+      if (u >= 1) { ballenaT = -1; proxBallena = rnd(22, 48); ballena.getChildMeshes().forEach(m => m.setEnabled(false)); }
+    });
+
+    /* ===== avioneta (low poly) que cruza de vez en cuando jalando la manta «Tropical Paradise» ===== */
+    const avion = new B.TransformNode('avioneta', scene); avion.scaling.setAll(1.4);
+    { const blanco = new B.StandardMaterial('avBlanco', scene); blanco.diffuseColor = C('#f6fbff'); blanco.specularColor = C('#ffffff'); blanco.specularPower = 64; blanco.emissiveColor = C('#2a3a48');
+      const azul = new B.StandardMaterial('avAzul', scene); azul.diffuseColor = C('#2a8ad8'); azul.specularColor = C('#9fd6ff'); azul.emissiveColor = C('#0c2a48');
+      const pieza = (m, mat_) => { m.material = mat_; m.parent = avion; m.isPickable = false; m.convertToFlatShadedMesh(); return m; };
+      const fus = pieza(B.MeshBuilder.CreateCylinder('avFus', { diameterTop: .5, diameterBottom: 1.1, height: 6.5, tessellation: 8 }, scene), blanco); fus.rotation.z = Math.PI / 2;
+      const nariz = pieza(B.MeshBuilder.CreateCylinder('avNariz', { diameterTop: 0, diameterBottom: 1.1, height: 1.2, tessellation: 8 }, scene), azul); nariz.rotation.z = -Math.PI / 2; nariz.position.x = 3.8;
+      pieza(B.MeshBuilder.CreateBox('avAla', { width: 1.6, height: .14, depth: 10 }, scene), azul).position.set(.6, .35, 0);
+      pieza(B.MeshBuilder.CreateBox('avCola', { width: 1, height: .1, depth: 3.4 }, scene), azul).position.set(-3, .2, 0);
+      const der = pieza(B.MeshBuilder.CreateBox('avDeriva', { width: 1.2, height: 1.5, depth: .12 }, scene), azul); der.position.set(-3, .9, 0);
+      avion.helice = B.MeshBuilder.CreateBox('avHelice', { width: .08, height: 2.2, depth: .18 }, scene); avion.helice.parent = avion; avion.helice.position.x = 4.45; avion.helice.material = blanco;
+      const cuerda = B.MeshBuilder.CreateBox('avCuerda', { width: 9, height: .04, depth: .04 }, scene); cuerda.parent = avion; cuerda.position.x = -7.8; cuerda.material = blanco;
+      const manta = B.MeshBuilder.CreatePlane('avManta', { width: 14, height: 3.6, sideOrientation: B.Mesh.DOUBLESIDE }, scene); manta.parent = avion; manta.position.set(-19.5, 0, 0);
+      const mm = new B.StandardMaterial('avManta', scene); const tm = tx(P('logo_tropical'), true); mm.diffuseTexture = tm; mm.emissiveTexture = tm; mm.emissiveColor = new B.Color3(.6, .6, .6); mm.useAlphaFromDiffuseTexture = true; mm.backFaceCulling = false; manta.material = mm; avion.manta = manta;
+      avion.getChildMeshes().forEach(m => m.setEnabled(false)); }
+    disparar.avion = () => { proxAvion = 0; }; disparar.avionMedio = () => { if (avionT < 0) { proxAvion = 0; } setTimeout(() => { avionT = .45; }, 50); };
+    let avionT = -1, proxAvion = 25, avY = 45, avZ = -40, avDir = 1;
+    animPlaya.push((dt, t, I) => {
+      if (avionT < 0) { proxAvion -= dt; if (proxAvion <= 0) { avionT = 0; avY = rnd(22, 32); avZ = rnd(-34, -14); avDir = Math.random() < .5 ? 1 : -1; avion.getChildMeshes().forEach(m => m.setEnabled(true)); } return; }
+      avionT += dt / 26; const x = (avionT * 2 - 1) * 260 * avDir;
+      avion.position.set(x, avY + Math.sin(t * .7) * 1.2, avZ); avion.rotation.set(Math.sin(t * .9) * .06, avDir > 0 ? 0 : Math.PI, 0);
+      avion.helice.rotation.x += dt * 60; avion.manta.rotation.x = Math.sin(t * 6) * .12;
+      if (avionT >= 1) { avionT = -1; proxAvion = rnd(40, 80); avion.getChildMeshes().forEach(m => m.setEnabled(false)); }
+    });
   }
 
   /* ---------- partículas: confeti y chispas ---------- */
@@ -568,6 +678,8 @@ export function crearBuck({ Q, mapa = 'club' }) {
     orilla:    { pos: [-4.2, 1.0, -9.7], mira: [2.5, 1.6, -5.6], mov: [2.2, .15, .2], dur: [5, 8] },
     aerea:     { pos: [-6, 13, 20], mira: [0, 0, -5], mov: [12, -2, -4], dur: [7, 10] },
     choza:     { pos: [7, 1.9, 11], mira: [0, 2, -5.5], mov: [-1.5, .2, -.5], dur: [5, 8] },
+    carretera: { pos: [-3, 3.4, 18.6], mira: [14, .8, 38], mov: [9, .3, 0], dur: [5, 8] },
+    mar:       { pos: [0, 2.6, -6.8], mira: [0, 6, -90], mov: [-3, .3, 0], dur: [6, 9] },
     retrato:   { pos: [0, 2.15, -3.0], mira: [0, 1.65, -5.4], mov: [0, 0, 0], dur: [999, 999], prueba: 1 }
   } : {
     sala:      { pos: [0, 2.7, 8.2], mira: [0, 1.7, -4.8], mov: [1.6, .3, -.8], dur: [7, 11] },
@@ -733,6 +845,7 @@ export function crearBuck({ Q, mapa = 'club' }) {
     set toma(k) { ponerToma(typeof k === 'string' ? k : Object.keys(TOMAS)[k % 7]); }, get toma() { return toma + ':' + enToma.toFixed(1); }, set _enToma(v) { enToma = v; },
     set _gesto(g) { gesto = g; gT = 0; gDur = 999; }, get _gesto() { return gesto; },
     set _apunta(v) { TOMAS.prueba2 = { pos: v[0], mira: v[1], mov: [0, 0, 0], dur: [999, 999], prueba: 1 }; ponerToma('prueba2'); },
+    _disparar(k) { return disparar[k] ? disparar[k]() : null; },
     get _dbg() { return { bola, scene, B, cam }; },
     get _sol() { const b = bola; return { act: scene.getActiveMeshes().data.includes(b), pos: b.absolutePosition.asArray().map(v => +v.toFixed(1)), vis: b.isVisible, en: b.isEnabled(), mat: b.material && b.material.name, alfa: b.material && b.material.alphaMode, op: !!(b.material && b.material.opacityTexture), listo: b.material && b.material.isReady(b) }; },
     get _buck() { if (!buck) return null; buck.m.refreshBoundingInfo(true); const P = buck.m.getVerticesData(B.VertexBuffer.PositionKind); const extra = { v: [...P.slice(0, 6)].map(v => +v.toFixed(3)), esc: buck.m.scaling.asArray(), abs: buck.m.absolutePosition.asArray(), vis: buck.m.isVisible, en: buck.m.isEnabled(), mat: buck.m.material && buck.m.material.getClassName(), alpha: buck.m.material && buck.m.material.alpha, act: scene.getActiveMeshes().data.includes(buck.m) }; const bi = buck.m.getBoundingInfo().boundingBox; return { min: bi.minimumWorld.asArray().map(v => +v.toFixed(2)), max: bi.maximumWorld.asArray().map(v => +v.toFixed(2)), nodo: buck.nodo.position.asArray(), rot: buck.nodo.rotation.y, huesos: buck.skel.bones.length, mano: buck.Ls[0].mano.getAbsolutePosition(buck.m).asArray().map(v => +v.toFixed(2)), cab: buck.cabeza.getAbsolutePosition(buck.m).asArray().map(v => +v.toFixed(2)), ...extra }; },

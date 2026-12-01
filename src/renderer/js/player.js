@@ -104,6 +104,7 @@ const Player = (() => {
     } catch (e) {}
   }
   function playIndex(i) {
+    if (ambito && i >= 0 && !dentro(i)) { ambito = null; toast('Volviste a toda la lista'); }   /* elegiste una canción de fuera: se acaba el ámbito */
     if (!list[i]) return;
     if (typeof DJ !== 'undefined' && DJ.activo) return DJ.cargarIndice(i);
     goLocal();
@@ -114,13 +115,34 @@ const Player = (() => {
     if (source !== 'local') { source = 'local'; Engine.stopLoop(); changed(); }
     if (setting('noMix') && sp.found && sp.status === 'Playing') Spot.cmd('pause');
   }
+  /* ámbito: al reproducir una carpeta, sólo suena (y sólo se mezcla) la música de esa carpeta */
+  let ambito = null;
+  const normRuta = p => String(p || '').replace(/\\/g, '/').toLowerCase();
+  const dentro = i => { if (!ambito) return true; const t = list[i]; return !!t && normRuta(t.path).startsWith(ambito.ruta); };
+  function setAmbito(ruta, nombre) {
+    ambito = ruta ? { ruta: normRuta(ruta).replace(/\/?$/, '/'), nombre: nombre || ruta.split(/[\\/]/).filter(Boolean).pop() } : null;
+    if (ambito) toast(`Sólo se reproducirá la carpeta «${ambito.nombre}»`);
+    changed();
+  }
   function pick(dir, auto) {
     if (!list.length) return -1;
     if (auto && setting('repeat') === 'one') return cur;
+    const validos = ambito ? list.map((_, i) => i).filter(dentro) : null;
+    if (validos && !validos.length) ambito = null;
     if (setting('shuffle') && list.length > 1) {
       if (dir < 0 && history.length) { const h = history.pop(); return h >= 0 && h < list.length ? h : 0; }
+      const pool = ambito ? validos.filter(i => i !== cur) : null;
+      if (pool) return pool.length ? pool[Math.floor(Math.random() * pool.length)] : cur;
       let r; do { r = Math.floor(Math.random() * list.length); } while (r === cur);
       return r;
+    }
+    if (ambito) {   // en orden, pero saltándose lo que no es de la carpeta
+      for (let k = 1; k <= list.length; k++) {
+        let n = cur + dir * k;
+        if (n >= list.length || n < 0) { if (setting('repeat') === 'off' && auto && dir > 0) return -1; n = (n + list.length * 2) % list.length; }
+        if (dentro(n)) return n;
+      }
+      return -1;
     }
     let n = cur + dir;
     if (n >= list.length) n = setting('repeat') === 'off' && auto ? -1 : 0;
@@ -325,7 +347,7 @@ const Player = (() => {
   }
 
   return {
-    restore, add, render, wireList, toggle, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
+    restore, add, render, wireList, toggle, setAmbito, dentro, get ambito() { return ambito; }, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
     setVolume, setMuted, onSpotify, useSpotify, goLocal, now, urlDe: xpmUrl,
     set alTerminar(fn) { alTerminar = fn; }, siguienteAuto: () => next(true),
     get source() { return source; }, get lista() { return list; }, get actual() { return cur; }, get seleccion() { return [...sel]; }, get sp() { return sp; }, get count() { return list.length; },

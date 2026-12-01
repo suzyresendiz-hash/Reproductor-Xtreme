@@ -262,8 +262,9 @@ const DJ = (() => {
     const L = Player.lista, M = decks[master], cur = M.pista ? M.pista.idx : -1, out = [];
     if (!L.length) return out;
     const usados = new Set(historial.slice(-6));
-    for (let k = 1; k <= Math.min(L.length - 1, 8); k++) { const i = (cur + k) % L.length; if (i !== cur && !usados.has(L[i].path) && L[i].exists !== false) out.push(i); }
-    if (!out.length) for (let k = 1; k < L.length; k++) { const i = (cur + k) % L.length; if (i !== cur) { out.push(i); break; } }
+    const ok = i => !Player.dentro || Player.dentro(i);   /* si reproduces una carpeta, la mosca sólo mezcla canciones de esa carpeta */
+    for (let k = 1; k < L.length && out.length < 8; k++) { const i = (cur + k) % L.length; if (i !== cur && ok(i) && !usados.has(L[i].path) && L[i].exists !== false) out.push(i); }
+    if (!out.length) for (let k = 1; k < L.length; k++) { const i = (cur + k) % L.length; if (i !== cur && ok(i)) { out.push(i); break; } }
     return out;
   }
   function analisisLigero() {
