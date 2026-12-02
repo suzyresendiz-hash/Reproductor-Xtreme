@@ -328,6 +328,7 @@ window.Scenes = {
   _toma(i) { if (actual && i != null) actual.toma = i; return actual && actual.toma; },
   _carrera() { return actual && actual._carrera; },
   _irA(u) { actual && actual._irA(u); },
+  _verRally(...a) { actual && actual._ver && actual._ver(...a); },     // revisión: cámara fija en un punto del circuito (Rally 64)
   _fx(k) { actual && actual['_' + k](); },
   _lockPrueba(f, d) { return actual && actual._lockPrueba(f, d); },
   _simular(seg, sem) { return actual && actual._simular(seg, sem); },
