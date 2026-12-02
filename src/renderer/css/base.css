@@ -34,17 +34,10 @@ svg{width:1em;height:1em;fill:currentColor;flex:none}
 #stage.dw-bottom{flex-direction:column}
 #stage.dw-right{flex-direction:row}
 #skin{position:relative;flex:none}
-#drawer{flex:none;position:relative}
-/* pantallas chicas: el cajón se abre encima del tema (la ventana no crece) */
-#stage[data-encima="1"] #drawer{position:absolute;z-index:60;right:calc(var(--stage-pad,10px) + 10px);top:calc(var(--stage-pad,10px) + 10px)}
-#stage.dw-bottom[data-encima="1"] #drawer{top:auto;right:auto;bottom:calc(var(--stage-pad,10px) + 10px);left:calc(var(--stage-pad,10px) + 10px)}
-#stage[data-encima="1"] .dw-frame{max-width:calc(var(--skin-w) - 20px);max-height:calc(var(--skin-h) - 20px);box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.15)}
+#drawer{flex:none}
 .dw-frame{width:var(--dw-w);height:var(--dw-h);display:flex;flex-direction:column;background:var(--dw-bg);border:var(--dw-bd);border-radius:var(--dw-rad);box-shadow:var(--dw-sh);overflow:hidden}
 .dw-head{height:var(--dw-head-h);flex:none;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;background:var(--dw-head-bg);color:var(--dw-head-ink);font-weight:700}
 .dw-title{white-space:nowrap}
-.dw-tabs{display:flex;gap:2px;flex:1;min-width:0;overflow:hidden}
-.dw-tabs button{background:transparent;border:0;color:inherit;opacity:.65;padding:2px 6px;border-radius:3px;font-weight:400;white-space:nowrap}
-.dw-tabs button[aria-current=true]{opacity:1;background:rgba(255,255,255,.18);font-weight:700}
 .dw-x{width:20px;height:18px;display:grid;place-items:center;padding:0;background:transparent;border:0;color:inherit;border-radius:3px;font-size:11px}
 .dw-x:hover{background:rgba(255,255,255,.2)}
 .dw-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:var(--dw-pad);gap:8px}
@@ -247,3 +240,13 @@ canvas[data-vivo]{background:#000}
 #monitor button{font:11px system-ui,sans-serif;color:#dfefff;background:rgba(120,180,255,.15);border:1px solid rgba(120,180,255,.35);border-radius:4px;padding:2px 7px;cursor:pointer}
 #monitor button:hover{background:rgba(120,180,255,.3)}
 #monitor pre{margin:0;padding:7px 9px;white-space:pre-wrap;word-break:break-word}
+
+/* maximizada con tema flexible: el tema llena la pantalla, sin margen alrededor */
+[data-max="1"] #stage.maxflex{padding:0}
+
+/* ventana flotante de Opciones, Biblioteca, Ecualizador...: encima del reproductor, se arrastra de su barra */
+#drawer{position:absolute;z-index:60}
+#drawer .dw-frame{box-shadow:0 14px 44px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.14)}
+#drawer .dw-head{cursor:grab;user-select:none}
+#drawer .dw-head.arrastrando{cursor:grabbing}
+#drawer .dw-head .grow{flex:1}

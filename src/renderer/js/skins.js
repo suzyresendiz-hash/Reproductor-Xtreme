@@ -81,7 +81,7 @@ const DJ_CANAL = i => `
   <label class="dj-fad"><small>VOL</small><input type="range" class="rng" min="0" max="100" value="100" data-djr="vol:${i}" data-def="100"></label>
 </div>`;
 SKINS.dj = {
-  name: 'DJ Xtreme', drawer: 'right', start: 'now',
+  name: 'DJ Xtreme', drawer: 'right', start: 'now', flexible: true, w: 1080, h: 850, minW: 980, minH: 760,
   card: 'linear-gradient(160deg,#0b0d18 0 30%,#2a6cff 30% 36%,#ff9628 36% 42%,#0b0d18 42% 70%,#4affb4 70% 74%,#0b0d18 74%)',
   html: `
 <div class="dj">
@@ -91,10 +91,10 @@ SKINS.dj = {
     <span class="dj-lay" title="Dónde va el visualizador">${[1, 2, 3, 4].map(n => `<button data-dj="lay:${n}" title="${['Normal: abajo, junto a la mosca', 'En los huecos de los platos', 'De fondo, detrás de platos y mezclador', 'Pantalla grande: sólo las pistas, controles y efectos'][n - 1]}">${n}</button>`).join('')}</span>
     <select class="dj-escena" title="Escena 3D del visualizador"></select>
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
-    <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
+    <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 <span class="dj-xl">MODO </span>MOSCA</button>
     <span class="grow" data-grab></span>
     <label class="dj-amp" title="Amplificar la mezcla (hasta 300 %, con limitador para que no se sature)"><small>AMPLI</small><input type="range" class="rng" min="50" max="300" step="5" value="100" data-djr="amp" data-def="100" aria-label="Amplificar"><b data-djt="amp">100%</b><em data-djt="nivel" title="Lo que la mosca está ajustando para que el volumen no brinque"></em><i data-djt="lim" title="El limitador está trabajando">LIM</i></label>
-    <button class="dj-tg" data-dj="preescucha" title="La mosca escucha la siguiente canción en silencio, ya cuadrada, antes de meterla">🎧 PRE-ESCUCHA</button>
+    <button class="dj-tg" data-dj="preescucha" title="La mosca escucha la siguiente canción en silencio, ya cuadrada, antes de meterla">🎧 PRE<span class="dj-xl">-ESCUCHA</span></button>
     <button class="dj-tg" data-dj="nivelar" title="Volumen parejo: iguala las canciones, la que entra se ajusta a la que suena y no hay saltos">NIVELAR</button>
     ${B('min', 'minus', 'dj-cap', 'Minimizar')}${B('mini', 'mini', 'dj-cap', 'Miniatura')}${B('close', 'x', 'dj-cap x', 'Cerrar')}
   </header>

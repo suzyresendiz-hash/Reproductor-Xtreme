@@ -1756,3 +1756,28 @@ button svg{pointer-events:none}
 .dj-plat{box-shadow:0 0 0 2px #000,0 0 0 3px rgba(255,255,255,.2),0 4px 14px rgba(0,0,0,.8)}
 .dj-escena{height:24px;max-width:190px;margin-left:6px;border-radius:5px;border:1px solid #000;background:linear-gradient(180deg,#5a5f67 0,#3a3e45 48%,#1d1f23 50%,#2a2d33 100%);color:#eef3f8;font:600 11px 'Segoe UI',sans-serif;padding:0 4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 .dj-escena option{background:#14161a;color:#eef3f8}
+
+/* =====================================================================
+   DJ Xtreme flexible: crece con la ventana (agarradera o maximizar) y la
+   barra de arriba se compacta sola para que los botones de ventana nunca se salgan
+   ===================================================================== */
+.dj{width:var(--fw,1080px);height:var(--fh,850px)}
+.dj-zoom{height:clamp(74px,calc((var(--fh,850px) - 850px) * .1 + 74px),150px)}
+.dj-top{container-type:inline-size;overflow:hidden}
+.dj-top>*{flex-shrink:0}
+.dj-top .grow{flex:1 1 0;min-width:8px}
+.dj-top .dj-cap{flex:none!important}
+.dj-tg{white-space:nowrap}
+@container (max-width:1260px){
+  .dj-top .dj-xl{display:none}
+  .dj-escena{max-width:140px}
+  .dj-amp input{width:64px}
+}
+@container (max-width:1040px){
+  .dj-escena{max-width:110px}
+  .dj-mbpm{min-width:70px}
+  .dj-amp input{width:52px}
+}
+/* maximizada: sin esquinas ni sombra, pegada a los bordes de la pantalla */
+:root[data-max="1"] .dj{border-radius:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+:root[data-max="1"] .dj-top{border-radius:0}

@@ -176,7 +176,6 @@ function openDrawer(x) {
   enCajon.forEach(n => { const p = $('pn-' + n); if (show.includes(n)) body.append(p); else $('vault').append(p); });
   body.classList.toggle('all', x === 'all');
   dw.querySelector('.dw-title').textContent = x === 'all' ? 'Todo' : PANEL_NAMES[x];
-  dw.querySelector('.dw-tabs').innerHTML = x === 'all' ? '' : enCajon.filter(n => n !== x).map(n => `<button data-act="go:${n}">${PANEL_NAMES[n]}</button>`).join('');
   dw.hidden = false; dw.dataset.p = x;
   markNav(); fitSoon();
 }
@@ -193,31 +192,72 @@ function markNav() {
 /* ======================= Tamaño de la ventana ======================= */
 let fitT = 0, maxInfo = null, area = null, arrastrando = false;
 /* Pantallas chicas: el tema se encoge lo justo para caber en el espacio libre (sin pasar del tamaño que eligió el usuario)
-   y, si el cajón de al lado o de abajo ya no cabe, se abre encima del tema en vez de agrandar la ventana. */
+   (las ventanas de Opciones, Biblioteca... flotan encima del tema). */
 const ajusta = () => !!area && setting('ajustePantalla') !== false;
 const limite = r => Math.min((area.w - 6) / r.width, (area.h - 6) / r.height);
+/* Ventana flotante: Opciones, Biblioteca, Ecualizador... se abren como una ventanita encima del reproductor
+   que se arrastra de su barra de título. Si el tema es más chico que ella, el área crece (transparente, deja pasar los clics). */
 function acomodarCajon() {
-  const st = $('stage'), dw = $('drawer'); let encima = false;
-  st.dataset.encima = '0';
-  if (ajusta() && !dw.hidden) {
-    const r = st.getBoundingClientRect(), zU = setting('zoom'), lim = limite(r);
-    if (lim < zU * .94) {                       // pegado al tema tendría que encogerse bastante
-      const sk = $('skin').getBoundingClientRect(), pad = parseFloat(getComputedStyle(st).paddingLeft) * 2 || 0;
-      encima = limite({ width: sk.width + pad, height: sk.height + pad }) > lim * 1.08;
-      if (encima) { st.style.setProperty('--skin-w', sk.width + 'px'); st.style.setProperty('--skin-h', sk.height + 'px'); }
-    }
-  }
-  st.dataset.encima = encima ? '1' : '0';
+  const st = $('stage'), dw = $('drawer'), fr = dw.querySelector('.dw-frame');
+  st.dataset.encima = '0'; st.style.minWidth = st.style.minHeight = '';
+  if (dw.hidden || !fr) return;
+  const pad = parseFloat(getComputedStyle(st).paddingLeft) || 0;
+  st.style.minWidth = (fr.offsetWidth + pad * 2) + 'px'; st.style.minHeight = (fr.offsetHeight + pad * 2) + 'px';
+  colocarCajon();
+}
+function colocarCajon(x, y) {
+  const st = $('stage'), dw = $('drawer'), fr = dw.querySelector('.dw-frame');
+  if (dw.hidden || !fr) return;
+  const W = st.offsetWidth, H = st.offsetHeight, w = fr.offsetWidth, h = fr.offsetHeight;
+  if (x == null) { const p = setting('dwPos'); if (p) { x = p.x * W - w / 2; y = p.y * H - h / 2; } else { const sk = $('skin'); x = sk.offsetLeft + (sk.offsetWidth - w) / 2; y = sk.offsetTop + (sk.offsetHeight - h) / 2; } }
+  x = clamp(x, 0, Math.max(0, W - w)); y = clamp(y, 0, Math.max(0, H - h));
+  dw.style.left = Math.round(x) + 'px'; dw.style.top = Math.round(y) + 'px';
+  return { x, y, W, H, w, h };
+}
+function iniciarCajonFlotante() {
+  const head = document.querySelector('#drawer .dw-head'); if (!head) return;
+  head.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    e.preventDefault(); e.stopPropagation();
+    const dw = $('drawer'), x0 = dw.offsetLeft, y0 = dw.offsetTop, cx = e.clientX, cy = e.clientY;
+    try { head.setPointerCapture(e.pointerId); } catch (er) {}
+    head.classList.add('arrastrando');
+    const mover = ev => colocarCajon(x0 + (ev.clientX - cx), y0 + (ev.clientY - cy));
+    const fin = () => {
+      head.classList.remove('arrastrando'); head.removeEventListener('pointermove', mover); head.removeEventListener('pointerup', fin); head.removeEventListener('lostpointercapture', fin);
+      const r = colocarCajon(dw.offsetLeft, dw.offsetTop); if (r) setting('dwPos', { x: (r.x + r.w / 2) / r.W, y: (r.y + r.h / 2) / r.H });   // se guarda en proporción: sirve aunque cambie el tamaño
+    };
+    head.addEventListener('pointermove', mover); head.addEventListener('pointerup', fin); head.addEventListener('lostpointercapture', fin);
+  });
+  head.addEventListener('dblclick', e => { e.stopPropagation(); setting('dwPos', null); colocarCajon(); });   // doble clic: al centro
 }
 /* maximizada: el tema se agranda lo más que cabe y queda al centro, con su fondo detrás */
 function layoutMax() {
   const st = $('stage'); st.style.left = st.style.top = '0px';
+  /* temas flexibles (DJ Xtreme, Simple): no se agrandan con zoom, se estiran a toda la pantalla y se reacomodan */
+  const S = SKINS[skinId], raiz = $('skin').firstElementChild;
+  st.style.minWidth = st.style.minHeight = '';
+  if (S && S.flexible && raiz) {
+    st.classList.add('maxflex');
+    const sk = $('skin').getBoundingClientRect(), rs = st.getBoundingClientRect();
+    if (!sk.width || !rs.width) return;
+    const exW = Math.max(0, rs.width - sk.width), exH = Math.max(0, rs.height - sk.height);   // lo que ocupa el cajón de al lado
+    const minW = S.minW || S.w || 640, minH = S.minH || S.h || 440;
+    const z = clamp(Math.min(setting('zoom'), maxInfo.w / (minW + exW), maxInfo.h / (minH + exH)), .5, 2.5);
+    if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
+    const fw = Math.floor(maxInfo.w / z - exW) + 'px', fh = Math.floor(maxInfo.h / z - exH) + 'px';
+    if (raiz.style.getPropertyValue('--fw') !== fw) raiz.style.setProperty('--fw', fw);
+    if (raiz.style.getPropertyValue('--fh') !== fh) raiz.style.setProperty('--fh', fh);
+    colocarCajon(); return;
+  }
+  st.classList.remove('maxflex');
   const r = st.getBoundingClientRect(), sw = r.width, sh = r.height;
   if (!sw || !sh) return;
   const z = Math.min(2.5, Math.max(.5, Math.min(maxInfo.w / sw, maxInfo.h / sh) * .96));
   if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
   st.style.left = Math.max(0, (maxInfo.w / zoom - sw) / 2) + 'px';
   st.style.top = Math.max(0, (maxInfo.h / zoom - sh) / 2) + 'px';
+  colocarCajon();
 }
 function pintarMax() {
   document.querySelectorAll('[data-act="max"]').forEach(b => {
@@ -228,7 +268,7 @@ function pintarMax() {
 function ponerMax(info) {
   maxInfo = info || null;
   root.dataset.max = maxInfo ? '1' : '0';
-  if (!maxInfo) { const st = $('stage'); st.style.left = st.style.top = ''; zoom = setting('zoom'); if (XP) XP.win.zoom(zoom); }
+  if (!maxInfo) { const st = $('stage'); st.style.left = st.style.top = ''; st.classList.remove('maxflex'); zoom = setting('zoom'); if (XP) XP.win.zoom(zoom); }
   pintarMax(); fitSoon();
 }
 /* agarradera de la esquina: arrastrarla estira el tema a la forma que quieras (con Shift, en proporción);
@@ -282,7 +322,7 @@ function arrastreVivo({ rx, ry }) {
   if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
   const f = formaDe(skinId);
   if (!shiftOn) {
-    if (flex) { f.w = Math.round(clamp(arr0.w * rx, 300, 3000)); f.h = Math.round(clamp(arr0.h * ry, 220, 2000)); }
+    if (flex) { const S = SKINS[skinId]; f.w = Math.round(clamp(arr0.w * rx, S.minW || 300, 3000)); f.h = Math.round(clamp(arr0.h * ry, S.minH || 220, 2000)); }
     else f.ex = clamp(arr0.ex * rx * arr0.z / z, .35, 3.5);
     guardarForma(skinId, f);
   }
@@ -730,7 +770,7 @@ function wireDrop() {
   }
   Engine.init();
   Engine.setVolume(setting('vol') / 100); Engine.setMuted(setting('muted'));
-  buildEq(); buildOptions(); iniciarAgarradera(); wireEvents(); wireKeys(); wireDrop(); Player.wireList(); Carpetas.init(); Videos.init();
+  buildEq(); buildOptions(); iniciarAgarradera(); iniciarCajonFlotante(); wireEvents(); wireKeys(); wireDrop(); Player.wireList(); Carpetas.init(); Videos.init();
   applyDesk();
   renderSkin(setting('theme'));
   Player.restore(saved.playlist, saved.resume);

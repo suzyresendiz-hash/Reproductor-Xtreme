@@ -285,6 +285,16 @@ function maximizar(v) {
   actualizarBandeja();
 }
 
+/* Cambió la resolución, la escala o el monitor: la ventana maximizada (o a pantalla completa) vuelve a llenar la pantalla
+   y la normal se regresa adentro si quedó fuera */
+function reacomodarPantalla() {
+  if (!win || win.isDestroyed()) return;
+  const d = screen.getDisplayMatching(win.getBounds());
+  if (maximizado) { const wa = d.workArea; win.setBounds(wa); enviar('max', { w: wa.width, h: wa.height }); }
+  else if (mode === 'full') win.setBounds(d.bounds);
+  else if (!visible(win.getBounds())) { const b = win.getBounds(), wa = d.workArea; win.setBounds({ x: wa.x + Math.max(0, (wa.width - b.width) >> 1), y: wa.y + Math.max(0, (wa.height - b.height) >> 1), width: b.width, height: b.height }); }
+  areaUlt = ''; enviarArea();
+}
 function seguirCursor() {
   pararSeguimiento();
   if (!win || maximizado) return;
@@ -510,7 +520,7 @@ app.whenReady().then(async () => {
   pendientes = archivosDeArgs(process.argv);
   uiUrl = await servidorInterfaz();
   crearVentana();
-  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => setTimeout(enviarArea, 300));   // cambió la resolución o el monitor
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => setTimeout(reacomodarPantalla, 300));   // cambió la resolución o el monitor
   crearBandeja();
   spotify.iniciar({ enviar, ipcMain });
   setTimeout(iniciarActualizador, 8000);   /* revisa si hay versión nueva en GitHub (sin estorbar el arranque) */
