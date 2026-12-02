@@ -1,0 +1,26 @@
+/* AutoMix: la mosca DJ flotando sobre el tema (en el tema DJ no aparece: ahí está la consola completa) */
+#automix{position:absolute;left:0;top:0;z-index:950;display:flex;flex-direction:column;align-items:center;gap:3px;font:600 11px/1.2 "Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+[data-theme=dj] #automix{display:none}
+#automix .am-mosca{position:relative;width:76px;height:79px;padding:0;margin:0;border:0;background:none;cursor:pointer;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45));transition:transform .15s ease;touch-action:none}
+#automix .am-mosca:hover{transform:scale(1.06)}
+#automix .am-mosca:active{transform:scale(.95)}
+#automix .am-mosca img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:opacity .25s ease}
+#automix .am-on{opacity:0}
+#automix .am-anim{transition:none}
+#automix .am-anim[hidden]{display:none}
+#automix .am-hover:not([hidden]) .am-on,#automix .am-hover .am-off{visibility:hidden}
+#automix .am-mosca[aria-pressed=true] .am-on{opacity:1}
+#automix .am-mosca[aria-pressed=true] .am-off{opacity:0}
+#automix .am-mosca[aria-pressed=true]{animation:am-baile 1.9s ease-in-out infinite;filter:drop-shadow(0 0 6px rgba(255,40,40,.55)) drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+#automix.am-mezclando .am-mosca[aria-pressed=true]{animation:am-baile .47s ease-in-out infinite;filter:drop-shadow(0 0 12px rgba(255,30,30,.9)) drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+#automix.am-cargando .am-mosca{animation:am-pulso .6s ease-in-out infinite alternate}
+#automix.am-arrastre .am-mosca{cursor:grabbing;transform:scale(1.1);animation:none}
+@keyframes am-baile{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-4deg)}75%{transform:translateY(-1px) rotate(4deg)}}
+@keyframes am-pulso{from{opacity:.55}to{opacity:1}}
+#automix .am-ya{padding:4px 11px;border:1px solid #000;border-radius:999px;cursor:pointer;color:#fff;letter-spacing:.2px;white-space:nowrap;background:linear-gradient(#ff4a3d,#b30f0f 55%,#7a0606);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 4px rgba(0,0,0,.45);text-shadow:0 1px 1px rgba(0,0,0,.6)}
+#automix .am-ya:hover{filter:brightness(1.12)}
+#automix .am-ya:active{transform:translateY(1px)}
+#automix .am-ya:disabled{cursor:default;filter:saturate(.6) brightness(.85)}
+#automix .am-globo{position:absolute;right:calc(100% + 4px);top:14px;width:max-content;max-width:190px;padding:5px 9px;border-radius:9px;background:rgba(14,14,16,.92);color:#fff;border:1px solid rgba(255,60,60,.6);box-shadow:0 3px 8px rgba(0,0,0,.4);font-weight:500;pointer-events:none;animation:am-aparece .25s ease}
+#automix .am-globo::after{content:"";position:absolute;right:-6px;top:10px;border:6px solid transparent;border-right:0;border-left-color:rgba(14,14,16,.92)}
+@keyframes am-aparece{from{opacity:0;transform:translateX(6px)}to{opacity:1;transform:none}}

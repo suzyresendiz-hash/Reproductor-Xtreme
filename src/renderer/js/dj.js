@@ -29,6 +29,7 @@ const DJ = (() => {
   let amp = null, lim = null, rev = null, revRet = null, sfx = null, ruido = null, arrastre = null, destino = 'auto';
   const lat = () => 2048 / ctx.sampleRate;   /* retraso del plato: lo que sale ahora es la canción de hace ~46 ms */
   let activo = false, ctx = null, modulo = null, bus = null, anM = null, anI = null, anD = null, worker = null;
+  let solo = false;   /* AutoMix: la mosca mezcla desde los otros temas, sin la pantalla del DJ */
   let decks = [], master = 0, auto = true, plan = null, reloj = 0, raf = 0, el = null;
   let ultimoInicio = 0, historial = [], aviso = '', avisoT = 0, fxPlan = null, fxCool = 0;
   const cache = new Map();   // ruta → análisis (las máscaras sólo de las últimas canciones)
@@ -308,7 +309,7 @@ const DJ = (() => {
   }
 
   /* ---------------- planear la transición ---------------- */
-  const moscaOn = () => !!setting('djMosca') && Mosca.activa;
+  const moscaOn = () => (solo || !!setting('djMosca')) && Mosca.activa;
   function elegirEstilo(M, O, sinSync) {
     if (sinSync) return ESTILOS[moscaOn() && Mosca.decision() && Mosca.decision().rumbo > .5 ? 2 : 4];
     if (moscaOn()) { const dd = Mosca.decision(); if (dd) return ESTILOS[Math.floor(dd.rumbo * 8) % 8]; }
@@ -1373,6 +1374,7 @@ const DJ = (() => {
   const $qa = s => { if (!el) return []; if (cacheEl !== el) { cacheQ = new Map(); cacheEl = el; } const k = '*' + s; let e = cacheQ.get(k); if (!e || (e[0] && !e[0].isConnected)) { e = [...el.querySelectorAll(s)]; cacheQ.set(k, e); } return e; };
   const fmtT = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   function montar(raiz) {
+    if (!raiz) { el = null; cancelAnimationFrame(raf); return; }   /* AutoMix: sin pantalla */
     el = raiz;
     raiz.querySelectorAll('[data-dj]').forEach(b => b.addEventListener('click', e => accion(b.dataset.dj, b, e)));
     raiz.querySelectorAll('[data-djr]').forEach(r => r.addEventListener('input', () => rango(r.dataset.djr, +r.value, r)));
@@ -1675,6 +1677,7 @@ const DJ = (() => {
 
   /* ---------------- encender y apagar el tema ---------------- */
   async function activar(raiz) {
+    if (activo && solo) { solo = false; auto = setting('djAuto') !== false; }   /* venía del AutoMix: ahora manda el tema DJ */
     if (activo) { if (!!setting('djMosca') !== Mosca.activa) Mosca.activar(!!setting('djMosca')); montar(raiz); return; }
     auto = setting('djAuto') !== false;
     const venia = Player.source === 'local' && !Engine.paused && Player.actual >= 0 ? { i: Player.actual, t: Engine.time } : null;
@@ -1693,7 +1696,7 @@ const DJ = (() => {
   function desactivar() {
     if (!activo) return;
     const M = decks[master], seguir = M && M.playing && M.pista ? { i: M.pista.idx, t: seg(M) } : null;
-    activo = false; clearInterval(reloj); cancelAnimationFrame(raf); el = null;
+    activo = false; solo = false; clearInterval(reloj); cancelAnimationFrame(raf); el = null;
     plan = null;
     decks.forEach(d => { d.nodo.port.postMessage({ cmd: 'unload' }); d.playing = false; d.pista = null; d.len = 0; d.ana = null; resetDeck(d); });
     Mosca.activar(false);
@@ -1706,6 +1709,22 @@ const DJ = (() => {
     const M = decks[master] || {}, p = M.pista;
     return { title: p ? p.title : 'DJ Xtreme', artist: p ? p.artist || '' : 'Carga tu música', album: '', playing: !!M.playing, status: M.playing ? 'DJ · al aire' : p ? 'En pausa' : 'Detenido', pos: M.len ? seg(M) : 0, dur: M.len ? M.len / M.sr : 0, index: p ? p.idx : -1, path: p ? p.path : '' };
   }
+  /* ---------------- AutoMix: el DJ Mosca desde cualquier otro tema ---------------- */
+  async function automix(on) {
+    if (!on) { if (activo && solo) desactivar(); return; }
+    if (activo) { solo = true; el = null; cancelAnimationFrame(raf); auto = true; Mosca.activar(true); return; }
+    solo = true; const p = activar(null); auto = true; Mosca.activar(true); await p;
+    if (activo && solo) { auto = true; Mosca.activar(true); }
+  }
+  function mezclarAhora() {
+    if (!activo || !decks.length) return;
+    const M = decks[master];
+    if (!M.playing) { toggle(); return; }
+    if (plan) return toast('🪰 Ya está mezclando…');
+    tocoUsuario(null, 'ya');
+    if (duo) terminarDuo(); else mezclarYa();
+    App.emit('change');
+  }
   async function toggle() {
     await preparar();
     const M = decks[master];
@@ -1714,7 +1733,8 @@ const DJ = (() => {
     else { entrarSuave(M); tocarDeck(M); }
   }
   return {
-    ESTILOS, activar, desactivar, ahora, toggle,
+    ESTILOS, activar, desactivar, ahora, toggle, automix, mezclarAhora,
+    get solo() { return solo; }, get mezclando() { return !!(plan || duo); }, get aviso() { return { txt: aviso, t: avisoT }; },
     play: () => { if (!decks.length || !decks[master].playing) toggle(); },
     pause: () => { if (decks.length && decks[master].playing) toggle(); },
     siguiente: auto2 => { if (!decks.length) return; if (!auto2) tocoUsuario(null, 'saltar'); if (!auto2 && moscaOn() && ultimaEntrada && performance.now() - ultimoInicio < 25000) Mosca.premioEstilo('entra:' + ultimaEntrada, -.6); { const M = decks[master], c = compasDe(M); if (!auto2 && M.puntoMosca && c && c.bar < (M.puntoBar || 0)) { Mosca.premioPunto(M.punto, -.5); const antes = { mitad: 'inicio', final: 'mitad', fin: 'final' }[M.punto]; if (antes) Mosca.premioPunto(antes, .35); } } if (!auto2 && moscaOn() && decks[master].olio && performance.now() - ultimoInicio < 40000) Mosca.premio(decks[master].olio.path, -1); mezclarYa(); },

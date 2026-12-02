@@ -85,7 +85,8 @@ function marcarGaleria() {
 }
 function renderSkin(id) {
   if (!SKINS[id]) id = 'xp';
-  if (id !== 'dj' && typeof DJ !== 'undefined' && DJ.activo) DJ.desactivar();
+  /* al salir del tema DJ se apaga, salvo que el AutoMix estuviera prendido: entonces la mosca sigue mezclando sin su pantalla */
+  if (id !== 'dj' && typeof DJ !== 'undefined' && DJ.activo && !DJ.solo) { if (typeof AutoMix !== 'undefined' && AutoMix.quiere) DJ.automix(true); else DJ.desactivar(); }
   const s = SKINS[id];
   skinId = id; root.dataset.theme = id; setting('theme', id);
   const vault = $('vault');
@@ -120,7 +121,7 @@ function renderSkin(id) {
   if (s.init) try { s.init($('skin')); } catch (e) { console.error(e); }
   lastArt = undefined;
   aplicarForma();
-  requestAnimationFrame(() => { aplicarForma(); Vis.readTheme(); Vis.setFuente(getComputedStyle(root).getPropertyValue('--font').trim()); document.querySelectorAll('.rng').forEach(paintRange); refresh(); fitSoon(); });
+  requestAnimationFrame(() => { aplicarForma(); Vis.readTheme(); Vis.setFuente(getComputedStyle(root).getPropertyValue('--font').trim()); document.querySelectorAll('.rng').forEach(paintRange); refresh(); fitSoon(); if (typeof AutoMix !== 'undefined') AutoMix.colocar(); });
 }
 
 /* ======================= Páginas, secciones y cajón ======================= */
