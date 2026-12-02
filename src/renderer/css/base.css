@@ -1,0 +1,249 @@
+/* =============================================================================
+   Reproductor XP 3 — estructura común. La forma y el aspecto de cada tema
+   están en skins.css; aquí solo va lo que comparten todos.
+============================================================================= */
+:root{
+  --font:Tahoma,"Segoe UI",Verdana,sans-serif; --fs:12px;
+  /* paneles (lista, ecualizador, Spotify, opciones) */
+  --p-font:var(--font); --p-fs:12px; --p-bg:#f4f4f4; --p-ink:#111; --p-muted:#666; --p-edge:#aaa; --p-field:#fff;
+  --p-sel:#316ac5; --p-sel-ink:#fff; --p-accent:#245; --p-rad:3px;
+  --p-btn-bg:#e6e6e6; --p-btn-ink:#111; --p-btn-bd:1px solid #888; --p-btn-rad:3px; --p-btn-sh:none;
+  /* cajón donde se abren los paneles que el tema no muestra */
+  --dw-w:380px; --dw-h:440px; --dw-gap:8px; --dw-bg:var(--p-bg); --dw-bd:1px solid #444; --dw-rad:6px; --dw-sh:0 6px 18px rgba(0,0,0,.45);
+  --dw-head-bg:#444; --dw-head-ink:#fff; --dw-head-h:26px; --dw-pad:8px;
+  /* deslizadores */
+  --rng-h:5px; --rng-bg:#bbb; --rng-fill:#3a7; --rng-rad:3px; --rng-bd:none;
+  --th-w:12px; --th-h:12px; --th-rad:50%; --th-bg:#fff; --th-bd:1px solid #666; --th-sh:0 1px 2px rgba(0,0,0,.3);
+  /* visualizador */
+  --v1:#3f3; --v2:#ff3; --v3:#fff;
+  /* escritorio retro */
+  --desk:#245edb; --task-bg:#245edb; --task-h:32px; --task-ink:#fff; --start-bg:#3a3; --start-ink:#fff; --start-rad:0 10px 10px 0; --start-font:italic 700 15px var(--font);
+  --taskbtn-bg:rgba(255,255,255,.15); --taskbtn-bd:1px solid rgba(255,255,255,.3); --taskbtn-rad:3px; --tray-bg:rgba(0,0,0,.15);
+  --sp:#1ed760;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent;overflow:hidden;font:var(--fs)/1.3 var(--font);color:var(--p-ink);user-select:none;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:default}
+svg{width:1em;height:1em;fill:currentColor;flex:none}
+[hidden]{display:none!important}
+#app{position:absolute;left:0;top:0}
+
+/* ---------- Escenario: tema + cajón (la ventana mide justo esto) ---------- */
+#stage{position:absolute;left:0;top:0;width:max-content;display:flex;align-items:flex-start;gap:var(--dw-gap);padding:var(--stage-pad,10px)}
+#stage.dw-bottom{flex-direction:column}
+#stage.dw-right{flex-direction:row}
+#skin{position:relative;flex:none}
+#drawer{flex:none;position:relative}
+/* pantallas chicas: el cajón se abre encima del tema (la ventana no crece) */
+#stage[data-encima="1"] #drawer{position:absolute;z-index:60;right:calc(var(--stage-pad,10px) + 10px);top:calc(var(--stage-pad,10px) + 10px)}
+#stage.dw-bottom[data-encima="1"] #drawer{top:auto;right:auto;bottom:calc(var(--stage-pad,10px) + 10px);left:calc(var(--stage-pad,10px) + 10px)}
+#stage[data-encima="1"] .dw-frame{max-width:calc(var(--skin-w) - 20px);max-height:calc(var(--skin-h) - 20px);box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.15)}
+.dw-frame{width:var(--dw-w);height:var(--dw-h);display:flex;flex-direction:column;background:var(--dw-bg);border:var(--dw-bd);border-radius:var(--dw-rad);box-shadow:var(--dw-sh);overflow:hidden}
+.dw-head{height:var(--dw-head-h);flex:none;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;background:var(--dw-head-bg);color:var(--dw-head-ink);font-weight:700}
+.dw-title{white-space:nowrap}
+.dw-tabs{display:flex;gap:2px;flex:1;min-width:0;overflow:hidden}
+.dw-tabs button{background:transparent;border:0;color:inherit;opacity:.65;padding:2px 6px;border-radius:3px;font-weight:400;white-space:nowrap}
+.dw-tabs button[aria-current=true]{opacity:1;background:rgba(255,255,255,.18);font-weight:700}
+.dw-x{width:20px;height:18px;display:grid;place-items:center;padding:0;background:transparent;border:0;color:inherit;border-radius:3px;font-size:11px}
+.dw-x:hover{background:rgba(255,255,255,.2)}
+.dw-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:var(--dw-pad);gap:8px}
+.dw-body.all{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:8px}
+#stage.dw-all .dw-frame{width:calc(var(--dw-w) * 2);height:calc(var(--dw-h) * 1.5)}
+
+/* ---------- Escritorio retro ---------- */
+#desk{display:none}
+[data-desk=on] #stage{padding:28px 40px calc(var(--task-h) + 26px) 104px}
+[data-desk=on] #desk{display:block;position:absolute;inset:0;background:var(--desk-bg,var(--desk));border-radius:6px;overflow:hidden}
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:var(--task-h);display:flex;align-items:center;gap:8px;background:var(--task-bg);color:var(--task-ink)}
+#start{height:100%;display:flex;align-items:center;gap:6px;padding:0 18px 0 10px;background:var(--start-bg);color:var(--start-ink);border:0;border-radius:var(--start-rad);font:var(--start-font);text-shadow:1px 1px 2px rgba(0,0,0,.4)}
+.slogo{width:18px;height:18px;display:inline-block;background:var(--start-logo,radial-gradient(circle,#fff 0 30%,#ddd 31%));border-radius:var(--start-logo-rad,4px)}
+#taskbtn{display:flex;align-items:center;gap:6px;height:calc(100% - 8px);padding:0 12px;min-width:170px;max-width:260px;background:var(--taskbtn-bg);border:var(--taskbtn-bd);border-radius:var(--taskbtn-rad)}
+#taskbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tray{margin-left:auto;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--tray-bg)}
+.dicon{position:absolute;left:16px;width:72px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;text-align:center;font-size:11px;text-shadow:1px 1px 2px #000;padding:3px;border-radius:3px}
+.dicon:nth-child(1){top:24px}.dicon:nth-child(2){top:104px}
+.dicon:hover{background:rgba(255,255,255,.18)}
+.dimg{width:38px;height:38px;display:block}
+.di-music{background:linear-gradient(135deg,#ffd76a,#f0a020);clip-path:polygon(0 15%,40% 15%,48% 0,100% 0,100% 100%,0 100%)}
+.di-sp{background:radial-gradient(circle,#1ed760 62%,transparent 63%)}
+
+/* ---------- Componentes que usan los temas ---------- */
+.rng{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;min-width:30px;--p:0%}
+.rng::-webkit-slider-runnable-track{height:var(--rng-h);border-radius:var(--rng-rad);border:var(--rng-bd);background:linear-gradient(90deg,var(--rng-fill) var(--p),var(--rng-bg) var(--p))}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:var(--th-w);height:var(--th-h);border-radius:var(--th-rad);background:var(--th-bg);border:var(--th-bd);box-shadow:var(--th-sh);margin-top:calc((var(--rng-h) - var(--th-h)) / 2)}
+.rng:disabled{opacity:.5}
+.rng:focus{outline:0}
+.rng.v{writing-mode:vertical-lr;direction:rtl;width:18px;height:auto}
+.rng.v::-webkit-slider-runnable-track{width:var(--rng-h);height:100%;background:linear-gradient(0deg,var(--rng-fill) var(--p),var(--rng-bg) var(--p))}
+.rng.v::-webkit-slider-thumb{margin-top:0;margin-left:calc((var(--rng-h) - var(--th-h)) / 2);width:var(--th-h);height:var(--th-w)}
+
+/* perilla giratoria (data-knob) */
+[data-knob]{position:relative;border-radius:50%;touch-action:none;--a:0deg}
+[data-knob] .kn{position:absolute;inset:0;border-radius:50%;transform:rotate(var(--a))}
+
+/* pantalla con portada + visualizador */
+.scr{position:relative;overflow:hidden;isolation:isolate;background:#000}
+.scr .blur{position:absolute;inset:-30px;background:var(--cover-bg,none) center/cover;filter:blur(22px) saturate(1.3) brightness(.5);opacity:0;transition:opacity .5s}
+.scr.has-art .blur{opacity:1}
+.scr:not(.has-art)::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 115%,var(--v1),transparent 62%),radial-gradient(60% 50% at 85% -10%,var(--v2),transparent 70%);opacity:.3;pointer-events:none}
+.scr img[data-art]{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .4s}
+.scr.has-art img[data-art]{opacity:1}
+.scr.cover img[data-art]{object-fit:cover}
+.scr canvas,canvas[data-vis]{display:block}
+.scr canvas{position:absolute;inset:0;width:100%;height:100%}
+.badge-sp{display:none;align-items:center;gap:4px;font-weight:700;font-size:10px}
+.badge-sp svg{color:var(--sp)}
+[data-src=spotify] .badge-sp{display:inline-flex}
+
+/* textos que se desplazan si no caben */
+[data-marquee]{overflow:hidden;white-space:nowrap;min-width:0}
+[data-marquee]>span{display:inline-block;padding-right:24px}
+[data-marquee].run>span{animation:marq var(--mq,12s) linear infinite}
+@keyframes marq{0%,10%{transform:translateX(0)}90%,100%{transform:translateX(var(--mx,-50%))}}
+
+/* barra de progreso dibujada (data-bar) */
+[data-bar]{position:relative;--p:0%}
+[data-bar]>i{position:absolute;left:0;top:0;bottom:0;width:var(--p);display:block}
+
+/* ---------- Miniatura genérica (los temas pueden traer la suya) ---------- */
+[data-mode=mini] #stage{display:none}
+[data-mode=mini] #mini{display:block!important}
+#mini{position:absolute;left:0;top:0;padding:8px}
+
+/* ---------- Visualizador a pantalla completa ---------- */
+[data-mode=full] #stage,[data-mode=full] #mini{display:none!important}
+[data-mode=full] #full{display:block!important}
+[data-mode=full] #app{right:0;bottom:0}
+#full{position:fixed;inset:0;background:#000}
+#fart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(40px) brightness(.35) saturate(1.4);transform:scale(1.15);opacity:0;transition:opacity .6s}
+#full.has-art #fart{opacity:1}
+#full canvas{position:absolute;inset:0;width:100%;height:100%}
+.finfo{position:absolute;left:40px;bottom:40px;display:flex;flex-direction:column;color:#fff;text-shadow:0 2px 8px #000;font-family:"Segoe UI",sans-serif}
+.finfo b{font-size:30px}.finfo span{font-size:18px;opacity:.8}
+.fhint{position:absolute;top:16px;left:0;right:0;text-align:center;color:rgba(255,255,255,.55);font:12px "Segoe UI",sans-serif;opacity:0;transition:opacity .4s}
+#full:hover .fhint{opacity:1}
+
+/* ---------- Soltar archivos y avisos ---------- */
+#drop{position:fixed;inset:6px;display:none;place-items:center;background:rgba(0,0,0,.6);border:3px dashed #fff;border-radius:10px;color:#fff;z-index:50;pointer-events:none;font:14px "Segoe UI",sans-serif}
+#drop div{display:flex;flex-direction:column;align-items:center;gap:8px}
+#drop svg{font-size:36px}
+.dragging #drop{display:grid}
+#toast{position:fixed;left:50%;bottom:14px;transform:translate(-50%,16px);max-width:90%;padding:7px 14px;background:rgba(20,20,20,.94);color:#fff;border-radius:6px;font:12px "Segoe UI",Tahoma,sans-serif;opacity:0;pointer-events:none;transition:.25s;z-index:60;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.err{background:rgba(150,30,20,.95)}
+
+/* ---------- Efectos al ritmo ---------- */
+.fscene{position:absolute;right:30px;top:40px;padding:6px 14px;border-radius:99px;background:rgba(0,0,0,.5);color:#fff;font:600 14px "Segoe UI",sans-serif;opacity:0;transition:opacity .4s;pointer-events:none}
+.fscene.on{opacity:1}
+[data-beatfx=on] .scr::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 34px var(--v1),inset 0 0 9px var(--v3);opacity:var(--beat,0);will-change:opacity}
+[data-beatfx=on] [data-act=play].on{filter:brightness(calc(1 + var(--beat,0) * .35))}
+[data-beatfx=on] #full::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px var(--v1);opacity:calc(var(--beat,0) * .55);will-change:opacity}
+
+.fmotor{position:absolute;right:22px;bottom:18px;font:italic 900 11px "Arial Black",Arial;letter-spacing:3px;color:rgba(255,255,255,.35);pointer-events:none}
+
+/* ---------- Pestaña Videos ---------- */
+#drawer[data-p=video] .dw-frame{width:max(var(--dw-w),640px);height:max(var(--dw-h),470px)}
+#pn-video{display:flex;flex-direction:column;min-height:0}
+#pn-video .vzona{position:relative;flex:1;min-height:200px;margin-top:6px;background:#000;border-radius:var(--p-rad,4px);overflow:hidden}
+#pn-video .vvacio{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;color:#cfd6de;font-size:12px;z-index:1}
+#pn-video .vvacio svg{width:46px;height:46px;opacity:.6}
+#pn-video .vrec{max-height:92px;margin-top:6px;overflow:auto}
+#pn-video .vbar .grow{flex:1;min-width:80px}
+#pn-video .libtabs{position:relative}
+.vcarga{position:absolute;right:6px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:girar .8s linear infinite;opacity:.6}
+@keyframes girar{to{transform:rotate(360deg)}}
+#vHost{position:fixed;left:-10000px;top:0;width:640px;height:360px;z-index:50;background:#000;border-radius:3px;overflow:hidden}
+#vHost.on{display:block}
+#vHost:not(.on){left:-10000px!important}
+#vHost.pleno{left:0!important;top:0!important;width:100vw!important;height:100vh!important;z-index:9999}
+#vHost video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+#vHost [hidden]{display:none}
+/* Carpetas */
+.druta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;opacity:.85}
+.dlist li{display:flex;align-items:center;gap:8px;cursor:pointer}
+.dlist li svg{width:16px;height:16px;flex:none;opacity:.8}
+.dlist li .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlist li .tt small{display:block;opacity:.6;font-size:.85em;overflow:hidden;text-overflow:ellipsis}
+.dlist li.dfolder svg{color:#e8b830;opacity:1}
+.dlist li.dvideo svg{color:#e84a4a;opacity:1}
+.dlist .dquitar{opacity:0}.dlist li:hover .dquitar{opacity:1}
+.vrec li{display:flex;align-items:center;gap:8px;cursor:pointer}.vrec li svg{width:14px;height:14px;flex:none}
+
+/* ---------- Pausa suave de Claudengine al cambiar de canción ---------- */
+canvas[data-vis]{transition:filter .25s,transform .25s}
+canvas[data-vis].c3d-blur,canvas[data-vivo].c3d-blur{filter:blur(9px) brightness(.62) saturate(.8);transform:scale(1.05)}
+.c3d{position:absolute;inset:0;z-index:4;display:grid;place-items:center;pointer-events:none;overflow:hidden;border-radius:inherit}
+.c3d .c3d-rueda{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;opacity:0;transition:opacity .2s;animation:girar .75s linear infinite;filter:drop-shadow(0 0 6px rgba(0,0,0,.6))}
+.c3d.on .c3d-rueda{opacity:1}
+.c3d .c3d-negro{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .2s}
+.c3d.negro .c3d-negro{opacity:1}
+.c3d.negro.sale .c3d-negro{opacity:0;transition:opacity .9s ease-out}
+.c3d.negro .c3d-rueda{z-index:1}
+#full .c3d .c3d-rueda{width:54px;height:54px;border-width:4px}
+
+/* ---------- Cambiar el tamaño y maximizar ---------- */
+#grip{position:absolute;right:1px;bottom:1px;width:18px;height:18px;z-index:50;cursor:nwse-resize;opacity:.5;transition:opacity .15s;
+ background:linear-gradient(135deg,transparent 0 46%,#fff 46% 53%,transparent 53% 65%,#fff 65% 72%,transparent 72% 84%,#fff 84% 91%,transparent 91%);
+ filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
+#stage:hover #grip,#grip.on{opacity:1}
+[data-mode=mini] #grip,[data-max="1"] #grip{display:none}
+/* maximizada: solo el reproductor en grande; lo de alrededor queda transparente y deja pasar los clics al escritorio */
+[data-max="1"] #desk{display:none!important}
+[data-max="1"][data-desk=on] #stage{padding:var(--stage-pad,10px)}
+
+/* sombra de los temas grandes: una capa fija detrás (antes era un filtro sobre todo el
+   reproductor, que se recalculaba en cada cuadro porque adentro está la pantalla 3D) */
+.sw,.ps,.cr,.tg,.rl{position:relative;isolation:isolate}
+.sw::before,.ps::before,.cr::before,.tg::before,.rl::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:2%;right:2%;top:5%;bottom:0;border-radius:26px;box-shadow:0 14px 26px rgba(0,0,0,.55)}
+.cr::before{border-radius:40%}
+.sw::before{border-radius:60px}
+
+/* ClaEngineMobile: medidor en pantalla */
+#claMedidor{position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:8px;background:rgba(8,10,16,.82);color:#dfe6ff;font:600 11px/1.25 Consolas,"Cascadia Mono",monospace;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#claMedidor b{color:#19e0ff;letter-spacing:.5px}
+#claMedidor i{opacity:.55;font-style:normal}
+#claMedidor .ok{color:#5dff8a}#claMedidor .medio{color:#ffd24a}#claMedidor .mal{color:#ff5a5a}
+
+/* Paseo Frutiger Aero: velocidad y distancia (estilo cristal) */
+.paseoHud { position: absolute; top: 10px; right: 12px; z-index: 6; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  font-family: "Segoe UI", Tahoma, sans-serif; color: #0b3a6a; }
+.paseoHud > div { background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(200,235,255,.55)); border: 1px solid rgba(255,255,255,.9); border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,60,120,.25), inset 0 1px 0 #fff; padding: 3px 10px; backdrop-filter: blur(4px); }
+.paseoHud .ph-vel b { font-size: 26px; font-weight: 800; text-shadow: 0 1px 0 #fff; letter-spacing: -.5px; }
+.paseoHud .ph-vel small { font-size: 11px; margin-left: 4px; font-weight: 700; color: #2a6aa8; }
+.paseoHud .ph-dist { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+.paseoHud .ph-dist span { color: #2a6aa8; font-weight: 600; } .paseoHud .ph-dist b { font-size: 15px; }
+.paseoHud .ph-est { font-size: 11px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #5fd0ff, #1a8ad8); border-color: #9fe0ff; text-shadow: 0 1px 1px rgba(0,40,90,.5); }
+
+/* Casino: apuestas en el marcador y avisos grandes ("¡No va más!", número ganador) */
+.paseoHud .ph-ap { flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; max-width: 220px; }
+.paseoHud .ph-ap:empty { display: none; }
+.casinoAviso { position: absolute; z-index: 7; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; white-space: nowrap;
+  font: 900 22px "Arial Black", Arial, sans-serif; letter-spacing: 1px; text-shadow: 0 0 10px rgba(0,0,0,.9), 0 2px 0 #000, 0 0 22px currentColor; }
+.casinoAviso.grande { font-size: 40px; }
+.casinoAviso.ver { animation: casinoAviso 2.6s ease-out forwards; }
+@keyframes casinoAviso { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
+/* con una escena 3D en pantalla no hay destello de golpe encima: saturaba la tarjeta de video */
+[data-en3d] .scr::after,[data-en3d] #full::after{display:none}
+/* barra de carga del visualizador 3D */
+.c3d .c3d-carga{position:relative;z-index:2;display:none;flex-direction:column;align-items:center;gap:7px;width:min(78%,360px);color:#fff;text-align:center;font:600 13px/1.25 var(--font,system-ui);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.c3d.cargando .c3d-carga{display:flex}
+.c3d.cargando .c3d-rueda{display:none}
+.c3d .c3d-tit{font-size:14px;letter-spacing:.2px}
+.c3d .c3d-barra{width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.c3d .c3d-barra i{display:block;height:100%;width:2%;border-radius:inherit;background:linear-gradient(90deg,var(--accent,#3d8bfd),#8fd1ff);transition:width .25s ease-out;box-shadow:0 0 10px rgba(120,190,255,.6)}
+.c3d .c3d-txt{font-weight:400;font-size:11.5px;opacity:.82}
+#full .c3d .c3d-carga{width:min(50%,520px);font-size:16px}
+#full .c3d .c3d-tit{font-size:20px}
+/* con un visualizador 3D no se ve la portada detrás (ni difuminada ni la imagen), y el lienzo 3D es opaco */
+[data-en3d] .scr:is(:has(canvas[data-vivo]),:has(.c3d.on)) .blur,[data-en3d] .scr:is(:has(canvas[data-vivo]),:has(.c3d.on)) img[data-art],[data-en3d] #full #fart{opacity:0 !important;transition:none}
+[data-en3d] .scr:is(:has(canvas[data-vivo]),:has(.c3d.on)):not(.has-art)::before{opacity:0}
+canvas[data-vivo]{background:#000}
+/* monitor de rendimiento */
+#monitor{position:fixed;left:8px;top:8px;z-index:9999;max-width:min(560px,calc(100vw - 16px));background:rgba(8,12,20,.88);color:#cfe6ff;border:1px solid rgba(120,180,255,.35);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.5);font:11px/1.35 Consolas,'Cascadia Mono',monospace;pointer-events:auto;user-select:text}
+#monitor .mon-h{display:flex;align-items:center;gap:6px;padding:5px 7px;border-bottom:1px solid rgba(120,180,255,.2);cursor:default}
+#monitor .mon-h b{flex:1;color:#fff;font:600 12px system-ui,sans-serif}
+#monitor button{font:11px system-ui,sans-serif;color:#dfefff;background:rgba(120,180,255,.15);border:1px solid rgba(120,180,255,.35);border-radius:4px;padding:2px 7px;cursor:pointer}
+#monitor button:hover{background:rgba(120,180,255,.3)}
+#monitor pre{margin:0;padding:7px 9px;white-space:pre-wrap;word-break:break-word}

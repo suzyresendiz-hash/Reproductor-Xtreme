@@ -1,0 +1,36 @@
+appId: com.reproductorxp.app
+productName: ReproductorXtreme
+copyright: Código hecho por Claude · Idea por DRPIELZ
+directories:
+  buildResources: build
+  output: dist
+files:
+  - src/**/*
+  - package.json
+asar: true
+electronLanguages: [es, es-419, en-US]
+afterPack: build/afterPack.js
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  # El icono y los datos del .exe los pone build/afterPack.js (así se puede compilar también desde Linux o Mac)
+  signAndEditExecutable: false
+# Instalador: se instala una vez (sin pedir permisos de administrador) y luego se actualiza solo desde GitHub
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ReproductorXtreme-Setup-${version}.exe
+  shortcutName: Reproductor Xtreme
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  deleteAppDataOnUninstall: false
+# De dónde descarga las actualizaciones el reproductor
+publish:
+  provider: github
+  owner: suzyresendiz-hash
+  repo: Reproductor-Xtreme
+  releaseType: release

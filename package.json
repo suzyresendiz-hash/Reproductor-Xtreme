@@ -1,0 +1,23 @@
+{
+  "name": "reproductor-xp",
+  "version": "9.35.0",
+  "productName": "Reproductor Xtreme",
+  "description": "Reproductor Xtreme: reproductor de música retro con temas de Windows XP, Mac, consolas y más, con Spotify",
+  "author": "DRPIELZ (idea) y Claude (código)",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "publicar": "electron-builder --win nsis --x64 --publish always"
+  },
+  "devDependencies": {
+    "electron": "33.2.0",
+    "electron-builder": "25.1.8",
+    "resedit": "2.0.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "music-metadata": "7.14.0"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Reproductor Xtreme</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", Tahoma, Arial, sans-serif; user-select: none; }
+  .caja { position: absolute; inset: 14px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(#0d3a9a, #0a2a74 70%, #071c52);
+    box-shadow: 0 14px 36px rgba(0,0,0,.55), inset 0 0 0 1.5px rgba(160,210,255,.55); animation: entra .5s cubic-bezier(.2,.9,.3,1.2) both; }
+  /* la imagen de portada */
+  .portada { position: relative; height: 432px; overflow: hidden; }
+  .portada img { width: 100%; height: 100%; display: block; animation: respira 6s ease-in-out infinite; }
+  .portada::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.22) 48%, transparent 58%), linear-gradient(transparent 82%, #0a2a74);
+    background-size: 260% 100%, 100% 100%; animation: barre 3.2s ease-in-out infinite; }
+  .pie { position: relative; padding: 10px 26px 0; color: #fff; }
+  .titulo { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .titulo b { font: italic 800 25px "Trebuchet MS", "Segoe UI", Arial; letter-spacing: .3px; text-shadow: 0 2px 4px rgba(0,0,0,.5); }
+  .titulo b i { font-style: normal; background: linear-gradient(#ffb03a, #ff3a1a 60%, #c8141a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 1px 0 rgba(255,255,255,.6)); }
+  .titulo small { font-size: 11px; color: #9fd2ff; }
+  .creditos { margin-top: 1px; font-size: 11.5px; color: #cfe6ff; letter-spacing: .2px; }
+  .creditos b { color: #fff; }
+
+  /* ---- la barra de agua: un tubo de cristal que se va llenando ---- */
+  .fila { display: flex; align-items: center; gap: 12px; margin-top: 11px; }
+  .tubo { position: relative; flex: 1; height: 30px; border-radius: 15px; overflow: hidden;
+    background: linear-gradient(rgba(255,255,255,.18), rgba(120,180,255,.08) 55%, rgba(255,255,255,.14));
+    border: 1.5px solid rgba(220,240,255,.85); box-shadow: inset 0 3px 8px rgba(0,20,60,.65), 0 0 12px rgba(90,190,255,.35); }
+  .agua { position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+    background: linear-gradient(#a8f4ff 0%, #38c8f8 30%, #1290e8 65%, #0a5cc0 100%); }
+  /* la orilla del agua: una onda vertical que se mueve, como el frente del agua avanzando */
+  .frente { position: absolute; top: -2px; bottom: -2px; right: -13px; width: 14px;
+    background: linear-gradient(#a8f4ff 0%, #38c8f8 30%, #1290e8 65%, #0a5cc0 100%);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='24'%3E%3Cpath d='M0 0 H6 C14 6 14 6 6 12 C-2 18 -2 18 6 24 H0Z' fill='%23fff'/%3E%3C/svg%3E") 0 0 / 14px 24px repeat-y;
+    animation: ola-v .9s linear infinite; }
+  /* oleaje en la superficie y reflejos que corren por el agua */
+  .agua::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9px; opacity: .85;
+    background: linear-gradient(#ffffff, #c8f8ff);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='9'%3E%3Cpath d='M0 0 H40 V4 C30 9 30 9 20 4 C10 -1 10 -1 0 4Z' fill='%23fff'/%3E%3C/svg%3E") 0 0 / 40px 9px repeat-x;
+    animation: ola-h 1.6s linear infinite; }
+  .agua::after { content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(100deg, transparent 0 34px, rgba(255,255,255,.22) 34px 40px, transparent 40px 70px);
+    animation: corre 2.4s linear infinite; }
+  .burbuja { position: absolute; bottom: -6px; border-radius: 50%; border: 1px solid rgba(255,255,255,.9);
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95) 0 18%, rgba(255,255,255,.15) 40%, transparent 70%);
+    animation: sube 1.6s ease-in forwards; }
+  /* el cristal encima: brillo de arriba, como en Frutiger Aero */
+  .tubo::after { content: ""; position: absolute; left: 8px; right: 8px; top: 2px; height: 10px; border-radius: 10px; pointer-events: none;
+    background: linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,.08)); }
+  .pct { width: 46px; text-align: right; font: italic 800 18px "Trebuchet MS", Arial; color: #fff; text-shadow: 0 0 8px rgba(90,200,255,.9); }
+  .texto { margin-top: 6px; font-size: 11px; color: #bfe0ff; }
+
+  @keyframes entra { from { opacity: 0; transform: scale(.92); } }
+  @keyframes respira { 50% { transform: scale(1.025); } }
+  @keyframes barre { from { background-position: 130% 0, 0 0; } to { background-position: -130% 0, 0 0; } }
+  @keyframes ola-v { to { -webkit-mask-position: 0 24px; } }
+  @keyframes ola-h { to { -webkit-mask-position: -40px 0; } }
+  @keyframes corre { from { background-position: 0 0; } to { background-position: 140px 0; } }
+  @keyframes sube { to { transform: translateY(-34px) scale(.6); opacity: 0; } }
+  .sale { animation: sale .4s ease forwards; } @keyframes sale { to { opacity: 0; transform: scale(1.04); } }
+</style>
+</head>
+<body>
+  <div class="caja" id="caja">
+    <div class="portada"><img src="splash-xtreme.jpg" alt="Reproductor Xtreme"></div>
+    <div class="pie">
+      <div class="titulo"><b>Reproductor <i>Xtreme</i></b><small>con Claudengine 3.0 · Babylon.js</small></div>
+      <div class="creditos">Código hecho por <b>Claude</b> · Idea por <b>DRPIELZ</b></div>
+      <div class="fila">
+        <div class="tubo"><div class="agua" id="agua"><div class="frente"></div></div></div>
+        <span class="pct" id="pct">0%</span>
+      </div>
+      <div class="texto" id="texto">Iniciando…</div>
+    </div>
+  </div>
+<script>
+  let real = 0, mostrado = 0;
+  const agua = document.getElementById('agua');
+  // avance real que manda el programa; entre pasos el agua sigue subiendo un poquito para que no se vea detenida
+  function progreso(p, t) { real = Math.max(real, Math.min(100, p)); if (t) document.getElementById('texto').textContent = t; }
+  function salir() { document.getElementById('caja').classList.add('sale'); }
+  setInterval(() => {
+    const tope = real >= 100 ? 100 : Math.min(real + 12, 97);
+    mostrado += (tope - mostrado) * (real >= 100 ? .35 : .06);
+    // al llenarse por completo, la orilla desaparece dentro del tubo
+    agua.style.width = (mostrado >= 99.5 ? 104 : mostrado).toFixed(1) + '%';
+    document.getElementById('pct').textContent = Math.round(mostrado) + '%';
+  }, 50);
+  // burbujas que suben dentro del agua
+  setInterval(() => {
+    if (mostrado < 4) return;
+    const b = document.createElement('span'), t = 3 + Math.random() * 5;
+    b.className = 'burbuja'; b.style.width = b.style.height = t + 'px';
+    b.style.left = (Math.random() * 92) + '%'; b.style.animationDuration = (1.1 + Math.random() * .9) + 's';
+    agua.appendChild(b); setTimeout(() => b.remove(), 2200);
+  }, 140);
+</script>
+</body>
+</html>
