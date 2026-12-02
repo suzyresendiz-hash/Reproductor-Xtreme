@@ -1126,7 +1126,8 @@ const DJ = (() => {
     decks.forEach(d => {
       const ra = d.ana && d.ana.ritmo && d.ana.ritmo.rasgos; if (!ra || !d.pista) return;
       const k = d.pista.path + on; if (d.trimPara === k) return; d.trimPara = k;
-      const db = on && ra.rms ? Math.max(-9, Math.min(9, 20 * Math.log10(.15 / ra.rms))) : 0;
+      /* referencia: el volumen de un master actual (~ -9.6 dBFS RMS). Antes era -16.5 y el DJ sonaba mucho más bajo que los demás temas */
+      const db = on && ra.rms ? Math.max(-6, Math.min(6, 20 * Math.log10(.33 / ra.rms))) : 0;
       d.trimDb = db; aplicarTrim(d, .4);
     });
   }
@@ -1151,10 +1152,10 @@ const DJ = (() => {
     });
     // 3) la salida general
     const vb = rmsDb(anM);
-    if (vb > -55 && !(plan || duo || mashup)) { Lbus = Lbus == null ? vb : Lbus + (vb - Lbus) * .025; if (Lbus != null) Lref = Lref == null ? Lbus : Lref + (Lbus - Lref) * .0015; }
+    if (vb > -55 && !(plan || duo || mashup)) { Lbus = Lbus == null ? vb : Lbus + (vb - Lbus) * .025; if (Lbus != null && vb > -30) Lref = Lref == null ? Lbus : Lref + (Lbus - Lref) * .0015; }   /* la referencia no aprende de silencios ni intros bajitas */
     let objetivo = 0;
     const cruzando = !!(plan || duo || mashup);
-    if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-3.5, Math.min(2.5, Lref - Lbus));
+    if (on && Lbus != null && Lref != null && vb > -45) objetivo = Math.max(-2, Math.min(2.5, Lref - Lbus));
     if (cruzando) objetivo = nivelDb;   /* durante la mezcla se queda quieto: el solape ya compensa (antes los dos bajaban a la vez y la mezcla perdía fuerza) */
     nivelDb += (objetivo - nivelDb) * .02;
     nivelG.gain.setTargetAtTime(Math.pow(10, nivelDb / 20), now, .6);
