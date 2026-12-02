@@ -1,0 +1,36 @@
+# Mantenimiento: crea una etiqueta y una página de Release (con el código descargable)
+# para cada versión anterior del historial ("Versión X.Y.Z"), sin marcarlas como la más reciente,
+# para que el actualizador siga ofreciendo solo la última versión.
+# También vuelve a apuntar v9.35.0 a su commit actual.
+name: Versiones anteriores
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  etiquetas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Crear etiquetas y Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          # v9.35.0 -> commit actual de esa versión
+          sha=$(git log --format=%H --grep='^Reproductor Xtreme 9.35.0' -n1)
+          if [ -n "$sha" ]; then git tag -f v9.35.0 "$sha" && git push -f origin v9.35.0; fi
+          git log --reverse --format='%H %s' --grep='^Versión ' | while read -r sha _ v; do
+            t="v$v"
+            if gh release view "$t" >/dev/null 2>&1; then echo "ya existe $t"; continue; fi
+            git tag -f "$t" "$sha" && git push -f origin "$t"
+            gh release create "$t" --title "Versión $v" --latest=false \
+              --notes "Versión anterior $v (código). Para usar el reproductor, descarga la versión más reciente."
+            sleep 2
+          done
