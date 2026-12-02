@@ -45,21 +45,6 @@ function paintRange(r) {
 }
 document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('rng')) paintRange(e.target); });
 
-/* Marquesina: solo se mueve si el texto no cabe */
-function setMarquee(span, text) {
-  if (span.textContent === text && span.dataset.ok) return;
-  span.textContent = text; span.dataset.ok = '1';
-  const box = span.parentElement;
-  box.classList.remove('run');
-  requestAnimationFrame(() => {
-    const over = span.scrollWidth - box.clientWidth;
-    if (over > 4) {
-      box.style.setProperty('--mx', -(over + 16) + 'px');
-      box.style.setProperty('--mq', Math.max(6, over / 25) + 's');
-      box.classList.add('run');
-    }
-  });
-}
 
 /* Color dominante de una imagen (para "Colores según la portada") */
 function dominantColor(img) {

@@ -1011,3 +1011,22 @@ SKINS.rally = {
     SKINS.rally._raf = requestAnimationFrame(tick);
   }
 };
+
+/* ───────────────────────── Temas que se estiran (como DJ Xtreme y Simple) ─────────────────────────
+   Al maximizar (o estirar con la agarradera) llenan la pantalla y se reacomodan por dentro,
+   cada uno con su propio estilo. En tamaño normal se ven igual que siempre. */
+const TEMAS_FLEX = {
+  winamp: ['wa', 550, 715], xp: ['xpw', 780, 540], vista: ['vs', 820, 540], win8: ['w8', 840, 428], win98: ['w98', 520, 222],
+  win10: ['w10', 880, 560], win11: ['w11', 600, 260], mac9: ['m9', 520, 195], aqua: ['aq', 820, 540], linux: ['lx', 660, 282],
+  switch: ['sw', 880, 390], ps1: ['ps', 780, 426], terminal: ['tm', 760, 500], tubo: ['tg', 780, 556], tuboalter: ['tg', 780, 556], rally: ['rl', 760, 638]
+};
+(() => {
+  let css = '';
+  for (const [k, [cls, w, h]] of Object.entries(TEMAS_FLEX)) {
+    const S = SKINS[k]; if (!S) continue;
+    Object.assign(S, { flexible: true, w, h, minW: w, minH: h });
+    // el ancho sigue a la ventana siempre; el alto sólo al estirar (en tamaño normal cada tema conserva su altura natural, p. ej. Winamp sin ecualizador)
+    css += `[data-theme="${k}"] .${cls}{width:var(--fw,${w}px)!important;box-sizing:border-box}\n[data-estirado="1"][data-theme="${k}"] .${cls}{height:var(--fh,${h}px)!important}\n`;
+  }
+  const st = document.createElement('style'); st.id = 'temas-flex'; st.textContent = css; document.head.append(st);
+})();

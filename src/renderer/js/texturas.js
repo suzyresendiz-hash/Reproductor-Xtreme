@@ -31,7 +31,8 @@ function fbm(per, oct = 5, sem = 1) {
 }
 
 /* ---------- Lienzos y conversión a texturas ---------- */
-function lienzo(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+/* los lienzos de texturas se leen pixel por pixel: viven en memoria normal (leerlos de la tarjeta de video la detiene) */
+function lienzo(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 function tex(cv, { color = true, rep = true } = {}) {
   const t = new THREE.CanvasTexture(cv);
   if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;

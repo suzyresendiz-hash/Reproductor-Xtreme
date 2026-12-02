@@ -183,6 +183,8 @@ canvas[data-vis].c3d-blur,canvas[data-vivo].c3d-blur{filter:blur(9px) brightness
 [data-mode=mini] #grip,[data-max="1"] #grip{display:none}
 /* maximizada: solo el reproductor en grande; lo de alrededor queda transparente y deja pasar los clics al escritorio */
 [data-max="1"] #desk{display:none!important}
+/* aparatos maximizados: el escritorio de su estilo llena la pantalla detrás */
+[data-max="1"][data-estirado="0"] #desk{display:block!important;position:fixed;inset:0;z-index:-1;border-radius:0;background:var(--desk-bg,var(--desk))}
 [data-max="1"][data-desk=on] #stage{padding:var(--stage-pad,10px)}
 
 /* sombra de los temas grandes: una capa fija detrás (antes era un filtro sobre todo el

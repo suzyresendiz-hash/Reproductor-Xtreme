@@ -1589,7 +1589,7 @@ button svg{pointer-events:none}
 .dj-canal small{font-size:8.5px;letter-spacing:.1em;color:#6a7090}
 .dj-canal input{width:100%}
 .dj-vu{height:26px;border-radius:3px;background:#070910;border:1px solid #1a2036;position:relative;overflow:hidden}
-.dj-vu b{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,#4affb4,#ffd23a 70%,#ff3a6a);transition:height .06s}
+.dj-vu b{position:absolute;left:0;right:0;bottom:0;height:100%;clip-path:inset(100% 0 0 0);background:linear-gradient(0deg,#4affb4,#ffd23a 70%,#ff3a6a)}
 .dj-info{min-height:32px;max-height:32px;overflow:hidden;padding:5px 7px;border-radius:6px;background:#070910;border:1px solid #1a2036;color:#4affb4;font:11px Consolas,monospace;line-height:1.35}
 .dj-xf{display:flex;align-items:center;gap:6px;font:900 11px "Arial Black"}.dj-xf span:first-child{color:#2a6cff}.dj-xf span:last-child{color:#ff9628}.dj-xf input{flex:1}
 .dj-ya{height:28px;border-radius:6px;border:1px solid #ff3a6a;background:linear-gradient(#5a1424,#2a0a12);color:#ffd0da!important;font-weight:800!important;letter-spacing:.08em}
@@ -1781,3 +1781,46 @@ button svg{pointer-events:none}
 /* maximizada: sin esquinas ni sombra, pegada a los bordes de la pantalla */
 :root[data-max="1"] .dj{border-radius:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 :root[data-max="1"] .dj-top{border-radius:0}
+
+/* =====================================================================
+   RENDIMIENTO: cada sección que cambia seguido vive en su propia capa,
+   así un cambio pequeño (un número, un medidor, una onda) no obliga a
+   repintar todo el tema con sus degradados y sombras
+   ===================================================================== */
+.dj-top,.dj-ondas,.dj-deck,.dj-mix,.dj-fx,.dj-visu,.dj-mosca,.dj-pie,.dj-mini,.dj-grande{contain:paint;will-change:transform}
+.dj canvas,.dj-vu,.dj-fase,.dj-nums>div,.dj-info,.dj-mtx{will-change:transform}
+#skin canvas{will-change:transform}
+
+/* =====================================================================
+   TEMAS ESTIRADOS (maximizados o con la agarradera): cada uno le da el
+   espacio extra a su parte principal. En tamaño normal no aplica nada.
+   ===================================================================== */
+[data-estirado="1"][data-theme="tubo"] .tg-tv,[data-estirado="1"][data-theme="tuboalter"] .tg-tv{flex:1 1 auto;height:auto!important;min-height:430px}
+[data-estirado="1"][data-theme="rally"] .rl-tv{flex:1 1 auto;height:auto!important;min-height:480px}
+[data-estirado="1"][data-theme="ps1"] .ps-body{flex:1 1 auto;height:auto!important;min-height:380px;align-items:center}
+[data-estirado="1"][data-theme="ps1"] .ps-side{align-self:stretch;min-height:0}
+[data-estirado="1"][data-theme="ps1"] .ps-screen{flex:1;display:flex;flex-direction:column;min-height:0}
+[data-estirado="1"][data-theme="ps1"] .ps-wave{flex:1;height:auto!important;min-height:36px}
+[data-estirado="1"][data-theme="linux"] .lx-card{flex:1;min-height:0}
+[data-estirado="1"][data-theme="linux"] .lx-leaf{width:auto;height:auto;align-self:stretch;aspect-ratio:1;max-width:60%}
+[data-estirado="1"][data-theme="win98"] .w98{display:flex;flex-direction:column}
+[data-estirado="1"][data-theme="win98"] .w98-body{flex:1;min-height:0}
+[data-estirado="1"][data-theme="win98"] .w98-art{width:auto;height:auto;align-self:stretch;aspect-ratio:1;max-width:60%}
+[data-estirado="1"][data-theme="mac9"] .m9{display:flex;flex-direction:column}
+[data-estirado="1"][data-theme="mac9"] .m9-body{flex:1;min-height:0}
+[data-estirado="1"][data-theme="win11"] .w11-art{width:auto;height:auto;align-self:stretch;aspect-ratio:1;max-width:60%}
+[data-estirado="1"][data-theme="win8"] .w8-area{flex:1 1 auto;height:auto!important;min-height:352px}
+[data-estirado="1"][data-theme="switch"] .sw-body{flex:1;width:auto}
+[data-estirado="1"][data-theme="terminal"] .tm-pages{display:flex;flex-direction:column}
+[data-estirado="1"][data-theme="terminal"] .tm-now{flex:1;min-height:0}
+[data-estirado="1"][data-theme="terminal"] .tm-vis{flex:1;height:auto}
+[data-estirado="1"][data-theme="mac9"] .m9-lcd{justify-content:space-between}
+[data-estirado="1"][data-theme="mac9"] .m9-title{height:auto;font-size:clamp(12px,3.2vh,34px)}
+[data-estirado="1"][data-theme="mac9"] .m9-letra{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(12px,4.5vh,46px)}
+[data-estirado="1"][data-theme="mac9"] .m9-foot .m9-vis{width:45%;height:clamp(26px,6vh,70px)}
+[data-estirado="1"][data-theme="switch"] .sw-pages{display:flex;flex-direction:column}
+[data-estirado="1"][data-theme="switch"] .sw-now{flex:1;min-height:0;gap:3%}
+[data-estirado="1"][data-theme="switch"] .sw-art{width:auto;height:72%;aspect-ratio:1}
+[data-estirado="1"][data-theme="switch"] .sw-info b{font-size:clamp(14px,3vh,30px)}
+[data-estirado="1"][data-theme="win8"] .w8-area{container-type:size}
+[data-estirado="1"][data-theme="win8"] .w8-grid{--t:min(calc((100cqw - 48px) / 7),calc((100cqh - 16px) / 3));grid-template-columns:repeat(7,var(--t));grid-auto-rows:var(--t)}

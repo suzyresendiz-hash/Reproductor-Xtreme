@@ -595,15 +595,6 @@ export function crearPista(ctx) {
     return g;
   }
 
-  /* ---------- Anuncios a los lados ---------- */
-  function texAnuncio(texto, c1) {
-    const cv = util.lienzo(512, 256), x = cv.getContext('2d');
-    x.fillStyle = c1; x.fillRect(0, 0, 512, 256); x.fillStyle = 'rgba(255,255,255,.9)';
-    for (let i = -256; i < 512; i += 64) { x.beginPath(); x.moveTo(i, 256); x.lineTo(i + 28, 256); x.lineTo(i + 140, 0); x.lineTo(i + 112, 0); x.fill(); }
-    x.fillStyle = '#111'; x.fillRect(24, 64, 464, 128); x.fillStyle = '#ffd21a'; x.font = 'italic 900 78px Arial Black, Arial'; x.textAlign = 'center'; x.fillText(texto, 256, 158);
-    x.strokeStyle = '#fff'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 246);
-    return util.tex(cv, { rep: false });
-  }
   // anuncios junto al tubo con tus materiales: el logo de Tubo GP, el panel de neón y la rejilla cian
   const anunciosTex = ['anuncio-logo', 'anuncio-neon', 'anuncio-rejilla'].map(n => { const t = new THREE.TextureLoader().load('texturas/mapas/' + n + '.webp'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
   const anuncios = [];

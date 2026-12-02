@@ -15,12 +15,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const suave = t => t * t * (3 - 2 * t);
 const en = (m, p) => { m.position.copy(p); return m; };
-// cilindro entre dos puntos (para patas y antenas)
-function palo(a, b, r1, r2 = r1, n = 6) {
-  const d = V().subVectors(b, a), g = cil(r2, r1, d.length(), n);
-  g.translate(0, d.length() / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); g.translate(a.x, a.y, a.z);
-  return g;
-}
 const esfera = (r, x, y, z, sx = 1, sy = 1, sz = 1, n = 14) => new THREE.SphereGeometry(r, n, Math.max(6, n * .7 | 0)).scale(sx, sy, sz).translate(x, y, z);
 
 /* ---------------- hormigas humanoides (modelo de DRPIELZ con esqueleto automático) ---------------- */

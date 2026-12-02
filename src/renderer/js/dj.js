@@ -992,7 +992,6 @@ const DJ = (() => {
     d.nodo.port.postMessage({ cmd: 'loop', a, b: a + Math.round(beats * r.per * d.sr), at: Math.round((t - lat()) * ctx.sampleRate) });
     syncBotones();
   }
-  function fxApagarTodo(d) { for (const k in FX_T) if (d.fx[k]) fxPon(d, k, false); }
   /* golpes: roll, freno y backspin. Al terminar, el plato regresa justo donde iría (no se pierde el compás) */
   function fxGolpe(d, id) {
     if (!d || !d.playing || !d.ana || !d.ana.ritmo) return false;
@@ -1308,7 +1307,10 @@ const DJ = (() => {
   }
 
   /* ---------------- interfaz ---------------- */
-  const $q = s => el && el.querySelector(s);
+  /* los elementos se buscan una vez y se recuerdan (pintar corre 60 veces por segundo) */
+  let cacheQ = new Map(), cacheEl = null;
+  const $q = s => { if (!el) return null; if (cacheEl !== el) { cacheQ = new Map(); cacheEl = el; } let e = cacheQ.get(s); if (e === undefined || (e && !e.isConnected)) { e = el.querySelector(s); cacheQ.set(s, e); } return e; };
+  const $qa = s => { if (!el) return []; if (cacheEl !== el) { cacheQ = new Map(); cacheEl = el; } const k = '*' + s; let e = cacheQ.get(k); if (!e || (e[0] && !e[0].isConnected)) { e = [...el.querySelectorAll(s)]; cacheQ.set(k, e); } return e; };
   const fmtT = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   function montar(raiz) {
     el = raiz;
@@ -1469,19 +1471,24 @@ const DJ = (() => {
   function ondaZoom(cv, d) {
     const D = devicePixelRatio || 1, W = Math.round(cv.clientWidth * D), H = Math.round(cv.clientHeight * D);
     if (W < 4 || H < 4) return;
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const x = cv.getContext('2d'); x.clearRect(0, 0, W, H);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv._k = ''; }
     const a = d.ana, o = a && a.onda;
+    /* si no se movió nada (pausa, plato vacío), no se vuelve a dibujar */
+    const clave = [W, H, d.len, !!o, d.cargando, d.pista && d.pista.path, d.len && o ? seg(d).toFixed(3) : 0, rateDe(d), a && a.ritmo ? 1 : 0, d.puntoBar, d.punto, d.ensayo && d.ensayo.en, d.loopB, d.loopA, !!d.loopVis, !!plan, master].join('|');
+    if (cv._k === clave) return; cv._k = clave;
+    const x = cv.getContext('2d'); x.clearRect(0, 0, W, H);
     if (!d.len || !o) { x.fillStyle = 'rgba(255,255,255,.35)'; x.font = `${11 * D}px sans-serif`; x.textAlign = 'center'; x.fillText(d.cargando ? 'Cargando…' : d.pista ? 'Analizando…' : 'Plato ' + 'AB'[d.i] + ' vacío', W / 2, H / 2 + 4 * D); return; }
     const rate = rateDe(d), ventana = 7, pxs = W / ventana, t = seg(d), cx = W / 2, mid = H / 2;
     // cada columna = un trozo de la canción (más rápido = más canción por pixel)
-    for (let px = 0; px < W; px++) {
-      const s = t + (px - cx) / pxs * rate; if (s < 0 || s * o.fps >= o.lo.length) continue;
-      const k = Math.floor(s * o.fps), lo = o.lo[k] / 255, mi = o.mi[k] / 255, hi = o.hi[k] / 255, pas = px < cx;
-      const al = pas ? .45 : 1;
-      x.fillStyle = `rgba(${COLB},${al})`; x.fillRect(px, mid - lo * mid * .95, 1, lo * mid * 1.9);
-      x.fillStyle = `rgba(${COLM},${al})`; x.fillRect(px, mid - mi * mid * .7, 1, mi * mid * 1.4);
-      x.fillStyle = `rgba(${COLA},${al})`; x.fillRect(px, mid - hi * mid * .4, 1, hi * mid * .8);
+    /* agrupado por color: 6 rellenos por cuadro en vez de 3 cambios de color por columna */
+    const capas = [[COLB, .95], [COLM, .7], [COLA, .4]], arr = [o.lo, o.mi, o.hi];
+    for (let ci = 0; ci < 3; ci++) for (let lado = 0; lado < 2; lado++) {
+      const p = new Path2D(), f = capas[ci][1], v = arr[ci], a0 = lado ? Math.ceil(cx) : 0, a1 = lado ? W : Math.ceil(cx);
+      for (let px = a0; px < a1; px++) {
+        const s = t + (px - cx) / pxs * rate; if (s < 0) continue; const k = Math.floor(s * o.fps); if (k >= v.length) break;
+        const h = v[k] / 255 * mid * f; if (h > .3) p.rect(px, mid - h, 1, h * 2);
+      }
+      x.fillStyle = `rgba(${capas[ci][0]},${lado ? 1 : .45})`; x.fill(p);
     }
     const r = a.ritmo;
     if (r) {
@@ -1506,8 +1513,10 @@ const DJ = (() => {
   function vista(cv, d) {
     const D = devicePixelRatio || 1, W = Math.round(cv.clientWidth * D), H = Math.round(cv.clientHeight * D);
     if (W < 4 || H < 4) return;
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; d.ovw = null; }
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; d.ovw = null; cv._k = ''; }
     const x = cv.getContext('2d'), a = d.ana, o = a && a.onda;
+    const clave = [W, H, d.len, !!o, d.ovw && d.ovw.w, d.len ? Math.round(posAhora(d) / d.len * W) : 0, a && a.prog, d.puntoBar, d.ensayo && d.ensayo.en, d.playing, master].join('|');
+    if (cv._k === clave) return; cv._k = clave;
     x.clearRect(0, 0, W, H);
     if (!d.len || !o) return;
     if (!d.ovw || d.ovw.w !== W) {
@@ -1526,9 +1535,10 @@ const DJ = (() => {
   /* platos (jog wheels): un vinilo que gira con la canción (1 vuelta = 1.8 s, como 33⅓) */
   function dibujarPlato(cv, d) {
     if (!cv) return; const D = devicePixelRatio || 1, W = Math.round(cv.clientWidth * D); if (W < 10) return;
-    if (cv.width !== W || cv.height !== W) { cv.width = W; cv.height = W; }
-    const x = cv.getContext('2d'), R = W / 2, c = R; x.clearRect(0, 0, W, W);
+    if (cv.width !== W || cv.height !== W) { cv.width = W; cv.height = W; cv._k = ''; }
     const col = d.i ? '255,150,40' : '42,108,255', ang = d.len ? (seg(d) / 1.8) * Math.PI * 2 : 0, toc = arrastre && arrastre.d === d;
+    const clave = W + '|' + ang.toFixed(3) + '|' + toc + '|' + d.playing + '|' + d.loopB; if (cv._k === clave) return; cv._k = clave;
+    const x = cv.getContext('2d'), R = W / 2, c = R; x.clearRect(0, 0, W, W);
     x.beginPath(); x.arc(c, c, R - D, 0, Math.PI * 2); x.fillStyle = '#0a0a0e'; x.fill();
     x.lineWidth = 2 * D; x.strokeStyle = toc ? `rgba(${col},1)` : d.playing ? `rgba(${col},.55)` : '#2a3150'; x.stroke();
     x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = D; for (let r = R * .42; r < R * .9; r += 3 * D) { x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
@@ -1562,18 +1572,19 @@ const DJ = (() => {
       const est = !d.pista ? '' : d.cargando ? 'Cargando…' : a && a.error ? 'Error al analizar' : !a ? '' : a.prog < .2 ? 'Midiendo el ritmo…' : a.prog < 1 ? 'Separando stems ' + Math.round(a.prog * 100) + '%' : d === decks[master] ? (d.playing ? 'AL AIRE' : 'En pausa') : duo && duo.o === d.i ? 'EN DÚO' : (plan ? 'Entrando…' : d.escucha ? '🎧 Escuchando en silencio' : d.playing ? 'Sonando' : d.ensayo ? 'Ensayada ✓' : 'Lista para entrar');
       txt(`[data-djt="est:${d.i}"]`, est);
       const deck = $q(`.dj-deck[data-d="${d.i}"]`); if (deck) { deck.classList.toggle('aire', d === decks[master] && d.playing); deck.classList.toggle('sonando', d.playing); }
-      el.querySelectorAll(`[data-dj="play:${d.i}"]`).forEach(pb => { if (pb.classList.contains('on') !== d.playing) { pb.classList.toggle('on', d.playing); const u = pb.querySelector('use'); if (u) u.setAttribute('href', d.playing ? '#i-pause' : '#i-play'); } });
+      $qa(`[data-dj="play:${d.i}"]`).forEach(pb => { if (pb.classList.contains('on') !== d.playing) { pb.classList.toggle('on', d.playing); const u = pb.querySelector('use'); if (u) u.setAttribute('href', d.playing ? '#i-pause' : '#i-play'); } });
       // fase: 4 focos, se enciende el tiempo del compás
-      const c = compasDe(d), focos = el.querySelectorAll(`.dj-fase[data-d="${d.i}"] i`);
+      const c = compasDe(d), focos = $qa(`.dj-fase[data-d="${d.i}"] i`);
       focos.forEach((f, k) => f.classList.toggle('on', !!(c && d.playing && ((c.beat - (r ? r.off : 0)) % 4 + 4) % 4 === k)));
       // nivel
-      const vu = $q(`.dj-vu[data-d="${d.i}"] b`); if (vu) { const buf = new Uint8Array(d.an.fftSize); d.an.getByteTimeDomainData(buf); let m = 0; for (const q of buf) { const v = Math.abs(q - 128); if (v > m) m = v; } vu.style.height = Math.min(100, m / 128 * 140) + '%'; }
+      const vu = $q(`.dj-vu[data-d="${d.i}"] b`); if (vu) { const buf = d._vuBuf && d._vuBuf.length === d.an.fftSize ? d._vuBuf : (d._vuBuf = new Uint8Array(d.an.fftSize)); d.an.getByteTimeDomainData(buf); let m = 0; for (let k = 0; k < buf.length; k++) { const v = Math.abs(buf[k] - 128); if (v > m) m = v; } const nv = Math.round(Math.min(100, m / 128 * 140)); if (vu._v !== nv) { vu._v = nv; vu.style.clipPath = `inset(${100 - nv}% 0 0 0)`; } }
       syncStems(d);
       dibujarPlato($q(`.dj-plat[data-d="${d.i}"]`), d);
       txt(`[data-djt="jog:${d.i}"]`, arrastre && arrastre.d === d ? (arrastre.modo === 'empuje' ? 'empujando…' : 'scratch…') : d.playing ? (rate * 100).toFixed(1) + '%' : '');
     });
-    // centro: estado de la mezcla
-    const M = decks[master], O = otro();
+    // centro: estado de la mezcla (los textos que cambian sin parar se actualizan 6 veces por segundo: se leen igual y cuestan mucho menos)
+    const M = decks[master], O = otro(), lento = (cuadros % 10) === 0;
+    if (lento) {
     let info = '';
     if (plan) { const k = Math.max(0, (ctx.currentTime - plan.t0) / plan.barSeg); info = plan.t0 > ctx.currentTime ? `Mezcla en ${Math.ceil((plan.t0 - ctx.currentTime) / plan.barSeg)} compás · ${plan.est.nom}` : `${plan.est.nom} · compás ${Math.min(plan.L, Math.floor(k) + 1)}/${plan.L}`; }
     else if (performance.now() - avisoT < 5000 && aviso) info = aviso;
@@ -1589,10 +1600,12 @@ const DJ = (() => {
     { const v = setting('djAmp') || 100, red = lim ? -lim.reduction : 0; txt('[data-djt=amp]', v + '%'); txt('[data-djt=nivel]', setting('djNivelar') !== false && Math.abs(nivelDb) > .3 ? `${moscaOn() ? '🪰' : ''}${nivelDb > 0 ? '+' : ''}${nivelDb.toFixed(1)} dB` : ''); const li = $q('[data-djt=lim]'); if (li) li.classList.toggle('on', red > 1); }
     txt('[data-djt=mosca4]', moscaOn() && historialMosca.length ? 'Hizo: ' + historialMosca.join(' · ') : '');
     txt('[data-djt=master]', M.ana && M.ana.ritmo ? (M.ana.ritmo.bpm * rateDe(M)).toFixed(1) + ' BPM' : '— BPM');
+    }
     if ((++cuadros % 12) === 0) syncBotones();
     if ((cuadros % 3) === 0) moverSliders();
     // mosca
     { const grande = (setting('djLayout') || 1) === 4, mc = grande ? $q('.dj-gmosca') : $q('.dj-mosca canvas'); if (mc && (!grande || moscaOn())) Mosca.dibujar(mc); }   /* en pantalla grande la mosca acompaña, transparente */
+    if (!lento) return;
     const dd = Mosca.decision(), es = Mosca.estado, inf = Mosca.info;
     txt('[data-djt=mosca1]', !moscaOn() ? 'Préndela con el botón 🪰 MODO MOSCA' : !inf ? 'Despertando…' : `${inf.neuronas.toLocaleString('es-MX')} neuronas · ${inf.sinapsis.toLocaleString('es-MX')} sinapsis · ${es ? Math.round(es.pasosS) : 0} pasos/s`);
     { let top = -1, tv = 0; if (dd && dd.trucos) dd.trucos.forEach((v, k) => { if (v > tv) { tv = v; top = k; } }); txt('[data-djt=mosca2]', moscaOn() && dd ? `${dd.sonando ? '💤 Soñando y repasando · ' : ''}🏆 ${dd.premios} premios · Felicidad ${Math.round(Math.max(0, dd.felicidad) * 100)}% · Avanzar ${Math.round(dd.avanzar * 100)}%${top >= 0 && tv > .2 ? ' · Quiere: ' + TRUCOS[top].nom.toLowerCase() : ''}` : ''); }

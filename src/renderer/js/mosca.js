@@ -7,7 +7,7 @@
    Lo que aprende se guarda (ajuste moscaPesos) para la próxima vez.
 ============================================================================= */
 const Mosca = (() => {
-  let w = null, info = null, est = null, brillo = null, pedidoN = 0, ultGuardar = 0;
+  let w = null, info = null, est = null, brillo = null, pedidoN = 0, ultGuardar = 0, versionB = 0;
   const pendientes = new Map();
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
   const deB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -24,7 +24,7 @@ const Mosca = (() => {
     if (m.tipo === 'listo') { info = m; brillo = new Float32Array(m.neuronas); posiciones = null; }
     else if (m.tipo === 'estado') {
       est = m;
-      if (brillo) for (let i = 0; i < m.spk.length; i++) brillo[i] = m.spk[i] ? 1 : brillo[i] * .82;
+      if (brillo) { for (let i = 0; i < m.spk.length; i++) brillo[i] = m.spk[i] ? 1 : brillo[i] * .82; versionB++; }
       if (performance.now() - ultGuardar > 120000) guardar();
     }
     else if (m.tipo === 'olores') { const p = pendientes.get(m.pedido); if (p) { pendientes.delete(m.pedido); p(m.r); } }
@@ -102,25 +102,35 @@ const Mosca = (() => {
     const d = devicePixelRatio || 1, W = Math.max(10, Math.round(cv.clientWidth * d)), H = Math.max(10, Math.round(cv.clientHeight * d));
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const x = cv.getContext('2d');
-    x.clearRect(0, 0, W, H);
-    x.fillStyle = 'rgba(255,255,255,.55)'; x.font = `${Math.round(10 * d)}px sans-serif`; x.textAlign = 'center';
-    if (!w) { x.fillText('Modo Mosca apagado', W / 2, H / 2); return; }
-    if (!info || !brillo) { x.fillText('Despertando a la mosca…', W / 2, H / 2); return; }
+    const aviso = !w ? 'Modo Mosca apagado' : (!info || !brillo) ? 'Despertando a la mosca…' : '';
+    if (aviso) {
+      const ka = aviso + W + 'x' + H; if (cv._mk === ka) return; cv._mk = ka;
+      x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(255,255,255,.55)'; x.font = `${Math.round(10 * d)}px sans-serif`; x.textAlign = 'center';
+      x.fillText(aviso, W / 2, H / 2); return;
+    }
     const k = W + 'x' + H;
     if (!posiciones || tamano !== k) { posiciones = armar(W, H); tamano = k; }
+    /* sólo se redibuja cuando el cerebro manda un estado nuevo (o cambia el tamaño o hay festejo) */
+    const fe0 = performance.now() - fiesta, clave = versionB + '|' + k + '|' + (fe0 < 1400 ? Math.round(fe0 / 33) : -1);
+    if (cv._mk === clave) return; cv._mk = clave;
+    x.clearRect(0, 0, W, H);
     // silueta del cerebro
     x.strokeStyle = 'rgba(160,190,255,.22)'; x.lineWidth = 1.2 * d; x.fillStyle = 'rgba(90,110,200,.07)';
     const { x0, BW } = caja(W, H), X = v => x0 + v * BW;
     x.beginPath(); x.ellipse(X(.5), H * .5, BW * .21, H * .45, 0, 0, Math.PI * 2); x.fill(); x.stroke();
     x.beginPath(); x.ellipse(X(.17), H * .5, BW * .11, H * .44, 0, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.ellipse(X(.83), H * .5, BW * .11, H * .44, 0, 0, Math.PI * 2); x.stroke();
     const { P, R, col } = posiciones;
-    x.globalCompositeOperation = 'lighter';
+    /* agrupadas por color y por 8 niveles de brillo: unas decenas de rellenos en vez de 10,000 cambios de estilo */
+    if (!posiciones.ci) { const u = [...new Set(col)], m = new Map(u.map((c, i) => [c, i])); posiciones.colores = u; posiciones.ci = Uint16Array.from(col, c => m.get(c) || 0); }
+    const NA = 8, ci = posiciones.ci, cols = posiciones.colores, cubos = new Map();
+    const cubo = key => { let p = cubos.get(key); if (!p) { p = new Path2D(); cubos.set(key, p); } return p; };
     for (let i = 0; i < brillo.length; i++) {
-      const b = brillo[i], r = R[i] * d;
-      x.globalAlpha = .12 + b * .88; x.fillStyle = col[i];
-      if (b > .6 && r > 1.6 * d) { x.beginPath(); x.arc(P[i * 2], P[i * 2 + 1], r * 1.7, 0, Math.PI * 2); x.fill(); }
-      else x.fillRect(P[i * 2] - r / 2, P[i * 2 + 1] - r / 2, r, r);
+      const b = brillo[i], r = R[i] * d, na = Math.min(NA - 1, Math.round(b * (NA - 1)));
+      if (b > .6 && r > 1.6 * d) { const p = cubo(ci[i] * 32 + 16 + na); p.moveTo(P[i * 2] + r * 1.7, P[i * 2 + 1]); p.arc(P[i * 2], P[i * 2 + 1], r * 1.7, 0, Math.PI * 2); }
+      else cubo(ci[i] * 32 + na).rect(P[i * 2] - r / 2, P[i * 2 + 1] - r / 2, r, r);
     }
+    x.globalCompositeOperation = 'lighter';
+    for (const [key, p] of cubos) { const na = key % 16; x.globalAlpha = .12 + na / (NA - 1) * .88; x.fillStyle = cols[key >> 5]; x.fill(p); }
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     // la brújula del complejo central
     if (est) {

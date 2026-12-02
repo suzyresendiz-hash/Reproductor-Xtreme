@@ -248,15 +248,18 @@ function layoutMax() {
     const fw = Math.floor(maxInfo.w / z - exW) + 'px', fh = Math.floor(maxInfo.h / z - exH) + 'px';
     if (raiz.style.getPropertyValue('--fw') !== fw) raiz.style.setProperty('--fw', fw);
     if (raiz.style.getPropertyValue('--fh') !== fh) raiz.style.setProperty('--fh', fh);
+    root.dataset.estirado = '1';
     colocarCajon(); return;
   }
-  st.classList.remove('maxflex');
+  st.classList.remove('maxflex'); root.dataset.estirado = '0';
+  /* aparatos (Game Boy, GameCube...): no se deforman; se agrandan al centro sobre el escritorio de su estilo */
   const r = st.getBoundingClientRect(), sw = r.width, sh = r.height;
   if (!sw || !sh) return;
-  const z = Math.min(2.5, Math.max(.5, Math.min(maxInfo.w / sw, maxInfo.h / sh) * .96));
+  const tb = parseFloat(getComputedStyle(root).getPropertyValue('--task-h')) || 0;
+  const z = Math.min(2.5, Math.max(.5, Math.min(maxInfo.w / sw, (maxInfo.h - tb) / sh) * .94));
   if (Math.abs(z - zoom) > .004) { zoom = z; XP.win.zoom(z); }
   st.style.left = Math.max(0, (maxInfo.w / zoom - sw) / 2) + 'px';
-  st.style.top = Math.max(0, (maxInfo.h / zoom - sh) / 2) + 'px';
+  st.style.top = Math.max(0, ((maxInfo.h - tb) / zoom - sh) / 2) + 'px';
   colocarCajon();
 }
 function pintarMax() {
@@ -284,10 +287,13 @@ function aplicarForma(f = formaDe(skinId)) {
   const sk = $('skin'), raiz = sk.firstElementChild; if (!raiz) return;
   if (SKINS[skinId] && SKINS[skinId].flexible) {
     sk.style.width = sk.style.height = ''; raiz.style.transform = '';
-    raiz.style.setProperty('--fw', (f.w || SKINS[skinId].w || 640) + 'px'); raiz.style.setProperty('--fh', (f.h || SKINS[skinId].h || 440) + 'px');
+    const S = SKINS[skinId], fw = f.w || S.w || 640, fh = f.h || S.h || 440;
+    raiz.style.setProperty('--fw', fw + 'px'); raiz.style.setProperty('--fh', fh + 'px');
+    root.dataset.estirado = (Math.abs(fw - (S.w || 640)) > 2 || Math.abs(fh - (S.h || 440)) > 2) ? '1' : '0';   // estirado: cada tema reparte el espacio extra a su manera
     return;
   }
   const ex = f.ex || 1;
+  root.dataset.estirado = '0';
   raiz.style.transform = ''; sk.style.width = sk.style.height = '';
   if (Math.abs(ex - 1) < .005) return;
   const w = raiz.offsetWidth, h = raiz.offsetHeight;

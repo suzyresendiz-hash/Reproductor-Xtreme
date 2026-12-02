@@ -70,24 +70,6 @@ function texturaBrillo() {
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function texturaVentanas() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const x = c.getContext('2d'); x.fillStyle = '#05060a'; x.fillRect(0, 0, 64, 128);
-  for (let y = 4; y < 124; y += 8) for (let i = 4; i < 60; i += 8) {
-    if (Math.random() < .55) { x.fillStyle = Math.random() < .8 ? '#ffd98a' : '#9fe0ff'; x.globalAlpha = rnd(.5, 1); x.fillRect(i, y, 4, 5); }
-  }
-  x.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function texturaSol(c1, c2) {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, c2); g.addColorStop(1, c1);
-  x.fillStyle = g; x.beginPath(); x.arc(128, 128, 126, 0, Math.PI * 2); x.fill();
-  x.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 9; i++) { const y = 140 + i * 13; x.fillRect(0, y, 256, 2 + i * .9); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 function texturaCircular(img) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d'); x.beginPath(); x.arc(128, 128, 126, 0, Math.PI * 2); x.clip();
@@ -138,28 +120,6 @@ function chispas(n) {
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.2, map: brillo, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   pts.userData.vel = new Float32Array(n * 3); pts.userData.vida = new Float32Array(n); pts.userData.n = n;
   return pts;
-}
-function estallido(p, centro, color, cuantos, fuerza) {
-  const ud = p.userData, pos = p.geometry.attributes.position.array, c = p.geometry.attributes.color.array, k = col(color);
-  let hechos = 0;
-  for (let i = 0; i < ud.n && hechos < cuantos; i++) {
-    if (ud.vida[i] > 0) continue;
-    const t = rnd(0, Math.PI * 2), f = rnd(-1, 1), s = Math.sqrt(1 - f * f), v = fuerza * rnd(.6, 1);
-    pos[i * 3] = centro.x; pos[i * 3 + 1] = centro.y; pos[i * 3 + 2] = centro.z;
-    ud.vel[i * 3] = Math.cos(t) * s * v; ud.vel[i * 3 + 1] = f * v; ud.vel[i * 3 + 2] = Math.sin(t) * s * v;
-    ud.vida[i] = rnd(1, 1.8); c[i * 3] = k.r; c[i * 3 + 1] = k.g; c[i * 3 + 2] = k.b; hechos++;
-  }
-}
-function moverChispas(p, dt, gravedad) {
-  const ud = p.userData, pos = p.geometry.attributes.position.array, c = p.geometry.attributes.color.array;
-  for (let i = 0; i < ud.n; i++) {
-    if (ud.vida[i] <= 0) continue;
-    ud.vida[i] -= dt;
-    ud.vel[i * 3 + 1] -= gravedad * dt;
-    pos[i * 3] += ud.vel[i * 3] * dt; pos[i * 3 + 1] += ud.vel[i * 3 + 1] * dt; pos[i * 3 + 2] += ud.vel[i * 3 + 2] * dt;
-    if (ud.vida[i] <= 0) { pos[i * 3 + 1] = -9999; } else { const f = .985; c[i * 3] *= f; c[i * 3 + 1] *= f; c[i * 3 + 2] *= f; }
-  }
-  p.geometry.attributes.position.needsUpdate = true; p.geometry.attributes.color.needsUpdate = true;
 }
 const dummy = new THREE.Object3D();
 let setTrackUlt = null;

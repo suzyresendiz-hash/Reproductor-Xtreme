@@ -400,10 +400,13 @@ const Vis = (() => {
   }
   function caja(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
   /* letra en un recuadro con la letra y los colores del tema; en pantallas redondas se ajusta al círculo */
+  /* el acomodo de la letra (renglones, tamaño, medidas) se calcula una vez por verso y se reutiliza cada cuadro */
+  let subMemo = new Map(), letraRaiz = null, letraPropia = false;
   function subtitulo(x, w, h, cols, mode, cv) {
     if (setting('letras') === false || w < 110 || h < 34) return;
     if ((cv && cv.dataset.letras === 'no') || (mode === 'mini' && h < 80)) return;   // en pantallitas de la miniatura no cabe la letra
-    if (mode !== 'full' && $('skin').querySelector('[data-letra]')) return;      // el tema tiene su propia pantallita de letras
+    const raiz = $('skin').firstElementChild; if (raiz !== letraRaiz) { letraRaiz = raiz; letraPropia = !!$('skin').querySelector('[data-letra]'); }
+    if (mode !== 'full' && letraPropia) return;      // el tema tiene su propia pantallita de letras
     const L = Letras.ahora(); if (!L || (!L.txt && !L.sig)) return;
     const fam = fuenteTema, redonda = cv && forma(cv) === 'redonda', chica = h < 110;
     const base = Math.max(10, Math.min(mode === 'full' ? 38 : 24, h * (chica ? .34 : redonda ? .06 : .07)));
@@ -411,13 +414,21 @@ const Vis = (() => {
     // ancho disponible: en un círculo, la cuerda a esa altura
     const maxW = redonda ? 2 * Math.sqrt(Math.max(0, (w / 2) ** 2 - (cy - h / 2) ** 2)) * .78 : w * .86;
     x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `700 ${base}px ${fam}`;
-    let lineas = L.txt ? partir(x, L.txt, maxW) : [];
-    let f = base; const ancho = () => Math.max(...lineas.map(t => x.measureText(t).width), 1);
-    if (lineas.length && ancho() > maxW) { f = Math.max(9, base * maxW / ancho()); x.font = `700 ${f}px ${fam}`; }
-    const sig = (!chica && !redonda && L.sig) ? L.sig : '', fs = f * .7;
-    const altoTxt = lineas.length * f * 1.18 + (sig ? fs * 1.3 : 0), padX = f * .7, padY = f * .4;
-    let anchoCaja = Math.min(maxW / .78 * .96, Math.max(ancho(), sig ? (x.font = `600 ${fs}px ${fam}`, x.measureText(sig).width) : 0) + padX * 2);
+    const mk = [L.txt, L.sig, w, h, mode, fam, redonda].join('|');
+    let m = subMemo.get(mk);
+    if (!m) {
+      x.font = `700 ${base}px ${fam}`;
+      const lineas = L.txt ? partir(x, L.txt, maxW) : [];
+      let f = base; const ancho = () => Math.max(...lineas.map(t => x.measureText(t).width), 1);
+      if (lineas.length && ancho() > maxW) { f = Math.max(9, base * maxW / ancho()); x.font = `700 ${f}px ${fam}`; }
+      const sig = (!chica && !redonda && L.sig) ? L.sig : '', fs = f * .7, an = ancho(), tws = lineas.map(t => x.measureText(t).width);
+      const anchoCaja = Math.min(maxW / .78 * .96, Math.max(an, sig ? (x.font = `600 ${fs}px ${fam}`, x.measureText(sig).width) : 0) + f * .7 * 2);
+      m = { lineas, f, sig, fs, anchoCaja, tws };
+      if (subMemo.size > 40) subMemo.clear();
+      subMemo.set(mk, m);
+    }
+    const { lineas, f, sig, fs, anchoCaja, tws } = m;
+    const altoTxt = lineas.length * f * 1.18 + (sig ? fs * 1.3 : 0), padY = f * .4;
     x.font = `700 ${f}px ${fam}`;
     const top = cy - altoTxt / 2 - padY, left = w / 2 - anchoCaja / 2;
     // recuadro: vidrio oscuro con el color del tema
@@ -425,7 +436,7 @@ const Vis = (() => {
     x.fillStyle = 'rgba(0,0,0,.52)'; x.fill(); x.lineWidth = Math.max(1, f * .07); x.strokeStyle = cols[0]; x.globalAlpha = .7; x.stroke(); x.globalAlpha = 1;
     let y = top + padY + f * .6;
     lineas.forEach((t, n) => {
-      const tw = x.measureText(t).width;
+      const tw = tws[n];
       x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText(t, w / 2, y);
       // karaoke: se colorea lo que ya se cantó (por línea si son dos)
       const k = L.sinc ? Math.max(0, Math.min(1, L.k * lineas.length - n)) : 1;

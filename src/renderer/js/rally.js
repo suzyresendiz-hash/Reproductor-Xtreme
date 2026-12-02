@@ -44,7 +44,7 @@ const ANCHO = 8;              // media anchura del asfalto (4 carriles)
 const N = 1600;               // muestras a lo largo del circuito
 
 /* ---------------- Texturas pintadas a mano (en lienzos) ---------------- */
-function lienzo(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c; }
+function lienzo(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d', { willReadFrequently: true }), w, h); return c; }
 function tex(c, rep) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (rep) t.repeat.set(rep[0], rep[1]); return t; }
 function granos(x, w, h, n, colores, tam = 2) { for (let i = 0; i < n; i++) { x.fillStyle = colores[(Math.random() * colores.length) | 0]; x.globalAlpha = rnd(.15, .5); x.fillRect(Math.random() * w, Math.random() * h, tam, tam); } x.globalAlpha = 1; }
 const texAsfalto = () => tex(lienzo(256, 256, (x, w, h) => {
