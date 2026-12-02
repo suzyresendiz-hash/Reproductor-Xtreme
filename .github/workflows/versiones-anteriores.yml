@@ -29,7 +29,9 @@ jobs:
           git log --reverse --format='%H %s' --grep='^Versión ' | while read -r sha _ v; do
             t="v$v"
             if gh release view "$t" >/dev/null 2>&1; then echo "ya existe $t"; continue; fi
-            git tag -f "$t" "$sha" && git push -f origin "$t"
+            # las versiones 2.0-5.5 traen su propio archivo de GitHub Actions: GitHub no deja etiquetarlas desde aquí
+            if git ls-tree -r --name-only "$sha" | grep -q '^\.github/workflows/'; then echo "se omite $t"; continue; fi
+            git tag -f "$t" "$sha" && git push -f origin "$t" || continue
             gh release create "$t" --title "Versión $v" --latest=false \
               --notes "Versión anterior $v (código). Para usar el reproductor, descarga la versión más reciente."
             sleep 2
