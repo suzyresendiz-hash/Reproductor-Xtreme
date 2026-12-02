@@ -939,6 +939,16 @@ const DJ = (() => {
     ['gate', 'GATE', [['div', 'Corte', { opc: [1, 2, 4, 8] }, v => '1/' + v * 4], ['prof', 'Profundidad', { r: [0, 1, .01] }, v => Math.round(v * 100) + '%']]],
     ['filtro', 'FILTRO', [['q', 'Resonancia', { r: [.5, 12, .1] }, v => v.toFixed(1)]]]
   ];
+  /* selector de escena 3D dentro del tema DJ (antes sólo se elegía en Ajustes → Visualizadores) */
+  function armarEscenas(raiz) {
+    const sel = raiz.querySelector('.dj-escena'), global = document.getElementById('scene'); if (!sel) return;
+    const fav = ['buck', 'buckplaya'];
+    const ops = global ? [...global.options].map(o => [o.value, o.textContent]) : [['ninguna', 'Sin escena'], ['buck', 'Buck la mosca (DJ Club)'], ['buckplaya', 'Buck la mosca (Playa)']];
+    ops.sort((a, b) => (fav.includes(b[0]) - fav.includes(a[0])));   // Buck primero
+    sel.innerHTML = ops.map(([v, t]) => `<option value="${v}">${v === 'ninguna' ? '🎵 Sin escena (2D)' : fav.includes(v) ? '🪰 ' + t : t}</option>`).join('');
+    sel.value = setting('scene') || 'ninguna';
+    sel.onchange = () => { setting('scene', sel.value); if (global) { global.value = sel.value; global.dispatchEvent(new Event('change')); } toast('Escena: ' + sel.options[sel.selectedIndex].textContent); };
+  }
   function armarPanel(raiz) {
     cargarFxp();
     const box = raiz.querySelector('.dj-fxpanel'); if (!box) return;
@@ -1308,6 +1318,7 @@ const DJ = (() => {
     raiz.querySelectorAll('canvas.dj-ovw').forEach(cv => cv.addEventListener('click', e => { const d = decks[+cv.dataset.d]; if (!d || !d.len) return; const b = cv.getBoundingClientRect(), sC = (e.clientX - b.left) / b.width * d.len / d.sr; tocoUsuario(d.i, 'arrastre'); if (e.shiftKey) { buscarFrase(d, sC); return; } if (d.escucha) { d.escucha = null; pausarDeck(d); resetDeck(d); } if (!d.playing) ponerCue(d, sC * d.sr); else { buscarDeck(d, Math.round(sC * d.sr)); setTimeout(() => respetarFase(d), 120); } }));
     { const a = raiz.querySelector('[data-djr=amp]'); if (a) a.value = setting('djAmp') || 100; }
     aplicarLayout(); armarPanel(raiz);
+    armarEscenas(raiz);
     /* arrastrar la onda de arriba: elige dónde empieza (plato quieto) o scratch (plato sonando) */
     raiz.querySelectorAll('canvas.dj-zoom').forEach(cv => {
       cv.addEventListener('pointerdown', e => {

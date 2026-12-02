@@ -89,6 +89,7 @@ SKINS.dj = {
     <div class="dj-logo"><b>XTREME</b><i>DJ</i></div>
     <span class="dj-mbpm" data-djt="master">— BPM</span>
     <span class="dj-lay" title="Dónde va el visualizador">${[1, 2, 3, 4].map(n => `<button data-dj="lay:${n}" title="${['Normal: abajo, junto a la mosca', 'En los huecos de los platos', 'De fondo, detrás de platos y mezclador', 'Pantalla grande: sólo las pistas, controles y efectos'][n - 1]}">${n}</button>`).join('')}</span>
+    <select class="dj-escena" title="Escena 3D del visualizador"></select>
     <button class="dj-tg" data-dj="auto" title="El DJ automático elige, cuadra y mezcla solo">AUTO</button>
     <button class="dj-tg mosca" data-dj="mosca" title="Un cerebro de mosca de 2,658 neuronas decide cuándo y cómo mezclar">🪰 MODO MOSCA</button>
     <span class="grow" data-grab></span>

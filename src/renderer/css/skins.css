@@ -1754,3 +1754,5 @@ button svg{pointer-events:none}
 .dj-seg.loop{border-left-color:rgba(255,255,255,.15)}
 .dj-fase i{background:#14161a;box-shadow:inset 0 1px 2px #000}
 .dj-plat{box-shadow:0 0 0 2px #000,0 0 0 3px rgba(255,255,255,.2),0 4px 14px rgba(0,0,0,.8)}
+.dj-escena{height:24px;max-width:190px;margin-left:6px;border-radius:5px;border:1px solid #000;background:linear-gradient(180deg,#5a5f67 0,#3a3e45 48%,#1d1f23 50%,#2a2d33 100%);color:#eef3f8;font:600 11px 'Segoe UI',sans-serif;padding:0 4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.dj-escena option{background:#14161a;color:#eef3f8}
