@@ -2,7 +2,7 @@
    La mosca mezcla tu lista con el mismo motor y el mismo cerebro del tema DJ, sin su pantalla. */
 const AutoMix = (() => {
   let box = null, btn = null, ya = null, globo = null, quiere = false, ocupado = false, ultAviso = 0, globoT = 0;
-  const pos = () => Object.assign({ x: 1, y: 1 }, setting('automixPos') || {});
+  const pos = () => Object.assign({ x: 1, y: .62 }, setting('automixPos') || {});
 
   function crear() {
     box = document.createElement('div'); box.id = 'automix';

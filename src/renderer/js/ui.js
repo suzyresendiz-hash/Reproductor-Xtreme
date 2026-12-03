@@ -451,6 +451,7 @@ function act(a, el, e) {
     case 'play': return Player.toggle();
     case 'pause': return Player.pause();
     case 'stop': return Player.stop();
+    case 'eject': return Player.eject();
     case 'prev': return Player.prev();
     case 'next': return Player.next();
     case 'shuffle': setting('shuffle', !setting('shuffle')); syncListOpts(); return refresh();

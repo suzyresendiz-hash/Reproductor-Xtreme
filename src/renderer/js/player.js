@@ -120,8 +120,8 @@ const Player = (() => {
   const normRuta = p => String(p || '').replace(/\\/g, '/').toLowerCase();
   const dentro = i => { if (!ambito) return true; const t = list[i]; return !!t && normRuta(t.path).startsWith(ambito.ruta); };
   function setAmbito(ruta, nombre) {
-    ambito = ruta ? { ruta: normRuta(ruta).replace(/\/?$/, '/'), nombre: nombre || ruta.split(/[\\/]/).filter(Boolean).pop() } : null;
-    if (ambito) toast(`Sólo se reproducirá la carpeta «${ambito.nombre}»`);
+    ambito = ruta ? { ruta: normRuta(ruta).replace(/\/?$/, '/'), nombre: nombre || ruta.split(/[\\/]/).filter(Boolean).pop(), oidas: new Set() } : null;   /* la carpeta siempre suena en aleatorio */
+    if (ambito) toast(`🔀 Carpeta «${ambito.nombre}» en aleatorio`);
     changed();
   }
   function pick(dir, auto) {
@@ -129,10 +129,14 @@ const Player = (() => {
     if (auto && setting('repeat') === 'one') return cur;
     const validos = ambito ? list.map((_, i) => i).filter(dentro) : null;
     if (validos && !validos.length) ambito = null;
-    if (setting('shuffle') && list.length > 1) {
+    if ((setting('shuffle') || ambito) && list.length > 1) {
       if (dir < 0 && history.length) { const h = history.pop(); return h >= 0 && h < list.length ? h : 0; }
-      const pool = ambito ? validos.filter(i => i !== cur) : null;
-      if (pool) return pool.length ? pool[Math.floor(Math.random() * pool.length)] : cur;
+      if (ambito) {   /* aleatorio de la carpeta: no repite hasta que hayan sonado todas */
+        if (cur >= 0 && list[cur]) ambito.oidas.add(list[cur].path);
+        let pool = validos.filter(i => i !== cur && !ambito.oidas.has(list[i].path));
+        if (!pool.length) { ambito.oidas.clear(); if (cur >= 0 && list[cur]) ambito.oidas.add(list[cur].path); pool = validos.filter(i => i !== cur); }
+        return pool.length ? pool[Math.floor(Math.random() * pool.length)] : cur;
+      }
       let r; do { r = Math.floor(Math.random() * list.length); } while (r === cur);
       return r;
     }
@@ -176,6 +180,13 @@ const Player = (() => {
     if (Engine.time > 4) { Engine.seek(0); return; }
     const n = pick(-1, false);
     if (n >= 0) prepare(n, 0, true);
+  }
+  /* ⏏ expulsar: quita la canción del reproductor (como sacar el disco); la lista se queda igual */
+  function eject() {
+    if (typeof DJ !== 'undefined' && DJ.activo) { DJ.detener(); toast('⏏ Canción detenida'); return; }
+    if (source === 'spotify') { Spot.cmd('pause'); return; }
+    Engine.melody(false); Engine.unload(); cur = -1; trackCover = null; trackInfo = {};
+    render(); save(); changed(); toast('⏏ Canción expulsada');
   }
   function stop() {
     if (typeof DJ !== 'undefined' && DJ.activo) return DJ.detener();
@@ -347,7 +358,7 @@ const Player = (() => {
   }
 
   return {
-    restore, add, render, wireList, toggle, setAmbito, dentro, get ambito() { return ambito; }, play, pause, next: () => next(false), prev, stop, seekFrac, seekBy, playIndex,
+    restore, add, render, wireList, toggle, setAmbito, dentro, get ambito() { return ambito; }, play, pause, next: () => next(false), prev, stop, eject, seekFrac, seekBy, playIndex,
     setVolume, setMuted, onSpotify, useSpotify, goLocal, now, urlDe: xpmUrl,
     set alTerminar(fn) { alTerminar = fn; }, siguienteAuto: () => next(true),
     get source() { return source; }, get lista() { return list; }, get actual() { return cur; }, get seleccion() { return [...sel]; }, get sp() { return sp; }, get count() { return list.length; },

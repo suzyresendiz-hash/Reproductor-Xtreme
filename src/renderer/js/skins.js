@@ -32,7 +32,7 @@ SKINS.simple = {
   <div class="vlc-seek"><span data-show="time">0:00</span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur">0:00</span></div>
   <div class="vlc-ctl">
     ${B('play', 'play', 'vlc-play', 'Reproducir')}<i class="vlc-sep"></i>
-    ${B('prev', 'prev', '', 'Anterior')}${B('stop', 'stop', '', 'Detener')}${B('next', 'next', '', 'Siguiente')}<i class="vlc-sep"></i>
+    ${B('prev', 'prev', '', 'Anterior')}${B('stop', 'stop', '', 'Detener')}${B('next', 'next', '', 'Siguiente')}${B('eject', 'eject', '', 'Expulsar canción')}<i class="vlc-sep"></i>
     ${B('full', 'full', '', 'Pantalla completa')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('go:list', 'list', '', 'Lista de reproducción')}${B('shuffle', 'shuf', '', 'Aleatorio')}${B('repeat', 'rep', '', 'Repetir')}
     <span class="grow"></span>${B('mute', 'vol', '', 'Silencio')}<input type="range" class="rng vlc-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span class="vlc-pv" data-show="vol"></span>
   </div>
@@ -168,7 +168,7 @@ SKINS.winamp = {
     </div>
     <input type="range" class="rng wa-seek" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso">
     <div class="wa-ctl">
-      ${B('prev', 'prev', 'wa-b', 'Anterior')}${B('play', 'play', 'wa-b', 'Reproducir', ' data-swap="no"')}${B('pause', 'pause', 'wa-b', 'Pausa')}${B('stop', 'stop', 'wa-b', 'Detener')}${B('next', 'next', 'wa-b', 'Siguiente')}${B('open', 'eject', 'wa-b ej', 'Abrir archivos')}
+      ${B('prev', 'prev', 'wa-b', 'Anterior')}${B('play', 'play', 'wa-b', 'Reproducir', ' data-swap="no"')}${B('pause', 'pause', 'wa-b', 'Pausa')}${B('stop', 'stop', 'wa-b', 'Detener')}${B('next', 'next', 'wa-b', 'Siguiente')}${B('eject', 'eject', 'wa-b', 'Expulsar canción')}${B('open', 'folder', 'wa-b ej', 'Abrir archivos')}
       ${T('shuffle', 'SHUFFLE', 'wa-t', 'Aleatorio')}${T('repeat', '↻', 'wa-t rp', 'Repetir')}
       ${T('go:opt', '⚙', 'wa-logo', 'Opciones')}
     </div>
@@ -220,7 +220,7 @@ SKINS.xp = {
     <div class="xp-seek"><span data-show="time"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur"></span></div>
     <div class="xp-ctl">
       ${B('play', 'play', 'xp-play', 'Reproducir')}
-      ${B('stop', 'stop', 'xp-b', 'Detener')}${B('prev', 'prev', 'xp-b', 'Anterior')}${B('next', 'next', 'xp-b', 'Siguiente')}
+      ${B('stop', 'stop', 'xp-b', 'Detener')}${B('eject', 'eject', 'xp-b', 'Expulsar canción')}${B('prev', 'prev', 'xp-b', 'Anterior')}${B('next', 'next', 'xp-b', 'Siguiente')}
       <span class="xp-sep"></span>${B('shuffle', 'shuf', 'xp-t', 'Aleatorio')}${B('repeat', 'rep', 'xp-t', 'Repetir')}
       <span class="xp-status" data-show="status"></span>
       ${B('mute', 'vol', 'xp-t', 'Silencio')}<input type="range" class="rng xp-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen">
@@ -252,7 +252,7 @@ SKINS.vista = {
     <input type="range" class="rng vs-seek" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso">
     <div class="vs-left"><div class="scr cover vs-thumb"><img data-art alt=""></div><div class="vs-tt"><b data-show="title"></b><span data-show="status"></span></div></div>
     <div class="vs-center">
-      ${B('shuffle', 'shuf', 'vs-s', 'Aleatorio')}${B('repeat', 'rep', 'vs-s', 'Repetir')}${B('stop', 'stop', 'vs-s', 'Detener')}
+      ${B('shuffle', 'shuf', 'vs-s', 'Aleatorio')}${B('repeat', 'rep', 'vs-s', 'Repetir')}${B('stop', 'stop', 'vs-s', 'Detener')}${B('eject', 'eject', 'vs-s', 'Expulsar canción')}
       <div class="vs-trio">${B('prev', 'prev', 'vs-pn l', 'Anterior')}${B('play', 'play', 'vs-orb', 'Reproducir')}${B('next', 'next', 'vs-pn r', 'Siguiente')}</div>
       ${B('mute', 'vol', 'vs-s', 'Silencio')}<input type="range" class="rng vs-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen">
     </div>
@@ -275,7 +275,7 @@ SKINS.win7 = {
     <input type="range" class="rng w7-seek" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso">
     ${B('play', 'play', 'w7-b w7-play', 'Reproducir')}
     ${B('prev', 'prev', 'w7-b w7-prev', 'Anterior')}${B('next', 'next', 'w7-b w7-next', 'Siguiente')}
-    ${B('stop', 'stop', 'w7-b w7-stop', 'Detener')}
+    ${B('stop', 'stop', 'w7-b w7-stop', 'Detener')}${B('eject', 'eject', 'w7-s w7-eject', 'Expulsar canción')}
     ${B('shuffle', 'shuf', 'w7-s w7-shuf', 'Aleatorio')}${B('repeat', 'rep', 'w7-s w7-rep', 'Repetir')}
     ${B('vol-', 'minus', 'w7-s w7-vm', 'Bajar volumen')}${B('vol+', 'add', 'w7-s w7-vp', 'Subir volumen')}
     <span class="w7-volv vol-wheel" data-show="vol"></span>
@@ -307,7 +307,7 @@ SKINS.win8 = {
       <div class="tile t-art">${SCR('cover')}<div class="t-lbl"><b data-marquee="title"><span></span></b><span data-show="artist"></span></div></div>
       <div class="tile t-now"><small>Reproduciendo</small><b data-show="status"></b><div class="t-bar" data-bar="seek" data-act="seekclick"><i></i></div><span><span data-show="time"></span> / <span data-show="dur"></span></span></div>
       ${B('play', 'play', 'tile t-play', 'Reproducir')}
-      ${B('prev', 'prev', 'tile t-prev', 'Anterior')}${B('next', 'next', 'tile t-next', 'Siguiente')}${B('stop', 'stop', 'tile t-stop', 'Detener')}
+      ${B('prev', 'prev', 'tile t-prev', 'Anterior')}${B('next', 'next', 'tile t-next', 'Siguiente')}${B('stop', 'stop', 'tile t-stop', 'Detener')}${B('eject', 'eject', 'tile t-eject', 'Expulsar canción')}
       <div class="tile t-vol vol-wheel">${B('vol-', 'minus', '', 'Bajar')}<b data-show="vol"></b>${B('vol+', 'add', '', 'Subir')}<small>Volumen</small></div>
       <button class="tile t-list" data-act="go:list">${ic('list')}<b>Lista</b><small data-show="track"></small></button>
       <button class="tile t-eq" data-act="go:eq"><canvas data-vis data-vis-type="barras" data-vis-n="8" data-vis-colors="#ffffff|#ffffff|#ffffff" data-vis-mono></canvas><b>Ecualizador</b></button>
@@ -335,8 +335,8 @@ SKINS.win98 = {
       <div class="w98-top">
         <div class="w98-lcd"><span class="w98-trk">[<span data-show="track"></span>]</span><span class="w98-time" data-show="time2"></span></div>
         <div class="w98-btns">
-          <div class="w98-row">${B('play', 'play', 'w98-b wide', 'Reproducir')}${B('pause', 'pause', 'w98-b', 'Pausa')}${B('stop', 'stop', 'w98-b', 'Detener')}</div>
-          <div class="w98-row">${B('prev', 'prev', 'w98-b', 'Anterior')}${B('seek-', 'back', 'w98-b', 'Retroceder')}${B('seek+', 'next', 'w98-b', 'Adelantar')}${B('next', 'next', 'w98-b', 'Siguiente')}${B('open', 'eject', 'w98-b', 'Abrir')}</div>
+          <div class="w98-row">${B('play', 'play', 'w98-b wide', 'Reproducir')}${B('pause', 'pause', 'w98-b', 'Pausa')}${B('stop', 'stop', 'w98-b', 'Detener')}${B('eject', 'eject', 'w98-b', 'Expulsar canción')}</div>
+          <div class="w98-row">${B('prev', 'prev', 'w98-b', 'Anterior')}${B('seek-', 'back', 'w98-b', 'Retroceder')}${B('seek+', 'next', 'w98-b', 'Adelantar')}${B('next', 'next', 'w98-b', 'Siguiente')}${B('open', 'folder', 'w98-b', 'Abrir')}</div>
         </div>
       </div>
       <label class="w98-f">Artista: <span class="w98-combo"><span data-show="artist"></span><i>▼</i></span></label>
@@ -381,7 +381,7 @@ SKINS.win10 = {
   <footer class="w10-bar">
     <div class="w10-np"><div class="scr cover w10-thumb"><img data-art alt=""></div><div><b data-show="title"></b><span data-show="artist"></span></div></div>
     <div class="w10-mid">
-      <div class="w10-ctl">${B('shuffle', 'shuf', 'w10-s', 'Aleatorio')}${B('prev', 'prev', 'w10-s', 'Anterior')}${B('play', 'play', 'w10-play', 'Reproducir')}${B('next', 'next', 'w10-s', 'Siguiente')}${B('repeat', 'rep', 'w10-s', 'Repetir')}</div>
+      <div class="w10-ctl">${B('shuffle', 'shuf', 'w10-s', 'Aleatorio')}${B('prev', 'prev', 'w10-s', 'Anterior')}${B('play', 'play', 'w10-play', 'Reproducir')}${B('next', 'next', 'w10-s', 'Siguiente')}${B('repeat', 'rep', 'w10-s', 'Repetir')}${B('eject', 'eject', 'w10-s', 'Expulsar canción')}</div>
       <div class="w10-seek"><span data-show="time"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur"></span></div>
     </div>
     <div class="w10-r">${B('mute', 'vol', 'w10-s', 'Silencio')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen">${B('full', 'full', 'w10-s', 'Pantalla completa')}</div>
@@ -403,7 +403,7 @@ SKINS.win11 = {
     </header>
     <div class="w11-meta" data-grab><b data-marquee="title"><span></span></b><span data-show="artist"></span><span class="badge-sp">${ic('spotify')} Spotify</span></div>
     <div class="w11-seek"><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><div><span data-show="time"></span><span data-show="dur"></span></div></div>
-    <div class="w11-ctl">${B('shuffle', 'shuf', 'w11-s', 'Aleatorio')}${B('prev', 'prev', 'w11-s', 'Anterior')}${B('play', 'play', 'w11-play', 'Reproducir')}${B('next', 'next', 'w11-s', 'Siguiente')}${B('repeat', 'rep', 'w11-s', 'Repetir')}</div>
+    <div class="w11-ctl">${B('shuffle', 'shuf', 'w11-s', 'Aleatorio')}${B('prev', 'prev', 'w11-s', 'Anterior')}${B('play', 'play', 'w11-play', 'Reproducir')}${B('next', 'next', 'w11-s', 'Siguiente')}${B('repeat', 'rep', 'w11-s', 'Repetir')}${B('eject', 'eject', 'w11-s', 'Expulsar canción')}</div>
     <div class="w11-vol">${B('mute', 'vol', 'w11-s', 'Silencio')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span data-show="vol"></span></div>
   </div>
 </div>`,
@@ -432,7 +432,7 @@ SKINS.mac9 = {
       <div class="m9-bar" data-bar="seek" data-act="seekclick"><i></i></div>
     </div>
     <div class="m9-grid">
-      ${B('stop', 'stop', 'm9-b', 'Detener')}${B('play', 'play', 'm9-b', 'Reproducir/Pausa')}${B('open', 'eject', 'm9-b', 'Abrir archivos')}
+      ${B('stop', 'stop', 'm9-b', 'Detener')}${B('eject', 'eject', 'm9-b', 'Expulsar canción')}${B('play', 'play', 'm9-b', 'Reproducir/Pausa')}${B('open', 'folder', 'm9-b', 'Abrir archivos')}
       ${B('prev', 'prev', 'm9-b', 'Anterior')}${B('next', 'next', 'm9-b', 'Siguiente')}${B('go:list', 'list', 'm9-b', 'Lista')}
     </div>
   </div>
@@ -460,7 +460,7 @@ SKINS.aqua = {
     </div>
     <div class="aq-right">
       <label class="aq-search">${ic('search')}<input placeholder="Buscar" class="nodrag" data-filter></label>
-      <div class="aq-rb">${B('full', 'full', 'aq-g', 'Visualizador')}${B('open', 'eject', 'aq-g', 'Agregar música')}</div>
+      <div class="aq-rb">${B('full', 'full', 'aq-g', 'Visualizador')}${B('open', 'folder', 'aq-g', 'Agregar música')}${B('eject', 'eject', 'aq-g', 'Expulsar canción')}</div>
     </div>
   </header>
   <div class="aq-mid">
@@ -493,7 +493,7 @@ SKINS.mac = {
   <div class="mc-art scr cover" data-grab><div class="blur"></div><img data-art alt=""><div class="mc-ph">${ic('note')}</div><canvas data-vis data-vis-type="espectro" data-vis-colors="rgba(255,255,255,.5)|rgba(255,255,255,.35)|rgba(255,255,255,.8)"></canvas></div>
   <div class="mc-meta"><b data-marquee="title"><span></span></b><span data-show="artist"></span></div>
   <div class="mc-seek"><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><div><span data-show="time"></span><span data-show="remain"></span></div></div>
-  <div class="mc-ctl">${B('shuffle', 'shuf', 'mc-s', 'Aleatorio')}${B('prev', 'prev', 'mc-b', 'Anterior')}${B('play', 'play', 'mc-play', 'Reproducir')}${B('next', 'next', 'mc-b', 'Siguiente')}${B('repeat', 'rep', 'mc-s', 'Repetir')}</div>
+  <div class="mc-ctl">${B('shuffle', 'shuf', 'mc-s', 'Aleatorio')}${B('prev', 'prev', 'mc-b', 'Anterior')}${B('play', 'play', 'mc-play', 'Reproducir')}${B('next', 'next', 'mc-b', 'Siguiente')}${B('repeat', 'rep', 'mc-s', 'Repetir')}${B('eject', 'eject', 'mc-s', 'Expulsar canción')}</div>
   <div class="mc-vol">${B('mute', 'vol', 'mc-s', 'Silencio')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen">${ic('vol')}</div>
   <nav class="mc-dock">${B('go:list', 'list', '', 'Lista')}${B('go:eq', 'eq', '', 'Ecualizador')}${B('full', 'full', '', 'Visualizador')}${B('go:opt', 'gear', '', 'Ajustes')}</nav>
 </div>`,
@@ -525,7 +525,7 @@ SKINS.linux = {
     <div class="lx-r">
       <div class="lx-meta"><small data-show="src"></small><b data-marquee="title"><span></span></b><span data-show="artist"></span></div>
       <div class="lx-seek"><span data-show="time"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span data-show="dur"></span></div>
-      <div class="lx-ctl">${B('shuffle', 'shuf', 'lx-s', 'Aleatorio')}${B('prev', 'prev', 'lx-b', 'Anterior')}${B('play', 'play', 'lx-play', 'Reproducir')}${B('next', 'next', 'lx-b', 'Siguiente')}${B('repeat', 'rep', 'lx-s', 'Repetir')}</div>
+      <div class="lx-ctl">${B('shuffle', 'shuf', 'lx-s', 'Aleatorio')}${B('prev', 'prev', 'lx-b', 'Anterior')}${B('play', 'play', 'lx-play', 'Reproducir')}${B('next', 'next', 'lx-b', 'Siguiente')}${B('repeat', 'rep', 'lx-s', 'Repetir')}${B('eject', 'eject', 'lx-s', 'Expulsar canción')}</div>
       <div class="lx-vol">${ic('vol')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen"><span data-show="vol"></span></div>
       <nav class="lx-tabs">${T('go:list', 'Lista')}${T('go:eq', 'Ecualizador')}${T('open', '+ Agregar')}</nav>
     </div>
@@ -543,7 +543,6 @@ SKINS.gamecube = {
     <div class="gc-lid">
       <canvas data-vis data-vis-type="circulo" data-vis-r=".36" data-vis-l=".13" data-vis-n="64"></canvas>
       <div class="gc-disc"><div class="gc-label scr cover"><div class="blur"></div><img data-art alt=""></div><i class="gc-ring"></i><i class="gc-hole"></i></div><i class="gc-gloss"></i>
-      ${B('open', 'eject', 'gc-open', 'Abrir archivos')}
     </div>
     <div class="gc-lcd"><span data-marquee><span></span></span><b data-show="time2"></b></div>
     <div class="gc-pad">
@@ -555,7 +554,7 @@ SKINS.gamecube = {
       <div class="gc-c" data-knob="vol" title="Volumen (gira)"><div class="kn"><i></i></div><small>VOL</small></div>
     </div>
     <div class="gc-front">
-      ${B('close', 'power', 'gc-pw', 'Apagar')}<i class="gc-led" data-led="play"></i>
+      ${B('close', 'power', 'gc-pw', 'Apagar')}<i class="gc-led" data-led="play"></i>${B('open', 'folder', 'gc-small', 'Abrir archivos')}${B('eject', 'eject', 'gc-small', 'Expulsar canción')}
       <span class="grow"></span>${T('shuffle', 'Z', 'gc-z', 'Aleatorio')}${T('repeat', '↻', 'gc-z', 'Repetir')}${B('mini', 'mini', 'gc-small', 'Miniatura')}${B('min', 'minus', 'gc-small', 'Minimizar')}
     </div>
   </div>
@@ -576,7 +575,7 @@ SKINS.switch = {
     ${B('full', 'full', 'sw-cap', 'Captura: visualizador')}
   </div>
   <div class="sw-body" data-grab>
-    <div class="sw-top">${B('mini', 'mini', 'sw-ts', 'Miniatura')}${B('min', 'minus', 'sw-ts', 'Minimizar')}${B('close', 'power', 'sw-ts', 'Apagar')}</div>
+    <div class="sw-top">${B('eject', 'eject', 'sw-ts', 'Expulsar canción')}${B('mini', 'mini', 'sw-ts', 'Miniatura')}${B('min', 'minus', 'sw-ts', 'Minimizar')}${B('close', 'power', 'sw-ts', 'Apagar')}</div>
     <div class="sw-screen">
       <div class="sw-status"><span data-show="clock"></span><span class="grow"></span><span class="badge-sp">${ic('spotify')} Spotify</span><span>${ic('vol')} <span data-show="vol"></span></span><i class="sw-batt"></i></div>
       <div class="sw-pages" data-slot="pages">
@@ -628,6 +627,7 @@ SKINS.gameboy = {
     <div class="gb-ab">${B('stop', '', 'gb-b', 'B: Detener', ' data-l="B"')}${B('play', '', 'gb-a', 'A: Reproducir', ' data-swap="no" data-l="A"')}</div>
   </div>
   <div class="gb-ss" data-grab>
+    <span>${B('eject', '', 'gb-pill', 'Expulsar canción')}<small>EJECT</small></span>
     <span>${B('go:list', '', 'gb-pill', 'Lista')}<small>LISTA</small></span>
     <span>${B('go:eq', '', 'gb-pill', 'Ecualizador')}<small>EQ</small></span>
     <span>${B('go:sp', '', 'gb-pill', 'Spotify')}<small>SPOTIFY</small></span>
@@ -666,6 +666,7 @@ SKINS.ps1 = {
         <span class="ps-pw">${B('close', 'power', 'ps-r', 'Apagar')}<small>POWER</small><i class="ps-led" data-led="play"></i></span>
         <span>${B('stop', '', 'ps-r', 'Reset (detener)')}<small>RESET</small></span>
         <span>${B('open', '', 'ps-r big', 'Abrir archivos')}<small>OPEN</small></span>
+        <span>${B('eject', '', 'ps-r', 'Expulsar canción')}<small>EJECT</small></span>
       </div>
       <div class="ps-face">
         ${B('next', '', 'ps-f ps-tri', '△ Siguiente')}${B('prev', '', 'ps-f ps-sq', '□ Anterior')}${B('play', '', 'ps-f ps-cr', '✕ Reproducir', ' data-swap="no"')}${B('stop', '', 'ps-f ps-ci', '○ Detener')}
@@ -709,7 +710,7 @@ SKINS.terminal = {
         </div>
         <div class="tm-box tm-vis"><span class="tm-lbl">─ espectro ─</span><canvas data-vis data-vis-type="matriz" data-vis-n="40" data-vis-colors="#33ff66|#7dffa0|#d6ffe0"></canvas></div>
         <div class="tm-cmds">
-          ${T('prev', '[ &lt;&lt; ]', 'tm-c', 'Anterior')}${T('play', '[ ► / ❚❚ ]', 'tm-c', 'Reproducir/Pausa')}${T('stop', '[ ■ ]', 'tm-c', 'Detener')}${T('next', '[ &gt;&gt; ]', 'tm-c', 'Siguiente')}
+          ${T('prev', '[ &lt;&lt; ]', 'tm-c', 'Anterior')}${T('play', '[ ► / ❚❚ ]', 'tm-c', 'Reproducir/Pausa')}${T('stop', '[ ■ ]', 'tm-c', 'Detener')}${T('eject', '[ ⏏ ]', 'tm-c', 'Expulsar canción')}${T('next', '[ &gt;&gt; ]', 'tm-c', 'Siguiente')}
           ${T('shuffle', '[aleatorio]', 'tm-c', 'Aleatorio')}${T('repeat', '[repetir]', 'tm-c', 'Repetir')}${T('vol-', '[vol-]', 'tm-c')}<span class="tm-v" data-show="vol"></span>${T('vol+', '[vol+]', 'tm-c')}
         </div>
         <div class="tm-prompt" data-grab>$ reproducir --tema terminal<i class="tm-cur">█</i></div>
@@ -731,7 +732,7 @@ SKINS.cromo = {
   html: `
 <div class="cr">
   <div class="cr-body" data-grab>
-    <div class="cr-colL">${B('open', 'eject', 'cr-r', 'Abrir')}${B('go:list', 'list', 'cr-r', 'Lista')}${B('go:eq', 'eq', 'cr-r', 'Ecualizador')}${B('go:sp', 'spotify', 'cr-r', 'Spotify')}</div>
+    <div class="cr-colL">${B('open', 'folder', 'cr-r', 'Abrir')}${B('eject', 'eject', 'cr-r', 'Expulsar canción')}${B('go:list', 'list', 'cr-r', 'Lista')}${B('go:eq', 'eq', 'cr-r', 'Ecualizador')}${B('go:sp', 'spotify', 'cr-r', 'Spotify')}</div>
     <div class="cr-screen">
       <div class="cr-scan"></div>
       <div class="cr-row"><span class="cr-lbl">MEZCLA</span><span class="cr-lbl" data-led="shuf">ALEATORIO</span><span class="cr-lbl" data-led="rep">REPETIR</span><span class="grow"></span><span class="cr-lbl">VOLUMEN <b data-show="vol"></b></span></div>
@@ -803,7 +804,7 @@ SKINS.tubo = {
   <footer class="tg-deck">
     <div class="tg-title"><span data-marquee><span></span></span><em data-show="time2"></em></div>
     <div class="tg-seek"><span class="tg-ar l"></span><input type="range" class="rng" data-ctl="seek" min="0" max="1000" value="0" aria-label="Progreso"><span class="tg-ar"></span></div>
-    <div class="tg-ctl">${B('prev', 'prev', 'tg-btn', 'Anterior')}${B('play', 'play', 'tg-play', 'Reproducir')}${B('stop', 'stop', 'tg-btn', 'Detener')}${B('next', 'next', 'tg-btn', 'Siguiente')}<span class="tg-sep"></span>${B('open', 'eject', 'tg-btn s', 'Abrir archivos')}${B('full', 'full', 'tg-btn s', 'Pantalla completa')}</div>
+    <div class="tg-ctl">${B('prev', 'prev', 'tg-btn', 'Anterior')}${B('play', 'play', 'tg-play', 'Reproducir')}${B('stop', 'stop', 'tg-btn', 'Detener')}${B('eject', 'eject', 'tg-btn', 'Expulsar canción')}${B('next', 'next', 'tg-btn', 'Siguiente')}<span class="tg-sep"></span>${B('open', 'folder', 'tg-btn s', 'Abrir archivos')}${B('full', 'full', 'tg-btn s', 'Pantalla completa')}</div>
   </footer>
 </div>`,
   mini: `
@@ -939,7 +940,7 @@ SKINS.rally = {
     <div class="rl-pad">
       <div class="rl-c">${B('prev', 'prev', 'rl-cb', 'Anterior')}${B('next', 'next', 'rl-cb', 'Siguiente')}${B('shuffle', 'shuf', 'rl-cb', 'Aleatorio')}${B('repeat', 'rep', 'rl-cb', 'Repetir')}</div>
       ${B('stop', 'stop', 'rl-bb', 'Detener')}${B('play', 'play', 'rl-ab', 'Reproducir')}
-      <div class="rl-side">${B('open', 'eject', 'rl-sb', 'Abrir archivos')}${B('full', 'full', 'rl-sb', 'Pantalla completa')}<input type="range" class="rng rl-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen"></div>
+      <div class="rl-side">${B('open', 'folder', 'rl-sb', 'Abrir archivos')}${B('eject', 'eject', 'rl-sb', 'Expulsar canción')}${B('full', 'full', 'rl-sb', 'Pantalla completa')}<input type="range" class="rng rl-vol" data-ctl="vol" min="0" max="100" aria-label="Volumen" title="Volumen"></div>
     </div>
   </footer>
 </div>`,

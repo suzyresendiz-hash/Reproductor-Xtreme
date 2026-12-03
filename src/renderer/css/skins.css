@@ -1824,3 +1824,8 @@ button svg{pointer-events:none}
 [data-estirado="1"][data-theme="switch"] .sw-info b{font-size:clamp(14px,3vh,30px)}
 [data-estirado="1"][data-theme="win8"] .w8-area{container-type:size}
 [data-estirado="1"][data-theme="win8"] .w8-grid{--t:min(calc((100cqw - 48px) / 7),calc((100cqh - 16px) / 3));grid-template-columns:repeat(7,var(--t));grid-auto-rows:var(--t)}
+
+/* ⏏ Expulsar canción */
+.w7-eject{left:222px;top:4px}
+.t-stop{align-self:start;height:48px}.t-stop svg{font-size:20px;top:50%}
+.t-eject{grid-area:1/6;align-self:end;height:48px;background:#e3a21a}.t-eject svg{font-size:20px;top:50%}

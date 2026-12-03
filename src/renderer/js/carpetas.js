@@ -65,7 +65,8 @@ const Carpetas = window.Carpetas = (() => {
     const todo = await XP.files.expand([ruta[ruta.length - 1].path]);
     if (!todo.length) return toast('No encontré canciones en esta carpeta');
     if (ponerYa) Player.setAmbito(ruta[ruta.length - 1].path, ruta[ruta.length - 1].name);
-    Player.add(todo, ponerYa);
+    const k = ponerYa ? Math.floor(Math.random() * todo.length) : 0;   /* ▶ carpeta: empieza por una canción al azar */
+    Player.add([...todo.slice(k), ...todo.slice(0, k)], ponerYa);
   }
 
   /* ⟳ Actualizar: busca canciones nuevas en tus carpetas (las de la Biblioteca, las que agregaste
