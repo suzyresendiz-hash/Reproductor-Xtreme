@@ -21,26 +21,39 @@ function canvasTex(w, h) { const c = document.createElement('canvas'); c.width =
 export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#07040c');
-  scene.fog = new THREE.FogExp2('#0b0614', .014);
+  scene.fog = new THREE.FogExp2('#120c22', .021);
   const cam = new THREE.PerspectiveCamera(42, 16 / 9, .1, 300); scene.add(cam);
   const sombras = !!Q.sombras;
   const oido = crearOido();
   const banda = crearBanda({ scene, sombras });
   const PISO = banda.PISO;
 
+  /* ---------------- reflejos (como en las consolas de la generación de Xbox 360) ----------------
+     un domo oscuro con las luces del estadio y del escenario: el metal, las guitarras y el piso brillan con ellas */
+  if (renderer) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#0a0818'); g.addColorStop(.45, '#2a1c4a'); g.addColorStop(.55, '#3a1a2a'); g.addColorStop(1, '#0c0808'); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 40; i++) { x.fillStyle = ['#fff6d8', '#ffd84a', '#a85aff', '#ff3a2a'][i % 4]; x.beginPath(); x.arc(Math.random() * 512, 40 + Math.random() * 60, 2 + Math.random() * 4, 0, 7); x.fill(); }
+    x.fillStyle = '#ff5a2a'; x.fillRect(180, 110, 150, 18); x.fillStyle = '#fff2c8'; for (let i = 0; i < 8; i++) x.fillRect(190 + i * 18, 70, 8, 8);
+    const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+    const s2 = new THREE.Scene(); s2.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide })));
+    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s2, 0, .1, 200).texture; pm.dispose(); t.dispose();
+    scene.environmentIntensity = .7;
+  }
+
   /* ---------------- luz general ---------------- */
   const hemi = new THREE.HemisphereLight('#6a5aa0', '#120808', .35); scene.add(hemi);
   // luz que baña al público desde el escenario (para que se vea la gente)
   const bano = new THREE.DirectionalLight('#8a7aff', .5); bano.position.set(0, 10, -2); bano.target.position.set(0, 0, 14); scene.add(bano, bano.target);
   // luces del estadio: desde atrás del público (se ven las espaldas y las gradas)
-  const estadio = new THREE.DirectionalLight('#b8c4ff', 1.1); estadio.position.set(0, 26, 40); estadio.target.position.set(0, 0, 0); scene.add(estadio, estadio.target);
+  const estadio = new THREE.DirectionalLight('#b8c4ff', 1.4); estadio.position.set(0, 26, 40); estadio.target.position.set(0, 0, 0); scene.add(estadio, estadio.target);
   const estadio2 = new THREE.HemisphereLight('#7a74c8', '#1a1420', .55); scene.add(estadio2);
   // luces principales sobre cada músico (de frente y arriba)
   const focos = {};
   for (const [n, col] of [['basas', '#fff1dc'], ['teto', '#ffd6e6'], ['pancho', '#dcffe0'], ['yayo', '#ffe2c0']]) {
     const s = new THREE.SpotLight(col, 60, 22, .38, .6, 1.6);
     const p = banda.lugar[n]; s.position.set(p.x * .7, 9, p.z + 7); s.target.position.set(p.x, p.y + 1, p.z); scene.add(s, s.target);
-    if (sombras && n === 'basas') { s.castShadow = true; s.shadow.mapSize.set(Q.sombras, Q.sombras); s.shadow.bias = -.0005; }
+    if (sombras) { s.castShadow = true; s.shadow.mapSize.set(Q.sombras, Q.sombras); s.shadow.bias = -.0004; s.shadow.normalBias = .02; s.shadow.radius = 3; s.shadow.camera.near = 3; s.shadow.camera.far = 20; }
     focos[n] = s;
   }
   // contraluces de color (atrás del escenario): dibujan el contorno de la banda
@@ -80,14 +93,14 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
   const trussH = (largo) => mat('truss-h', Math.max(1, Math.round(largo / 3.2)), 1, { roughness: .5, metalness: .6 });
   const viga = (largo, alto = .55) => new THREE.Mesh(new THREE.BoxGeometry(largo, alto, alto), trussH(largo));
   const torreM = mat('truss-v', 1, 5, { roughness: .5, metalness: .6 });
-  for (const s of [-1, 1]) for (const z of [1.1, -3.7]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.6, 9.2, .6), torreM); t.position.set(s * 7.3, 4.6, z); t.castShadow = true; scene.add(t); }
+  for (const s of [-1, 1]) for (const z of [1.1, -3.7]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.6, 9.2, .6), torreM); t.position.set(s * 7.3, 4.6, z); scene.add(t); }
   const vigaF = viga(15.2); vigaF.position.set(0, 9.2, 1.1); scene.add(vigaF);
   const vigaA = viga(15.2); vigaA.position.set(0, 9.2, -3.7); scene.add(vigaA);
   for (const s of [-1, 1]) { const v = viga(4.8); v.rotation.y = Math.PI / 2; v.position.set(s * 7.3, 9.2, -1.3); scene.add(v); }
   const vigaM = viga(15.2, .4); vigaM.position.set(0, 8.7, -1.3); scene.add(vigaM);
   // torres de bocinas a los lados del escenario
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 3; i++) { const b = caja(1.5, 1.25, 1, mat('bocina-2x12')); b.position.set(s * 8.4, .63 + i * 1.27, 2.4); b.rotation.y = -s * .18; b.castShadow = true; scene.add(b); }
+    for (let i = 0; i < 3; i++) { const b = caja(1.5, 1.25, 1, mat('bocina-2x12')); b.position.set(s * 8.4, .63 + i * 1.27, 2.4); b.rotation.y = -s * .18; scene.add(b); }
     const ch = caja(1.1, 1.3, .9, mat('bocina-chica')); ch.position.set(s * 8.4, 4.47, 2.4); ch.rotation.y = -s * .18; scene.add(ch);
     // line array colgado
     for (let i = 0; i < 5; i++) { const b = caja(1.2, .34, .8, mat('bocina-chica')); b.position.set(s * 9.1, 8.1 - i * .36, 1.4); b.rotation.set(.05 * i, -s * .2, 0); scene.add(b); }
@@ -176,6 +189,10 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
     scene.add(s); humos.push(s);
   }
 
+  // bruma sobre el público (la luz de los haces se ve en el aire)
+  const brumas = [];
+  for (let i = 0; i < 14; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: humoTex, color: '#8a80b8', transparent: true, opacity: .07, depthWrite: false })); s.scale.setScalar(rnd(7, 12)); s.position.set(rnd(-14, 14), rnd(2.5, 5), rnd(5, 22)); s.userData.v = rnd(-.25, .25); scene.add(s); brumas.push(s); }
+
   /* ---------------- pirotecnia ---------------- */
   const fuegos = [];
   for (const x of [-6.2, -3.4, 3.4, 6.2]) {
@@ -204,21 +221,27 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
 
   /* ---------------- el público ---------------- */
   const NP = Math.round(clamp(320 * (Q.densidad || 1), 120, 520));
-  // gente de bloques, como en la consola: torso con la playera (color por persona), jeans, cabeza con cabello y brazos
-  const bloque = (w, h, d, x, y, z, col) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-  const persona = mergeGeos([bloque(.42, .62, .24, 0, 1.12, 0, '#ffffff'), bloque(.17, .8, .2, .1, .4, 0, '#2a3348'), bloque(.17, .8, .2, -.1, .4, 0, '#2a3348')]);
-  const cabezaG = mergeGeos([bloque(.24, .26, .24, 0, 1.6, 0, '#e0b090'), bloque(.26, .1, .26, 0, 1.74, -.01, '#2a1a10'), bloque(.26, .2, .06, 0, 1.64, -.12, '#2a1a10')]);
-  // brazos: desde el hombro hacia arriba (manga de la playera y la mano)
-  const brazoG = (s) => [bloque(.11, .3, .11, s * .27, .15, 0, '#d8d8d8'), bloque(.1, .34, .1, s * .27, .47, 0, '#e0b090'), bloque(.13, .12, .13, s * .27, .68, 0, '#e0b090')];
+  // gente con formas redondeadas: torso, cadera y piernas, cabeza con cabello, brazos con manga y puño
+  const pieza = (geo, x, y, z, col, rx = 0) => { const g = (geo.index ? geo.toNonIndexed() : geo); if (rx) g.rotateX(rx); g.translate(x, y, z); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const CIL = (r1, r2, h, n = 10) => new THREE.CylinderGeometry(r1, r2, h, n), ESF = (r, a = 10, b = 7) => new THREE.SphereGeometry(r, a, b);
+  const persona = mergeGeos([
+    pieza(CIL(.2, .17, .58), 0, 1.13, 0, '#ffffff'), pieza(ESF(.2, 10, 6).scale(1, .5, .8), 0, 1.41, 0, '#ffffff'),   // torso y hombros (la playera)
+    pieza(CIL(.17, .16, .16), 0, .8, 0, '#2a3348'), pieza(CIL(.085, .07, .78, 8), .09, .4, 0, '#2a3348'), pieza(CIL(.085, .07, .78, 8), -.09, .4, 0, '#2a3348'),
+    pieza(ESF(.08, 8, 5).scale(1, .6, 1.5), .09, .03, .04, '#151515'), pieza(ESF(.08, 8, 5).scale(1, .6, 1.5), -.09, .03, .04, '#151515')]);
+  const cabezaG = mergeGeos([pieza(CIL(.06, .065, .12, 8), 0, 1.5, 0, '#e0b090'), pieza(ESF(.125, 12, 9).scale(.95, 1.08, 1), 0, 1.64, 0, '#e0b090'),
+    pieza(new THREE.SphereGeometry(.132, 12, 6, 0, Math.PI * 2, 0, Math.PI * .55).scale(1, 1.05, 1.05), 0, 1.655, -.012, '#2a1a10')]);
+  const brazoG = (s) => [pieza(CIL(.06, .055, .3, 8), s * .25, .15, 0, '#d8d8d8'), pieza(CIL(.05, .042, .34, 8), s * .25, .47, 0, '#e0b090'), pieza(ESF(.06, 8, 6), s * .25, .67, 0, '#e0b090')];
   const brazos = mergeGeos([...brazoG(1), ...brazoG(-1)]);
-  const matGente = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
+  const matGente = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: .8 });
   const gente = new THREE.InstancedMesh(persona, matGente, NP), cabezasG = new THREE.InstancedMesh(cabezaG, matGente, NP), manos = new THREE.InstancedMesh(brazos, matGente, NP);
   const datos = [];
   for (let i = 0; i < NP; i++) {
-    const fila = Math.sqrt(Math.random()), x = rnd(-1, 1) * (6.5 + fila * 7), z = 5.4 + fila * 15 + rnd(-.3, .3);
+    // en semicírculo frente al escenario (más gente adelante), cada quien mirando hacia la banda
+    const r = 4.2 + Math.sqrt(Math.random()) * 16, ang = rnd(-1, 1) * (1.15 - r * .012), x = Math.sin(ang) * r * 1.15, z = 1.2 + Math.cos(ang) * r;
+    if (z < 5.3) { i--; continue; }
     const playera = new THREE.Color().setHSL(rnd(0, 1), rnd(.15, .6), rnd(.12, .45)), piel = new THREE.Color().setHSL(.07, .4, rnd(.35, .85));
     gente.setColorAt(i, Math.random() < .35 ? new THREE.Color('#1a1a1e') : playera); cabezasG.setColorAt(i, piel.clone().lerp(new THREE.Color('#fff'), .3)); manos.setColorAt(i, piel.clone().lerp(new THREE.Color('#fff'), .3));
-    datos.push({ x, z, fase: rnd(0, 1), animo: rnd(.4, 1), alto: rnd(.92, 1.08), giro: rnd(-.4, .4) + Math.atan2(-x * .3, -(z - 2)) * .3, salto: 0, brazos: rnd(0, 1), cel: Math.random() < .12 });
+    datos.push({ x, z, fase: rnd(0, 1), animo: rnd(.4, 1), alto: rnd(.92, 1.08), giro: Math.atan2(-x * .85 + rnd(-1, 1), 1.2 - z) + rnd(-.15, .15), salto: 0, brazos: rnd(0, 1), cel: Math.random() < .12 });
   }
   for (const m of [gente, cabezasG, manos]) m.frustumCulled = false;   // su caja es la de una sola persona: si no, desaparecen
   scene.add(gente, cabezasG, manos);
@@ -309,8 +332,8 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
   const colA = new THREE.Color(), colB = new THREE.Color();
 
   const api = {
-    scene, cam, tono: true, expo: 1.05, maxAncho: 960,
-    bloom: { fuerza: .38, radio: .45, umbral: .82 },
+    scene, cam, tono: true, expo: 1, maxAncho: 1280,
+    bloom: { fuerza: .42, radio: .55, umbral: .78 },
     lente: { vel: 0, gotas: 0, destello: 0, aberr: .0006, vineta: .3 },
     update(dt, au, t) {
       oido.tick(dt, au);
@@ -355,9 +378,9 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
       const voz = oido.env('voz');
       for (const n in focos) {
         const f = focos[n], c = banda.cabeza(n); f.target.position.lerp(V(c.x, c.y - .6, c.z), Math.min(1, dt * 3));
-        f.intensity = (n === 'basas' ? 26 + voz * 22 : n === 'teto' ? 22 + oido.env('gtr') * 18 : 22) + flashCrash * 25;
+        f.intensity = (n === 'basas' ? 30 + voz * 18 : n === 'teto' ? 32 + oido.env('gtr') * 16 : 34) + flashCrash * 26;
       }
-      hemi.intensity = .3 + flashCrash * .5 + golpeLuz * .15;
+      hemi.intensity = .45 + flashCrash * .5 + golpeLuz * .15;
       bano.color.copy(colB).lerp(colA, .5); bano.intensity = .35 + golpeLuz * .9 + flashCrash * 1.2 + en * .3;
       neon.material.color.copy(colA).multiplyScalar(.6 + golpeLuz * .8);
       // pirotecnia
@@ -374,6 +397,7 @@ export function crearConcierto({ Q, sprite, renderer, brillo, portada }) {
       // las gradas se mueven y los estandartes ondean con el aire
       tGrada.value = t;
       for (const m of telas) { const P = m.geometry.attributes.position, B = m.userData.base; for (let i = 0; i < P.count; i++) { const x = B[i * 3], y = B[i * 3 + 1]; P.array[i * 3 + 2] = Math.sin(x * 1.3 + t * 1.6) * Math.cos(y * .7 + t * 1.1) * m.userData.onda * (1 + en); } P.needsUpdate = true; m.geometry.computeVertexNormals(); }
+      brumas.forEach(b => { b.position.x += b.userData.v * dt; if (Math.abs(b.position.x) > 16) b.userData.v *= -1; b.material.color.copy(colB).lerp(new THREE.Color('#8a80b8'), .7); });
       // humo
       humos.forEach(h => { h.position.addScaledVector(h.userData.v, dt); if (h.position.y > PISO + 4 || Math.abs(h.position.x) > 8) { h.position.set(rnd(-7, 7), PISO + .2, rnd(-3.5, 3)); } h.material.color.copy(colA).lerp(colB, .5).lerp(new THREE.Color('#888'), .5); h.material.opacity = .1 + en * .1; });
       // público: saltan con el ritmo, levantan las manos en los coros, celulares en las partes tranquilas

@@ -50,6 +50,37 @@ class Resorte3 {
   poner(v) { this.x.copy(v); this.v.set(0, 0, 0); }
 }
 
+/* ---------- como capturado con sensores: cada tiempo distinto, respiración, el peso que va de una pierna a otra ---------- */
+// el golpe de cada tiempo: su propia fuerza (más en el 1 del compás) y un poquito adelantado o atrasado;
+// las rodillas bajan rápido y suben despacio (como una persona, no como un resorte)
+function golpeHumano(st, pul) {
+  if (pul.beat !== st.beatH) { st.beatH = pul.beat; st.acento = rnd(.7, 1.3) * (pul.enCompas === 0 ? 1.18 : 1); st.retraso = rnd(-.03, .07); }
+  const f = ((pul.fase - (st.retraso || 0)) % 1 + 1) % 1;
+  return (f < .13 ? sst(0, .13, f) : 1 - sst(.13, .92, f)) * (st.acento || 1);
+}
+function capaHumana(rig, st, t, en) {
+  if (!st.mh) { st.mh = [0, 1, 2, 3, 4, 5].map(() => ruido(rnd(0, 99))); st.resp = rnd(3, 4.2); }
+  const [a, b, c, d, e, f] = st.mh;
+  const resp = Math.sin(t * 2 * Math.PI / st.resp), peso = a(t, .16) * (1 - en * .4);
+  rig.b.cadera.position.x += peso * .035;
+  rig.rot('cadera', 0, f(t, .3) * .04, -peso * .06);
+  rig.rot('columna', resp * .01, b(t, .5) * .03, peso * .04 + b(t, 2.2) * .008);
+  rig.rot('pecho', resp * .022 + c(t, 2.6) * .008, d(t, 1.8) * .02, peso * .025);
+  rig.rot('cuello', e(t, 3) * .016, c(t, 2.4) * .022, f(t, 1.3) * .01);
+  rig.rot('cabeza', b(t, 3.4) * .016, e(t, 2.1) * .026, d(t, 2.7) * .016);
+  if (rig.b.hombroI) { rig.rot('hombroI', 0, 0, resp * .02 + a(t, 1.1) * .015); rig.rot('hombroD', 0, 0, -resp * .02 - c(t, 1.2) * .015); }
+  return peso;
+}
+// dedos (Basas y Yayo los traen): cuánto se cierran (a1 nudillos, a2 puntas) y el pulgar hacia la palma
+const EJE_X = V(1, 0, 0), EJE_Y = V(0, 1, 0), EJE_Z = V(0, 0, 1);
+function dedos(rig, L, a1, a2, a3, palmaAbajo) {
+  const b = rig.b; if (!b['dedos' + L]) return;
+  const s = L === 'I' ? 1 : -1, eje = palmaAbajo ? EJE_Z : EJE_Y;
+  b['dedos' + L].quaternion.setFromAxisAngle(eje, -s * a1);
+  if (b['puntas' + L]) b['puntas' + L].quaternion.setFromAxisAngle(eje, -s * a2);
+  if (b['pulgar' + L]) b['pulgar' + L].quaternion.setFromAxisAngle(EJE_X, a3).multiply(_q1.setFromAxisAngle(EJE_Y, -s * a3 * .4));
+}
+
 /* ======================= Esqueleto: poses e IK ======================= */
 class Rig {
   constructor(raiz, b, lados) {
@@ -102,7 +133,7 @@ class Rig {
 
 /* ---------- materiales: estilo de consola (PS2): color plano con un brillo de contorno ---------- */
 function materialPS2(map, opc = {}) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: .85, metalness: 0, side: opc.doble ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: opc.normal || null, roughness: opc.rough ?? .7, metalness: opc.metal ?? 0, envMapIntensity: opc.env ?? .55, side: opc.doble ? THREE.DoubleSide : THREE.FrontSide });
   m.userData.rim = { value: new THREE.Color(opc.rim || '#ff6a40') };
   m.customProgramCacheKey = () => opc.cara ? 'ps2-cara' : 'ps2';   // si no, three.js reutiliza el sombreador sin la cara
   m.onBeforeCompile = sh => {
@@ -113,7 +144,7 @@ function materialPS2(map, opc = {}) {
       { vec2 cu = (vMapUv - caraRect.xy) / caraRect.zw; if (cu.x > 0. && cu.x < 1. && cu.y > 0. && cu.y < 1.) diffuseColor.rgb = texture2D(caraMap, cu).rgb; }`);
     // contorno iluminado (luces de atrás del escenario) + un poco de luz propia para que no se vean apagados
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      { float r = 1. - max(0., dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += rimCol * pow(r, 3.) * .45 + diffuseColor.rgb * .08; }`);
+      { float r = 1. - max(0., dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += rimCol * pow(r, 3.) * .38 + diffuseColor.rgb * .03; }`);
   };
   return m;
 }
@@ -180,7 +211,7 @@ function geoParada(esc, largo) {
 }
 function instrumento(esc, largo) {
   const { geo, mat } = geoParada(esc, largo);
-  const m = new THREE.Mesh(geo, materialPS2(mat.map, { rim: '#ffd0a0' })); m.castShadow = true;
+  const m = new THREE.Mesh(geo, materialPS2(mat.map, { rim: '#ffd0a0', rough: .3, metal: .25, env: 1 })); m.castShadow = true;
   const g = new THREE.Group(); g.add(m);
   return g;
 }
@@ -202,10 +233,12 @@ export function crearBanda({ scene, sombras }) {
       ['cabeza', 'cuello', [0, .79 * k, 0], [0, .97 * k, 0], 0, 'cabeza'],
       ...[[1, 'I'], [-1, 'D']].flatMap(([s, L]) => {
         const caja = s > 0 ? [.035 * k, .64 * k, -.15, .6 * k, .748 * k, .15] : [-.6 * k, .64 * k, -.15, -.035 * k, .748 * k, .15];
+        // antebrazo y mano: también las mangas anchas que cuelgan (más abajo, pero lejos del torso)
+        const caja2 = s > 0 ? [.11 * k, .5 * k, -.2, .6 * k, .748 * k, .2] : [-.6 * k, .5 * k, -.2, -.11 * k, .748 * k, .2];
         return [
           ['brazo' + L, 'pecho', [s * .07 * k, .7 * k, 0], [s * .25 * k, .7 * k, 0], s, 'brazo', .05, caja],
-          ['ante' + L, 'brazo' + L, [s * .25 * k, .7 * k, 0], [s * .39 * k, .7 * k, 0], s, 'brazo', .045, caja],
-          ['mano' + L, 'ante' + L, [s * .39 * k, .7 * k, 0], [s * .48 * k, .7 * k, 0], s, 'brazo', .05, caja],
+          ['ante' + L, 'brazo' + L, [s * .25 * k, .7 * k, 0], [s * .39 * k, .7 * k, 0], s, 'brazo', .09, caja2],
+          ['mano' + L, 'ante' + L, [s * .39 * k, .7 * k, 0], [s * .48 * k, .7 * k, 0], s, 'brazo', .06, caja2],
           ['muslo' + L, 'cadera', [s * .05 * k, .48 * k, 0], [s * .055 * k, .27 * k, 0], s, 'pierna'],
           ['pierna' + L, 'muslo' + L, [s * .055 * k, .27 * k, 0], [s * .06 * k, .06 * k, 0], s, 'pierna'],
           ['pie' + L, 'pierna' + L, [s * .06 * k, .06 * k, 0], [s * .06 * k, 0, .07 * k], s, 'pierna']
@@ -218,24 +251,34 @@ export function crearBanda({ scene, sombras }) {
   // Teto
   listos.push(Promise.all([cargar('modelos/concierto/teto.glb'), caraTeto()]).then(([g, cara]) => {
     const { geo, mat } = pararModelo(g.scene, 0, ALTO_TETO);
-    const material = materialPS2(mat.map, { rim: '#ff4f8a', cara, doble: true });
+    const material = materialPS2(mat.map, { rim: '#ff4f8a', cara, doble: true, rough: .6 });
     const r = armarEsqueleto(geo, material, DEF_TETO, sombras);
     banda.musicos.teto = { tipo: 'teto', raiz: r.raiz, malla: r.malla, rig: new Rig(r.raiz, r.huesos), cara };
   }));
   // Basas y Yayo (con su esqueleto)
   for (const n of ['basas', 'yayo']) listos.push(cargar('modelos/ruta/' + n + '.glb').then(g => {
     let malla = null; g.scene.traverse(o => { if (o.isSkinnedMesh && !malla) malla = o; });
-    g.scene.traverse(o => { if (o.isMesh) { o.material = materialPS2(o.material.map, { rim: n === 'basas' ? '#7fb2ff' : '#ffb04a', doble: true }); o.castShadow = !!sombras; o.frustumCulled = false; } });
+    g.scene.traverse(o => { if (o.isMesh) { o.material = materialPS2(o.material.map, { rim: n === 'basas' ? '#7fb2ff' : '#ffb04a', doble: true, normal: o.material.normalMap, rough: .75 }); o.castShadow = !!sombras; o.frustumCulled = false; } });
     const b = {}; malla.skeleton.bones.forEach(h => b[h.name] = h);
     const raiz = new THREE.Group(); raiz.add(g.scene);
     banda.musicos[n] = { tipo: n, raiz, malla, rig: new Rig(raiz, b) };
+    if (n === 'basas' && b.cabeza) {
+      raiz.updateMatrixWorld(true);
+      const P = malla.geometry.attributes.position; let zMax = -9;
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) < .02 && Math.abs(y - 1.572) < .012 && z > zMax) zMax = z; }
+      if (zMax > -9) {
+        const boca = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#070304', polygonOffset: true, polygonOffsetFactor: -2 }));
+        const c0 = b.cabeza.getWorldPosition(V()); boca.position.set(0, 1.566 - c0.y, zMax + .004 - c0.z); boca.visible = false;
+        b.cabeza.add(boca); banda.musicos[n].boca = boca;
+      }
+    }
   }));
   // Pancho (esqueleto del Paseo)
   listos.push(cargaPancho.then(() => {
     const p = crearPancho(sombras); if (!p) return;
     const u = p.userData, b = { cadera: u.cadera, columna: u.columna, pecho: u.pecho, cuello: u.cuello, cabeza: u.cabeza };
     for (const [L, s] of [['I', u.I], ['D', u.D]]) Object.assign(b, { ['brazo' + L]: s.brazo, ['ante' + L]: s.ante, ['mano' + L]: s.mano, ['muslo' + L]: s.muslo, ['pierna' + L]: s.pierna, ['pie' + L]: s.pie });
-    p.traverse(o => { if (o.isMesh) { o.material = materialPS2(o.material.map, { rim: '#9bff7a', doble: true }); o.castShadow = !!sombras; } });
+    p.traverse(o => { if (o.isMesh) { o.material = materialPS2(o.material.map, { rim: '#9bff7a', doble: true, rough: .75 }); o.castShadow = !!sombras; } });
     // la pose del Paseo ya viene aplicada: se regresa a la pose en cruz para medir
     for (const k in b) b[k].rotation.set(0, 0, 0);
     b.cadera.position.y = u.y0;
@@ -320,7 +363,7 @@ export function crearBanda({ scene, sombras }) {
     geo.setIndex(nuevo);
     const S = 1.05;
     geo.computeBoundingBox(); const yb = geo.boundingBox.min.y; geo.translate(0, -yb, 0); geo.scale(S, S, S);   // sin girar: los tambores ya miran a -z (hacia Yayo) y la estrella del bombo al público
-    const kit = new THREE.Mesh(geo, materialPS2(mat.map, { rim: '#ff3030', doble: true })); kit.castShadow = true;
+    const kit = new THREE.Mesh(geo, materialPS2(mat.map, { rim: '#ff3030', doble: true, rough: .35, metal: .3, env: 1.1 })); kit.castShadow = true;
     const base = V(0, PISO + .5, -2.3 + 1.15 * S);   // Yayo se sienta detrás (a -z del kit), la tarola a medio metro
     kit.position.copy(base); scene.add(kit);
     // puntos de golpe (medidos en el modelo: x, y, z; su izquierda es +x)
@@ -381,8 +424,9 @@ export function crearBanda({ scene, sombras }) {
     const fuerza = oido.env('tarola') * .5 + oido.env('bombo') * .5;
     rig.rot('columna', .2 + fuerza * .08 + n * .03, n2 * .08, 0);
     rig.rot('pecho', .05, 0, 0);
+    capaHumana(rig, st, t, en);
     // la cabeza va con el ritmo (más fuerte en los coros)
-    const cab = Math.pow(1 - pul.fase, 3) * (.08 + (sec === 3 ? .16 : en * .08));
+    st.cabR = st.cabR || new Resorte(0, 160); const cab = st.cabR.ir(golpeHumano(st, pul) * (.08 + (sec === 3 ? .16 : en * .08)), dt);
     rig.rot('cuello', -.1 + cab, n * .2, 0); rig.rot('cabeza', cab * .5, n2 * .25, n * .05);
     m.raiz.updateMatrixWorld(true);
     // piernas: pie derecho al bombo, izquierdo al pedal del contratiempo
@@ -427,6 +471,9 @@ export function crearBanda({ scene, sombras }) {
       // muñeca y baqueta
       const dir = V().copy(punta).sub(ag).normalize();
       rig.mano(L, dir);
+      // agarre de la baqueta: aprieta un poco al pegar
+      const aprieta = dProx < .06 ? .15 : 0;
+      dedos(rig, L, 1.15 + aprieta, 1.0 + aprieta, .65, false);
       const bq = m.baquetas[L]; bq.position.copy(rig.mundo('mano' + L)).addScaledVector(dir, .04);
       bq.quaternion.setFromUnitVectors(V(0, 1, 0), V().copy(punta).sub(bq.position).normalize());
     }
@@ -462,7 +509,7 @@ export function crearBanda({ scene, sombras }) {
     const n = st.n(t), n2 = st.n2(t), n3 = st.n3(t, .6);
     const fuerte = sec === 3;
     // cadera: rebote de rodillas con el tiempo y vaivén cada dos tiempos
-    const rebote = Math.pow(1 - pul.fase, 2) * (.025 + en * .03 + (fuerte ? .03 : 0));
+    st.rebR = st.rebR || new Resorte(0, 260); const rebote = st.rebR.ir(golpeHumano(st, pul) * (.022 + en * .028 + (fuerte ? .03 : 0)), dt);
     const vaiven = Math.sin((pul.beat + pul.fase) * Math.PI) * (.03 + en * .03);
     st.paseo = st.paseo ?? 0; if (Math.random() < dt * .05) st.paseo = rnd(-.25, .25);
     const cadObj = V(vaiven + st.paseo + n * .04, -rebote - .03, n2 * .04);
@@ -473,6 +520,7 @@ export function crearBanda({ scene, sombras }) {
     rig.rot('cadera', 0, n3 * .15, -vaiven * .6);
     rig.rot('columna', (solo ? -.12 : .04) + n * .03, n2 * .1, vaiven * .4);
     rig.rot('pecho', fuerte ? -.06 : 0, n3 * .08, 0);
+    capaHumana(rig, st, t, en);
     // a dónde mira: a la cámara (y sonríe), al público, a sus compañeros o al mástil
     st.cambio = (st.cambio || 0) - dt;
     if (st.cambio <= 0) {
@@ -487,7 +535,7 @@ export function crearBanda({ scene, sombras }) {
       st.objetivo === 'mastil' && m.instr ? m.instr.pts.trastes[2].getWorldPosition(V()) : M[st.objetivo] && E[st.objetivo] && E[st.objetivo].cab ? E[st.objetivo].cab : V(0, 2.5, 8);
     m.raiz.updateMatrixWorld(true);
     const { yaw, pitch } = mirar(rig, st, dt, obj, .8);
-    const cabeceo = Math.pow(1 - pul.fase, 3) * (fuerte ? .3 : .08 + en * .07);
+    st.cabR = st.cabR || new Resorte(0, 150); const cabeceo = st.cabR.ir(golpeHumano(st, pul) * (fuerte ? .28 : .07 + en * .06), dt);
     rig.rot('cuello', pitch * .4 + cabeceo * .5, yaw * .45, n * .05);
     rig.rot('cabeza', pitch * .6 + cabeceo, yaw * .55, -yaw * .12 + n2 * .06);
     m.raiz.updateMatrixWorld(true);
@@ -544,16 +592,18 @@ export function crearBanda({ scene, sombras }) {
     // más relajado: se balancea lento, cada cuatro tiempos, y a veces se acerca a la batería
     const balanceo = Math.sin((pul.beat + pul.fase) * Math.PI / 2) * (.04 + en * .02);
     if (Math.random() < dt * .04) st.paseo = rnd(-.2, .3);
-    const c = st.cadera.ir(V(balanceo + (st.paseo || 0) + n * .03, -Math.pow(1 - pul.fase, 2) * (.015 + (fuerte ? .03 : .01)) - .02, n2 * .03), dt);
+    st.rebR = st.rebR || new Resorte(0, 220); const reb = st.rebR.ir(golpeHumano(st, pul) * (.015 + (fuerte ? .03 : .01)), dt);
+    const c = st.cadera.ir(V(balanceo + (st.paseo || 0) + n * .03, -reb - .02, n2 * .03), dt);
     rig.b.cadera.position.add(c);
     rig.rot('cadera', 0, -.15 + n3 * .12, -balanceo * .4);
     rig.rot('columna', .06 + n * .03 + (fuerte ? .06 : 0), n2 * .08, balanceo * .3);
+    capaHumana(rig, st, t, en);
     st.cambio = (st.cambio || 0) - dt;
     if (st.cambio <= 0) { const r = Math.random(); st.objetivo = r < .3 ? 'yayo' : r < .5 ? 'teto' : r < .65 ? 'camara' : r < .85 ? 'publico' : 'mastil'; st.cambio = rnd(2, 5); st.puntoPublico = V(rnd(-6, 6), rnd(1.4, 2.4), rnd(6, 14)); }
     const obj = st.objetivo === 'camara' ? cam : st.objetivo === 'publico' ? st.puntoPublico : st.objetivo === 'mastil' && m.instr ? m.instr.pts.trastes[3].getWorldPosition(V()) : E[st.objetivo] && E[st.objetivo].cab ? E[st.objetivo].cab : V(0, 2.5, 8);
     m.raiz.updateMatrixWorld(true);
     const { yaw, pitch } = mirar(rig, st, dt, obj, .75);
-    const cab = Math.pow(1 - pul.fase, 3) * (fuerte ? .28 : .1 + ba * .08);
+    st.cabR = st.cabR || new Resorte(0, 130); const cab = st.cabR.ir(golpeHumano(st, pul) * (fuerte ? .26 : .09 + ba * .07), dt);
     rig.rot('cuello', pitch * .4 + cab * .4, yaw * .45, 0); rig.rot('cabeza', pitch * .6 + cab, yaw * .55, n * .05);
     m.raiz.updateMatrixWorld(true);
     pies(m, st, dt, rig, .07);
@@ -587,11 +637,13 @@ export function crearBanda({ scene, sombras }) {
     // camina por el frente del escenario
     if (Math.random() < dt * (canta > .5 ? .06 : .12)) st.paseo = rnd(-1, 1);
     const balanceo = Math.sin((pul.beat + pul.fase) * Math.PI) * (.03 + en * .03);
-    const c = st.cadera.ir(V((st.paseo || 0) * .9 + balanceo + n * .05, -Math.pow(1 - pul.fase, 2) * (.02 + en * .02) - .03, n2 * .06 + canta * .04), dt);
+    st.rebR = st.rebR || new Resorte(0, 240); const reb = st.rebR.ir(golpeHumano(st, pul) * (.02 + en * .02), dt);
+    const c = st.cadera.ir(V((st.paseo || 0) * .9 + balanceo + n * .05, -reb - .03, n2 * .06 + canta * .04), dt);
     b.cadera.position.add(c);
     rig.rot('cadera', 0, n3 * .2, -balanceo * .5);
     rig.rot('columna', .04 + canta * .06 + n * .03 + (fuerte && canta < .5 ? .2 * Math.pow(1 - pul.fase, 3) : 0), n2 * .12, balanceo * .3);
     rig.rot('pecho', canta * .04, n3 * .08, 0);
+    capaHumana(rig, st, t, en);
     // mira al público casi siempre; en notas largas sube la cara
     st.cambio = (st.cambio || 0) - dt;
     if (st.cambio <= 0) { const r = Math.random(); st.objetivo = r < .35 ? 'camara' : r < .85 ? 'publico' : r < .93 ? 'teto' : 'pancho'; st.cambio = rnd(1.2, 3.5); st.puntoPublico = V(rnd(-8, 8), rnd(1.5, 3.5), rnd(5, 16)); }
@@ -599,7 +651,7 @@ export function crearBanda({ scene, sombras }) {
     m.raiz.updateMatrixWorld(true);
     const { yaw, pitch } = mirar(rig, st, dt, obj, .85);
     const larga = canta > .6 && voz > .6 ? -.12 : 0;
-    const cab = Math.pow(1 - pul.fase, 3) * (canta > .5 ? .05 : fuerte ? .35 : .1);
+    st.cabR = st.cabR || new Resorte(0, 150); const cab = st.cabR.ir(golpeHumano(st, pul) * (canta > .5 ? .05 : fuerte ? .32 : .09), dt);
     rig.rot('cuello', pitch * .4 + larga + cab * .4, yaw * .45, 0); rig.rot('cabeza', pitch * .6 + larga + cab, yaw * .55, n * .08);
     m.raiz.updateMatrixWorld(true);
     pies(m, st, dt, rig, .07);
@@ -610,7 +662,9 @@ export function crearBanda({ scene, sombras }) {
     ab *= .65 + .35 * Math.abs(Math.sin((t - (st.silaba || 0)) * 13));
     if (!oido.listo) ab = canta > .3 ? clamp(au.mid * 1.6 - .15, 0, 1) : 0;
     const bo = st.boca.ir(ab, dt, ab > st.boca.x ? 1600 : 500);
-    if (b.quijada) b.quijada.rotation.x = bo * .32;
+    if (b.quijada) b.quijada.rotation.x = bo * .2;
+    // la boca abierta: un óvalo negro que crece con la voz
+    if (m.boca) { const vis = bo > .04; m.boca.visible = vis; if (vis) m.boca.scale.set(.016 + bo * .007, .004 + bo * .022, 1); }
     m.raiz.updateMatrixWorld(true);
     // brazo derecho con el micrófono: a la boca cuando canta; a la altura del pecho cuando no
     const cabW = rig.mundo('cabeza'), frente = V(0, 0, 1).applyQuaternion(b.cabeza.getWorldQuaternion(new THREE.Quaternion()));
@@ -629,6 +683,11 @@ export function crearBanda({ scene, sombras }) {
       : st.gestoTipo === 'abierta' ? V(hI.x + .3, hI.y - .22, hI.z + .32) : st.gestoTipo === 'señala' ? V(hI.x + .2, hI.y + .1, hI.z + .55) : V(hI.x + .18, hI.y - .5, hI.z + .12);
     st.manoI = st.manoI || new Resorte3(objI, 25);
     rig.brazo('I', st.manoI.ir(objI, dt), V(hI.x + .5, hI.y - .3, hI.z - .4));
+    // dedos: el micrófono bien agarrado; la otra mano según el gesto (puño, abierta, relajada)
+    dedos(rig, 'D', 1.3, 1.15, .75, true);
+    const gI = st.gestoTipo === 'arriba' ? [1.5, 1.45, .9] : st.gestoTipo === 'abierta' ? [.08, .05, .05] : st.gestoTipo === 'señala' ? [.7, .9, .6] : [.38 + n * .08, .3, .2];
+    st.dedI = st.dedI || [new Resorte(.3, 60), new Resorte(.3, 60), new Resorte(.2, 60)];
+    dedos(rig, 'I', st.dedI[0].ir(gI[0], dt), st.dedI[1].ir(gI[1], dt), st.dedI[2].ir(gI[2], dt), true);
     // el micrófono en la mano
     if (m.mic) {
       const mano = rig.mundo('manoD'), haciaBoca = V().copy(boca).sub(mano).normalize();
