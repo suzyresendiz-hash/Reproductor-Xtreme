@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('xp', {
     list: dir => ipcRenderer.invoke('files:list', dir),
     pickVideo: () => ipcRenderer.invoke('files:pickVideo'),
     lyrics: q => ipcRenderer.invoke('lyrics:get', q),
+    traducir: lineas => ipcRenderer.invoke('lyrics:traducir', lineas),
     pathOf: f => { try { return webUtils.getPathForFile(f); } catch (e) { return f.path || ''; } }
   },
   /* monitor de rendimiento: el proceso principal informa cada segundo; el informe se guarda en el Escritorio */

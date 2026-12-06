@@ -583,6 +583,41 @@ function guardarLetras() {
   tGuardarLetras = setTimeout(() => { try { const o = Object.fromEntries([...letrasCache.entries()].slice(-800)); fs.writeFileSync(cacheLetras(), JSON.stringify(o)); } catch (e) {} }, 1500);
 }
 const limpiar = t => String(t || '').replace(/\s*[\(\[][^\)\]]*(remaster|live|en vivo|versi[oó]n|edit|mix|feat\.?|ft\.)[^\)\]]*[\)\]]/ig, '').replace(/\s+-\s+(remaster|live).*$/i, '').trim();
+/* ---------- Subtítulos en español (tema Héroes de Guitarra) ----------
+   Traduce la letra completa al español de una sola vez (líneas separadas por saltos) y la guarda en caché.
+   Si la canción ya está en español regresa las mismas líneas. Sin internet regresa null. */
+const tradCache = new Map(); let tradArchivo = null, tGuardarTrad = 0;
+function cacheTrad() {
+  if (tradArchivo) return tradArchivo;
+  tradArchivo = path.join(app.getPath('userData'), 'traducciones-cache.json');
+  try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(tradArchivo, 'utf8')))) tradCache.set(k, v); } catch (e) {}
+  return tradArchivo;
+}
+ipcMain.handle('lyrics:traducir', async (e, lineas) => {
+  if (!Array.isArray(lineas) || !lineas.length) return null;
+  cacheTrad();
+  const clave = require('crypto').createHash('sha1').update(lineas.join('\n')).digest('hex');
+  if (tradCache.has(clave)) return tradCache.get(clave);
+  const unicas = [...new Set(lineas.map(l => String(l || '').trim()).filter(Boolean))];
+  const trozos = []; let act = [];
+  for (const l of unicas) { if (act.join('\n').length + l.length > 3500) { trozos.push(act); act = []; } act.push(l); }
+  if (act.length) trozos.push(act);
+  const mapa = new Map(); let idioma = null;
+  for (const tz of trozos) {
+    try {
+      const res = await net.fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': 'Mozilla/5.0' }, body: 'q=' + encodeURIComponent(tz.join('\n')) });
+      if (!res.ok) return null;
+      const d = await res.json(); idioma = idioma || d[2];
+      const sal = (d[0] || []).map(x => x[0] || '').join('').split('\n');
+      tz.forEach((l, i) => mapa.set(l, (sal[i] || '').trim() || l));
+    } catch (er) { return null; }
+  }
+  const r = { idioma, lineas: lineas.map(l => mapa.get(String(l || '').trim()) || l) };
+  tradCache.set(clave, r);
+  clearTimeout(tGuardarTrad);
+  tGuardarTrad = setTimeout(() => { try { fs.writeFileSync(cacheTrad(), JSON.stringify(Object.fromEntries([...tradCache.entries()].slice(-400)))); } catch (er) {} }, 1500);
+  return r;
+});
 ipcMain.handle('lyrics:get', async (e, q) => {
   q = q || {}; cacheLetras();
   const clave = [q.path || '', (q.artist || '').toLowerCase(), (q.title || '').toLowerCase()].join('|');

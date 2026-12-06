@@ -26,6 +26,7 @@ import { CLIMAS } from './clima.js';
 import { cargarBabylon, babylonListo, Puente, registrarShaders } from './babylon/puente.js';
 import { crearCarretera } from './carretera.js';
 import { crearBuck } from './buck.js';
+import { crearConcierto } from './concierto.js';
 const NATIVAS = ['ruta', 'fuji', 'buck', 'buckplaya'];   // escenas hechas directamente en Babylon.js
 
 /* Claudengine 3.0: Babylon.js dibuja las escenas que ya pasaron al motor nuevo (las demás siguen con Three.js).
@@ -160,6 +161,10 @@ const ESCENAS = {
     const r = crearCarretera({ Q: CALIDAD[calidad], letra: () => letraAct, modo: 'drift' });
     r.scene = new THREE.Scene(); r.cam = new THREE.PerspectiveCamera();
     return r;
+  },
+  /* ---------- Concierto de rock: exclusivo del tema Héroes de Guitarra (concierto.js) ---------- */
+  concierto(c) {
+    return crearConcierto({ Q: CALIDAD[calidad], sprite, renderer, brillo, portada: () => portadaSq });
   },
   /* ---------- Buck la mosca: DJ Club (buck.js, Babylon.js nativo) ---------- */
   buck() {

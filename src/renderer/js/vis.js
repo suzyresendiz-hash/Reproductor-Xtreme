@@ -177,7 +177,11 @@ const Vis = (() => {
   }
 
   /* ---------- Escenas 3D en la pantalla del tema y a pantalla completa ---------- */
+  /* Héroes de Guitarra: su concierto es exclusivo y siempre está prendido (también en pantalla completa) */
+  const conConcierto = () => document.documentElement.dataset.theme === 'heroes';
+  const escenaDe = (cv, mode) => conConcierto() ? 'concierto' : (mode !== 'full' && cv.dataset.scene) || setting('scene');
   function usa3D(cv, mode) {
+    if (conConcierto() && (mode === 'full' || cv.dataset.scene === 'concierto')) { if (!window.Scenes || (!window.Scenes.stub && !window.Scenes.disponible)) return false; if (mode === 'full') return true; const m = medidas(cv); return m.w >= 80 && m.h >= 18; }
     const esc = setting('scene');
     if (cv.dataset.solo2d != null) return false;   /* p. ej. el visualizador chico del tema DJ */
     if (!esc || esc === 'ninguna' || !window.Scenes) return false;
@@ -248,7 +252,7 @@ const Vis = (() => {
     // mientras suena un video, el motor 3D va a la mitad de cuadros para dejarle la tarjeta de video al reproductor
     const conVideo = window.Videos && Videos.estado().playing; medioCuadro = !medioCuadro;
     if (en3D.length && !pausa3D) {
-      const nom = (mode !== 'full' && en3D[0].dataset.scene) || setting('scene'), cs = colors({ dataset: {} });
+      const nom = escenaDe(en3D[0], mode), cs = colors({ dataset: {} });
       if (window.Scenes.necesita(nom, cs)) { cargarEscena(nom, cs); return; }
     }
     let d3 = false;
@@ -403,7 +407,7 @@ const Vis = (() => {
   /* el acomodo de la letra (renglones, tamaño, medidas) se calcula una vez por verso y se reutiliza cada cuadro */
   let subMemo = new Map(), letraRaiz = null, letraPropia = false;
   function subtitulo(x, w, h, cols, mode, cv) {
-    if (setting('letras') === false || w < 110 || h < 34) return;
+    if (setting('letras') === false || w < 110 || h < 34 || conConcierto()) return;   // el concierto trae sus subtítulos en español
     if ((cv && cv.dataset.letras === 'no') || (mode === 'mini' && h < 80)) return;   // en pantallitas de la miniatura no cabe la letra
     const raiz = $('skin').firstElementChild; if (raiz !== letraRaiz) { letraRaiz = raiz; letraPropia = !!$('skin').querySelector('[data-letra]'); }
     if (mode !== 'full' && letraPropia) return;      // el tema tiene su propia pantallita de letras
@@ -478,7 +482,7 @@ const Vis = (() => {
     medida.fit = performance.now() - tF; const tR = performance.now();
     const tope = 1920, k = Math.min(1, tope / W, (tope * .6) / H);
     /* pixelado nativo: la escena se dibuja a menos resolución y se agranda sin suavizar (cada pixel, un cuadrito nítido) */
-    const nomEsc = (mode !== 'full' && lista[0].dataset.scene) || setting('scene');
+    const nomEsc = escenaDe(lista[0], mode);
     const P = /^buck/.test(nomEsc) ? 1.6 : 1;   /* sólo las escenas de Buck: un pixelado suave (no exagerado) */
     const gl = window.Scenes.render(nomEsc, audio, Math.max(64, Math.round(W * k / P)), Math.max(36, Math.round(H * k / P)), colors({ dataset: {} }));
     if (gl && gl.style) gl.style.imageRendering = P > 1 ? 'pixelated' : 'auto';
