@@ -1829,3 +1829,56 @@ button svg{pointer-events:none}
 .w7-eject{left:222px;top:4px}
 .t-stop{align-self:start;height:48px}.t-stop svg{font-size:20px;top:50%}
 .t-eject{grid-area:1/6;align-self:end;height:48px;background:#e3a21a}.t-eject svg{font-size:20px;top:50%}
+
+/* ═════════════ Héroes de Guitarra ═════════════ */
+.gh{position:relative;width:960px;height:540px;container-type:size;overflow:hidden;border-radius:10px;background:#0b0606 url(../img/heroes-fondo.webp) center/100% 100% no-repeat;box-shadow:0 10px 30px rgba(0,0,0,.6);font-family:Bahnschrift,"Bahnschrift SemiCondensed","Arial Narrow","Roboto Condensed","Segoe UI",sans-serif;color:#eee;user-select:none}
+.gh>*{position:absolute}
+.gh button{padding:0;border:0;background:none;color:inherit;cursor:pointer}
+/* ventana: tornillos de metal arriba a la derecha */
+.gh-caps{right:.8%;top:1.2%;display:flex;gap:.5cqw;z-index:3}
+.gh-cap{width:2.4cqw;height:2.4cqw;border-radius:50%!important;background:radial-gradient(circle at 35% 30%,#f2f2f2,#8a8a8a 45%,#2b2b2b 90%)!important;box-shadow:0 1px 3px rgba(0,0,0,.8),inset 0 -1px 1px rgba(0,0,0,.5);display:grid;place-items:center;color:#151515!important}
+.gh-cap svg{width:60%;height:60%}
+.gh-cap.x:hover{background:radial-gradient(circle at 35% 30%,#ff9b8f,#d3241a 45%,#5a0805 90%)!important;color:#fff!important}
+.gh-cap:hover{filter:brightness(1.15)}
+/* pantalla del visualizador: placa de metal con pernos, donde estaban las barras dibujadas */
+.gh-pantalla{left:63.88%;top:11.90%;width:30.14%;height:24.02%; padding:.55cqw;box-sizing:border-box;border-radius:.5cqw;background:linear-gradient(160deg,#9c9c9c,#3a3a3a 30%,#1a1a1a 60%,#6d6d6d);box-shadow:0 .4cqw 1.2cqw rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.35)}
+.gh-scr{position:relative;width:100%;height:100%;border-radius:.3cqw;overflow:hidden;background:#050303;box-shadow:inset 0 0 1.2cqw rgba(0,0,0,.95);border:1px solid #000}
+.gh-scr .blur,.gh-scr img{opacity:.28}
+.gh-perno{position:absolute;width:.75cqw;height:.75cqw;border-radius:50%;background:radial-gradient(circle at 35% 30%,#eee,#777 50%,#222)}
+.gh-perno.a{left:.12cqw;top:.12cqw}.gh-perno.b{right:.12cqw;top:.12cqw}.gh-perno.c{left:.12cqw;bottom:.12cqw}.gh-perno.d{right:.12cqw;bottom:.12cqw}
+/* portada dentro del marco (sin portada se ve el guitarrista del diseño) */
+.gh-art{left:18.12%;top:29.33%;width:17.94%;height:29.33%;overflow:hidden;transform:rotate(-.8deg)}
+.gh-art img{width:100%;height:100%;object-fit:cover;display:block}
+.gh-art img:not([src]){display:none}
+/* textos de la canción */
+.gh-tt,.gh-ar,.gh-al,.gh-time{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 3px #000,0 0 6px rgba(0,0,0,.8)}
+.gh-tt{left:44.98%;top:34.64%;width:27.09%;height:7.65%;font-size:5.1cqh;font-weight:700;line-height:7.6cqh;color:#fff}
+.gh-tt span{display:inline-block}
+.gh-ar{left:44.98%;top:42.93%;width:26.20%;height:5.10%;font-size:3.7cqh;line-height:5.1cqh;color:#d9d9d9}
+.gh-al{left:44.98%;top:48.57%;width:26.20%;height:5.10%;font-size:3.7cqh;line-height:5.1cqh;color:#d9d9d9}
+.gh-time{left:80.02%;top:37.19%;width:12.56%;height:5.53%;font-size:4cqh;line-height:5.5cqh;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+/* barra de progreso: canal oscuro, relleno rojo encendido y perilla de metal */
+.gh-seek{left:20.22%;top:60.15%;width:60.29%;height:4.25%;cursor:pointer;border-radius:999px;background:linear-gradient(#050505,#1c1c1c);box-shadow:inset 0 .3cqh .6cqh rgba(0,0,0,.9),0 0 0 .25cqh #555,0 0 0 .45cqh #111,0 .5cqh 1cqh rgba(0,0,0,.7)}
+.gh-seek i{position:absolute;left:.5cqh;top:22%;bottom:22%;width:calc(var(--p,0%) - 1cqh);min-width:0;border-radius:999px;background:linear-gradient(#ff6a4a,#e0120a 45%,#8d0602);box-shadow:0 0 1.2cqh rgba(255,40,20,.9)}
+.gh-seek i::after{content:"";position:absolute;right:-2.2cqh;top:50%;width:4.4cqh;height:4.4cqh;transform:translateY(-50%);border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff,#bdbdbd 35%,#6b6b6b 70%,#2c2c2c);box-shadow:0 .3cqh .8cqh rgba(0,0,0,.9)}
+/* púas: invisibles sobre las del diseño; al pasar el mouse se encienden */
+.gh-pua{border-radius:40% 40% 50% 50%/30% 30% 70% 70%!important;transition:filter .15s,transform .1s,box-shadow .2s}
+.gh-pua:hover{background:radial-gradient(ellipse at 50% 42%,rgba(255,255,255,.18),transparent 65%)!important}
+.gh-pua:active{transform:scale(.95)}
+.gh-shuf{left:22.61%;top:68.54%;width:7.60%;height:14.88%}.gh-prev{left:33.19%;top:67.48%;width:8.97%;height:16.47%}.gh-play{left:44.26%;top:66.10%;width:11.96%;height:20.51%}.gh-next{left:57.89%;top:67.48%;width:9.09%;height:16.47%}.gh-rep{left:69.98%;top:68.54%;width:7.66%;height:14.88%}
+.gh-pua[aria-pressed=true]{box-shadow:0 0 1.6cqh .4cqh rgba(255,50,20,.75),inset 0 0 2cqh rgba(255,60,20,.6)}
+.gh-play svg{position:absolute;left:50%;top:44%;width:8cqh;height:8cqh;transform:translate(-50%,-50%);color:#f4f4f4;fill:currentColor;filter:drop-shadow(0 .4cqh .4cqh rgba(0,0,0,.85))}
+.gh-play.on{box-shadow:none}
+/* botones de abajo: Menú y Ecualizador ya vienen dibujados */
+.gh-menu{left:0.00%;top:90.33%;width:18.06%;height:9.67%}.gh-eq{left:80.14%;top:90.33%;width:19.86%;height:9.67%}
+.gh-menu:hover,.gh-eq:hover{background:linear-gradient(transparent,rgba(255,80,40,.18))!important}
+/* utilidades: placa de metal al centro de abajo */
+.gh-util{left:31.10%;top:92.24%;width:37.68%;height:6.80%;display:flex;align-items:center;justify-content:center;gap:.9cqw;padding:0 1.2cqw;box-sizing:border-box;clip-path:polygon(3% 0,97% 0,100% 100%,0 100%);background:linear-gradient(#2c2c2c,#0d0d0d);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.gh-u{width:5cqh;height:5cqh;display:grid;place-items:center;border-radius:.6cqh!important;background:linear-gradient(#5a5a5a,#1e1e1e)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 .2cqh .5cqh rgba(0,0,0,.8);color:#e8e8e8!important}
+.gh-u svg{width:62%;height:62%}
+.gh-u:hover{background:linear-gradient(#e0372a,#7a0904)!important}
+.gh-u[aria-pressed=true]{color:#ff5a3c!important}
+.gh-vol{display:flex;align-items:center;gap:.5cqw}
+.gh-vol .rng{width:9cqw;accent-color:#e0120a}
+.gh-ar:empty::before{content:"Artista desconocido";opacity:.55}
+.gh-al:empty::before{content:"Álbum desconocido";opacity:.55}

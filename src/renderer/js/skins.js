@@ -1013,6 +1013,30 @@ SKINS.rally = {
   }
 };
 
+/* ───────────────────────────── Héroes de Guitarra: escenario de rock con púas de metal ─────────────────────────────
+   El fondo es el diseño de la autora (img/heroes-fondo.webp, sin textos); encima van los controles reales en su lugar exacto.
+   Las medidas están en % del diseño original (1672×941) para que escale igual al maximizar. */
+SKINS.heroes = {
+  name: 'Héroes de Guitarra', drawer: 'right', card: 'linear-gradient(135deg,#120606 0 30%,#b3120c 30% 55%,#1b1414 55%)',
+  html: `
+<div class="gh" data-grab>
+  <div class="gh-caps">${B('mini', 'mini', 'gh-cap', 'Miniatura')}${B('min', 'minus', 'gh-cap', 'Minimizar')}${B('close', 'x', 'gh-cap x', 'Cerrar')}</div>
+  <div class="gh-pantalla">${SCR('gh-scr', 'data-vis-type="barras" data-vis-n="18" data-vis-colors="#2bd14a|#f2d022|#ff2a1c"')}<i class="gh-perno a"></i><i class="gh-perno b"></i><i class="gh-perno c"></i><i class="gh-perno d"></i></div>
+  <div class="gh-art"><img data-art alt=""></div>
+  <div class="gh-tt" data-marquee="title"><span></span></div>
+  <div class="gh-ar" data-show="artist"></div>
+  <div class="gh-al" data-show="album"></div>
+  <div class="gh-time"><span data-show="time"></span> / <span data-show="dur"></span></div>
+  <div class="gh-seek" data-bar="seek" data-act="seekclick" title="Adelantar / regresar"><i></i></div>
+  ${B('shuffle', '', 'gh-pua gh-shuf', 'Aleatorio')}${B('prev', '', 'gh-pua gh-prev', 'Anterior')}${B('play', 'play', 'gh-pua gh-play', 'Reproducir')}${B('next', '', 'gh-pua gh-next', 'Siguiente')}${B('repeat', '', 'gh-pua gh-rep', 'Repetir')}
+  <div class="gh-util">
+    ${B('stop', 'stop', 'gh-u', 'Detener')}${B('eject', 'eject', 'gh-u', 'Expulsar canción')}${B('go:sp', 'spotify', 'gh-u', 'Spotify')}${B('go:opt', 'gear', 'gh-u', 'Opciones')}${B('full', 'full', 'gh-u', 'Visualizador a pantalla completa')}
+    <span class="gh-vol">${B('mute', 'vol', 'gh-u', 'Silencio')}<input type="range" class="rng" data-ctl="vol" min="0" max="100" aria-label="Volumen"></span>
+  </div>
+  ${B('go:list', '', 'gh-menu', 'Menú: biblioteca y lista')}${B('go:eq', '', 'gh-eq', 'Ecualizador')}
+</div>`
+};
+
 /* ───────────────────────── Temas que se estiran (como DJ Xtreme y Simple) ─────────────────────────
    Al maximizar (o estirar con la agarradera) llenan la pantalla y se reacomodan por dentro,
    cada uno con su propio estilo. En tamaño normal se ven igual que siempre. */
