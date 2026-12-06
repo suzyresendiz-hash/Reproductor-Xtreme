@@ -92,6 +92,7 @@ function renderSkin(id) {
   const vault = $('vault');
   PANELS.forEach(p => { const el = $('pn-' + p); el.hidden = false; vault.append(el); });
   $('skin').innerHTML = s.html;
+  if (id === 'heroes' && setting('ghEscenario')) $('skin').querySelector('.gh').classList.add('gh-escenario');   /* Héroes de Guitarra: recuerda el modo escenario */
   // botón de maximizar junto a cada botón de minimizar del tema (con el mismo estilo que sus hermanos)
   $('skin').querySelectorAll('[data-act="min"]').forEach(b => {
     if (b.parentNode.querySelector('[data-act="max"]')) return;
@@ -474,6 +475,7 @@ function act(a, el, e) {
     case 'mini': return XP && XP.win.mode('mini');
     case 'normal': return XP && XP.win.mode('normal');
     case 'full': return XP && XP.win.mode('full');
+    case 'escenario': { const g = $('skin').querySelector('.gh'); if (!g) return; const on = !g.classList.contains('gh-escenario'); g.classList.toggle('gh-escenario', on); setting('ghEscenario', on); return; }
     case 'menu': return XP && XP.win.menu();
     case 'ipodmenu': return setPage(page === 'menu' ? 'now' : 'menu');
     case 'eqtoggle': $('eqOn').click(); return;

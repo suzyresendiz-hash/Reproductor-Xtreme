@@ -1882,3 +1882,29 @@ button svg{pointer-events:none}
 .gh-vol .rng{width:9cqw;accent-color:#e0120a}
 .gh-ar:empty::before{content:"Artista desconocido";opacity:.55}
 .gh-al:empty::before{content:"Álbum desconocido";opacity:.55}
+
+/* ── Modo escenario: clic en la pantalla → el visualizador ocupa todo el tema y los controles flotan encima, más chicos ── */
+.gh-pantalla{cursor:pointer;z-index:1}
+.gh-pantalla:hover{filter:brightness(1.12)}
+.gh>*:not(.gh-pantalla){z-index:2}
+.gh-pantalla,.gh-seek,.gh-pua,.gh-menu,.gh-eq,.gh-art,.gh-tt,.gh-ar,.gh-al,.gh-time{transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease,opacity .25s ease,padding .35s ease,border-radius .35s ease}
+.gh-escenario .gh-pantalla{left:0;top:0;width:100%;height:100%;padding:0;border-radius:10px;box-shadow:none;background:#000}
+.gh-escenario .gh-pantalla:hover{filter:none}
+.gh-escenario .gh-scr{border:0;border-radius:10px}
+.gh-escenario .gh-scr .blur,.gh-escenario .gh-scr img{opacity:.18}
+.gh-escenario .gh-perno{display:none}
+.gh-escenario .gh-art,.gh-escenario .gh-tt,.gh-escenario .gh-ar,.gh-escenario .gh-al,.gh-escenario .gh-time{opacity:0;pointer-events:none}
+.gh-escenario .gh-seek{left:24%;top:72.5%;width:52%;height:2.4%}
+.gh-escenario .gh-seek i::after{width:3.4cqh;height:3.4cqh;right:-1.7cqh}
+.gh-escenario .gh-pua{background-size:100% 100%!important;background-repeat:no-repeat!important;filter:drop-shadow(0 .5cqh .8cqh rgba(0,0,0,.85))}
+.gh-escenario .gh-pua:hover{filter:drop-shadow(0 0 1.2cqh rgba(255,60,30,.8)) brightness(1.12)}
+.gh-escenario .gh-shuf{left:34.4%;top:77.8%;width:5.2%;height:10.1%;background-image:url(../img/heroes/pua-shuf.webp)!important}
+.gh-escenario .gh-prev{left:40.2%;top:77.2%;width:6%;height:11%;background-image:url(../img/heroes/pua-prev.webp)!important}
+.gh-escenario .gh-play{left:46.6%;top:75.4%;width:8.1%;height:14.3%;background-image:url(../img/heroes/pua-play.webp)!important}
+.gh-escenario .gh-next{left:55.3%;top:77.2%;width:6.1%;height:11%;background-image:url(../img/heroes/pua-next.webp)!important}
+.gh-escenario .gh-rep{left:62%;top:77.8%;width:5.2%;height:10.1%;background-image:url(../img/heroes/pua-rep.webp)!important}
+.gh-escenario .gh-play svg{width:5.4cqh;height:5.4cqh;top:46%}
+.gh-escenario .gh-pua[aria-pressed=true]{box-shadow:none;filter:drop-shadow(0 0 1.1cqh rgba(255,50,20,.95))}
+.gh-escenario .gh-menu,.gh-escenario .gh-eq{width:13%;height:7.3%;top:92.2%;background-size:100% 100%!important}
+.gh-escenario .gh-menu{left:.5%;background-image:url(../img/heroes/menu.webp)!important;clip-path:polygon(16% 3%,86% 3%,98% 84%,1% 84%)}
+.gh-escenario .gh-eq{left:86.5%;background-image:url(../img/heroes/eq.webp)!important;clip-path:polygon(14% 3%,84% 3%,99% 84%,2% 84%)}

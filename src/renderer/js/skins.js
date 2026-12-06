@@ -1021,7 +1021,7 @@ SKINS.heroes = {
   html: `
 <div class="gh" data-grab>
   <div class="gh-caps">${B('mini', 'mini', 'gh-cap', 'Miniatura')}${B('min', 'minus', 'gh-cap', 'Minimizar')}${B('close', 'x', 'gh-cap x', 'Cerrar')}</div>
-  <div class="gh-pantalla">${SCR('gh-scr', 'data-vis-type="barras" data-vis-n="18" data-vis-colors="#2bd14a|#f2d022|#ff2a1c"')}<i class="gh-perno a"></i><i class="gh-perno b"></i><i class="gh-perno c"></i><i class="gh-perno d"></i></div>
+  <div class="gh-pantalla" data-act="escenario" title="Clic: visualizador en grande (otro clic lo regresa)">${SCR('gh-scr', 'data-vis-type="barras" data-vis-n="18" data-vis-colors="#2bd14a|#f2d022|#ff2a1c"')}<i class="gh-perno a"></i><i class="gh-perno b"></i><i class="gh-perno c"></i><i class="gh-perno d"></i></div>
   <div class="gh-art"><img data-art alt=""></div>
   <div class="gh-tt" data-marquee="title"><span></span></div>
   <div class="gh-ar" data-show="artist"></div>
